@@ -24,7 +24,7 @@ jobs:
         run: |
           git clone --depth 1 --branch "$BRANCH" \
             "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
