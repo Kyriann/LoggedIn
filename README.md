@@ -222,4 +222,7 @@ Release: bump the version in `package.json`, `src-tauri/tauri.conf.json` and `sr
 
 LoggedIn est distribué sous licence [MIT](LICENSE). / LoggedIn is released under the [MIT](LICENSE) license.
 
+- [Politique de confidentialité / Privacy policy](PRIVACY.md) : pas de compte, pas de télémétrie, coffre chiffré qui reste sur votre PC. / No account, no telemetry, encrypted vault that stays on your PC.
+- [Politique de signature du code / Code signing policy](CODE_SIGNING_POLICY.md) : free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) (candidature en cours / application pending).
+
 <p align="center"><sub>Construit avec / Built with Tauri, Rust, React, russh, IronRDP, xterm.js, noVNC.</sub></p>

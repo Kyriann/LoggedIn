@@ -39,7 +39,10 @@
     "android": {
       "debugApplicationIdSuffix": ".debug"
     },
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": true,
+    "licenseFile": "installer-notice.txt",
+    "publisher": "Kyriann",
+    "copyright": "Copyright (c) 2026 Kyriann. MIT License."
   },
   "plugins": {
     "updater": {
