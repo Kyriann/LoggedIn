@@ -43,7 +43,7 @@ mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal p
 - **Consoles web** (iLO, iDRAC, IPMI, routeurs, NAS…) : nouveau type de connexion WEB, ouvert dans l'onglet. Boutons pour copier l'utilisateur et le mot de passe : le mot de passe ne passe jamais par l'interface et s'efface du presse-papiers après 30 secondes. La page distante n'a accès à aucune fonction de LoggedIn.
 - **Telnet et port série** : pour les vieux switchs, onduleurs et consoles d'équipements, dans le même terminal que SSH (snippets et saisie simultanée compris). Port série en 8N1, vitesse au choix, ports détectés automatiquement. Telnet n'étant pas chiffré, LoggedIn le rappelle à chaque ouverture.
 - **Snippets** : commandes enregistrées, à coller ou exécuter en un clic.
-- **RDP affiché dans l'onglet** (IronRDP) : TLS + NLA, ouverture de session automatique, clavier AZERTY, Ctrl+Alt+Suppr, **copier-coller de texte** dans les deux sens (désactivable), **son du serveur joué sur le PC** (activé par défaut), **lecteurs et imprimante du PC** partagés sur demande (désactivés par défaut). Ou, au choix, le client Windows (mstsc).
+- **RDP affiché dans l'onglet** (IronRDP) : TLS + NLA, ouverture de session automatique, clavier AZERTY, Ctrl+Alt+Suppr, **copier-coller de texte, d'images et de fichiers** dans les deux sens (désactivable), **son du serveur joué sur le PC** (activé par défaut), **lecteurs et imprimante du PC** partagés sur demande (désactivés par défaut). Ou, au choix, le client Windows (mstsc).
   - Comptes de domaine en **Kerberos** (contrôleur trouvé automatiquement), NTLM sinon. TLS de Windows (Schannel) : compatible avec les vieux serveurs comme 2012 R2.
   - Les comptes protégés (groupe Protected Users, NTLM interdit) se connectent en Kerberos. Un identifiant saisi avec deux préfixes (`DOMAINE\domaine.local\compte`) est corrigé tout seul.
   - Si le client intégré n'arrive pas à se connecter, un bandeau donne la cause exacte, avec les boutons **Reconnecter** et **Client Windows** (mstsc, mêmes identifiants). Le bandeau se ferme avec sa croix.
@@ -79,6 +79,7 @@ mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal p
 | ![Bastion](docs/screenshots/fr-jump.png) Rebond SSH par un bastion | ![Clé SSH](docs/screenshots/fr-cle.png) Génération d'une clé SSH |
 | ![Saisie simultanée](docs/screenshots/fr-broadcast.png) Saisie simultanée dans plusieurs terminaux | ![Découverte](docs/screenshots/fr-discover-ad.png) Découverte : Active Directory et scan réseau |
 | ![Wake-on-LAN](docs/screenshots/fr-wol.png) Réveil d'une machine (Wake-on-LAN) | ![Fenêtre détachée](docs/screenshots/detached-window.png) Onglet détaché dans sa fenêtre |
+| ![Connexion rapide](docs/screenshots/fr-quick-play.png) Bouton « play » pour se connecter en un clic | |
 | ![Erreur RDP](docs/screenshots/fr-banner-close.png) Erreur de connexion, avec sa croix pour fermer | ![Son et lecteurs](docs/screenshots/fr-rdp-redirect.png) RDP : son, lecteurs, imprimantes |
 | ![Console web](docs/screenshots/fr-web.png) Console web dans un onglet | ![Port série](docs/screenshots/fr-serial.png) Console sur port série |
 
@@ -92,7 +93,7 @@ Les mises à jour suivantes s'installent depuis l'application (barre du bas ou P
 ### Prise en main
 - **Ajouter une connexion** : bouton **+** en haut de l'arbre. Choisissez SSH, RDP, VNC, WEB, Telnet ou Série, l'hôte, les identifiants.
 - **Consulter ou modifier** : un simple clic sélectionne la connexion et affiche sa fiche à droite, sans ouvrir d'onglet.
-- **Se connecter** : double-clic sur la connexion, bouton « Se connecter » de la fiche, ou **Ctrl+K** puis tapez son nom.
+- **Se connecter** : petit bouton « play » à côté du nom (au survol), double-clic sur la connexion, bouton « Se connecter » de la fiche, ou **Ctrl+K** puis tapez son nom.
 - **Importer depuis mRemoteNG** : icône Coffre dans la barre de gauche > Importer, choisissez `confCons.xml`.
 - **Windows Hello** : Paramètres > Sécurité.
 - **Langue** : Paramètres > Général.
@@ -141,7 +142,7 @@ mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn kee
 - **Web consoles** (iLO, iDRAC, IPMI, routers, NAS…): new WEB connection type, opened in the tab. Buttons copy the username and password: the password never goes through the UI and is cleared from the clipboard after 30 seconds. The remote page has no access to any LoggedIn feature.
 - **Telnet and serial port**: for old switches, UPSes and device consoles, in the same terminal as SSH (snippets and simultaneous input included). Serial port in 8N1, selectable speed, ports detected automatically. Since Telnet is not encrypted, LoggedIn reminds you each time it opens.
 - **Snippets**: saved commands, pasted or run in one click.
-- **RDP inside the tab** (IronRDP): TLS + NLA, automatic logon, physical keyboard layout, Ctrl+Alt+Del, two-way **text copy-paste** (can be turned off), **server sound played on the PC** (on by default), **PC drives and printer** shared on request (off by default). Or the Windows client (mstsc) if you prefer.
+- **RDP inside the tab** (IronRDP): TLS + NLA, automatic logon, physical keyboard layout, Ctrl+Alt+Del, two-way **copy-paste of text, images and files** (can be turned off), **server sound played on the PC** (on by default), **PC drives and printer** shared on request (off by default). Or the Windows client (mstsc) if you prefer.
   - Domain accounts use **Kerberos** (domain controller found automatically), NTLM otherwise. Windows TLS (Schannel): works with older servers such as 2012 R2.
   - Protected accounts (Protected Users group, NTLM forbidden) connect with Kerberos. A username typed with two prefixes (`DOMAIN\domain.local\account`) is fixed automatically.
   - If the built-in client cannot connect, a banner gives the exact cause, with **Reconnect** and **Windows client** (mstsc, same credentials) buttons. Close the banner with its cross.
@@ -177,6 +178,7 @@ mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn kee
 | ![Jump host](docs/screenshots/en-jump.png) SSH through a jump host | ![SSH key](docs/screenshots/en-cle.png) SSH key generation |
 | ![Simultaneous input](docs/screenshots/en-broadcast.png) Simultaneous input to several terminals | ![Discovery](docs/screenshots/en-discover-scan.png) Discovery: network scan and Active Directory |
 | ![Wake-on-LAN](docs/screenshots/en-wol.png) Waking a machine up (Wake-on-LAN) | ![Detached window](docs/screenshots/detached-window.png) Tab detached into its own window |
+| ![Quick connect](docs/screenshots/en-quick-play.png) "Play" button to connect in one click | |
 | ![RDP error](docs/screenshots/en-banner-close.png) Connection error, with a cross to close it | ![Sound and drives](docs/screenshots/en-rdp-redirect.png) RDP: sound, drives, printers |
 | ![Web console](docs/screenshots/en-web.png) Web console in a tab | ![Serial port](docs/screenshots/en-serial.png) Serial port console |
 
@@ -190,7 +192,7 @@ Later updates install from inside the app (bottom bar or Settings > General).
 ### Getting started
 - **Add a connection**: **+** button above the tree. Pick SSH, RDP, VNC, WEB, Telnet or Serial, the host and credentials.
 - **View or edit**: a single click selects the connection and shows its details on the right, without opening a tab.
-- **Connect**: double-click the connection, use the Connect button in its details, or **Ctrl+K** and type its name.
+- **Connect**: small "play" button next to the name (on hover), double-click the connection, use the Connect button in its details, or **Ctrl+K** and type its name.
 - **Import from mRemoteNG**: Vault icon in the left bar > Import, pick `confCons.xml`.
 - **Windows Hello**: Settings > Security.
 - **Language**: Settings > General.

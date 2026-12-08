@@ -273,13 +273,13 @@ async fn kerberos_for(username: &str) -> Option<ironrdp_connector::credssp::Kerb
 /// (comptes locaux, serveurs hors domaine).
 async fn connect(
     p: &RdpParams,
-    clip_tx: mpsc::UnboundedSender<ClipEvent>,
+    clip: &ClipSetup,
 ) -> Result<(ConnectionResult, Upgraded, String), String> {
     let Some(krb) = kerberos_for(&p.username).await else {
-        return connect_once(p, clip_tx, None).await;
+        return connect_once(p, clip, None).await;
     };
-    match connect_once(p, clip_tx.clone(), Some(krb)).await {
-        Err(e) if e.starts_with("Authentification refusée") => connect_once(p, clip_tx, None)
+    match connect_once(p, clip, Some(krb)).await {
+        Err(e) if e.starts_with("Authentification refusée") => connect_once(p, clip, None)
             .await
             .map_err(|ntlm| format!("{ntlm} (Kerberos : {e})")),
         other => other,
@@ -288,7 +288,7 @@ async fn connect(
 
 async fn connect_once(
     p: &RdpParams,
-    clip_tx: mpsc::UnboundedSender<ClipEvent>,
+    clip: &ClipSetup,
     kerberos: Option<ironrdp_connector::credssp::KerberosConfig>,
 ) -> Result<(ConnectionResult, Upgraded, String), String> {
     let addr = format!("{}:{}", p.host, p.port);
@@ -299,8 +299,8 @@ async fn connect_once(
     let client_addr = stream.local_addr().map_err(|e| err("Adresse locale", e))?;
     let mut framed = TokioFramed::new(stream);
     let mut connector = ClientConnector::new(config(p)?, client_addr);
-    if p.clipboard {
-        connector.attach_static_channel(CliprdrClient::new(Box::new(ClipBackend { tx: clip_tx })));
+    if let Some(channel) = clip.channel() {
+        connector.attach_static_channel(channel);
     }
     if p.audio {
         connector.attach_static_channel(ironrdp_rdpsnd::client::Rdpsnd::new(audio_backend()));
@@ -371,6 +371,128 @@ enum ClipEvent {
     RemoteText(String),
     /// Canal prêt : on annonce notre presse-papiers.
     Ready,
+}
+
+/// Presse-papiers de la session : coupé, texte seul (arboard), ou complet sous Windows
+/// (texte, images et fichiers, par le presse-papiers natif d'IronRDP).
+enum ClipSetup {
+    Off,
+    Text(mpsc::UnboundedSender<ClipEvent>),
+    #[cfg(windows)]
+    Native(Box<dyn ironrdp_cliprdr::backend::CliprdrBackendFactory + Send>),
+}
+
+impl ClipSetup {
+    fn channel(&self) -> Option<CliprdrClient> {
+        match self {
+            Self::Off => None,
+            Self::Text(tx) => Some(CliprdrClient::new(Box::new(ClipBackend { tx: tx.clone() }))),
+            #[cfg(windows)]
+            Self::Native(factory) => Some(CliprdrClient::new(factory.build_cliprdr_backend())),
+        }
+    }
+}
+
+/// Presse-papiers Windows natif : il vit sur son propre fil, avec une boucle de messages
+/// (fenêtre cachée qui suit le presse-papiers, OLE pour coller des fichiers dans l'Explorateur).
+#[cfg(windows)]
+mod native_clip {
+    use ironrdp_cliprdr::backend::{ClipboardMessage, ClipboardMessageProxy, CliprdrBackendFactory};
+    use tokio::sync::mpsc;
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::System::Threading::GetCurrentThreadId;
+    use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, GetMessageW, MSG, PostThreadMessageW, TranslateMessage, WM_QUIT};
+
+    #[derive(Debug)]
+    struct Proxy(mpsc::UnboundedSender<ClipboardMessage>);
+
+    impl ClipboardMessageProxy for Proxy {
+        fn send_clipboard_message(&self, message: ClipboardMessage) {
+            let _ = self.0.send(message);
+        }
+    }
+
+    /// Fil du presse-papiers ; il s'arrête quand la session se ferme.
+    pub struct ClipThread {
+        thread_id: u32,
+        join: Option<std::thread::JoinHandle<()>>,
+    }
+
+    pub fn start(
+        tx: mpsc::UnboundedSender<ClipboardMessage>,
+    ) -> Result<(ClipThread, Box<dyn CliprdrBackendFactory + Send>), String> {
+        let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+        let join = std::thread::Builder::new()
+            .name("presse-papiers RDP".into())
+            .spawn(move || {
+                match ironrdp_cliprdr_native::WinClipboard::with_file_transfer(Proxy(tx), true) {
+                    Ok(clipboard) => {
+                        // SAFETY: appel sans paramètre, toujours valide.
+                        let thread_id = unsafe { GetCurrentThreadId() };
+                        let _ = ready_tx.send(Ok((thread_id, clipboard.backend_factory())));
+                        let mut msg = MSG::default();
+                        // SAFETY: boucle de messages standard du fil qui possède la fenêtre.
+                        while unsafe { GetMessageW(&mut msg, None, 0, 0) }.as_bool() {
+                            unsafe {
+                                let _ = TranslateMessage(&msg);
+                                DispatchMessageW(&msg);
+                            }
+                        }
+                        // La fenêtre et OLE sont libérés sur le fil qui les a créés.
+                        drop(clipboard);
+                    }
+                    Err(e) => {
+                        let _ = ready_tx.send(Err(format!("Presse-papiers Windows : {e}")));
+                    }
+                }
+            })
+            .map_err(|e| format!("Presse-papiers Windows : {e}"))?;
+        let (thread_id, factory) = ready_rx
+            .recv()
+            .map_err(|_| "Presse-papiers Windows : démarrage interrompu.".to_string())??;
+        Ok((ClipThread { thread_id, join: Some(join) }, factory))
+    }
+
+    impl Drop for ClipThread {
+        fn drop(&mut self) {
+            // SAFETY: le fil a une file de messages (sa fenêtre est créée avant l'envoi de son identifiant).
+            let _ = unsafe { PostThreadMessageW(self.thread_id, WM_QUIT, WPARAM(0), LPARAM(0)) };
+            if let Some(join) = self.join.take() {
+                let _ = join.join();
+            }
+        }
+    }
+}
+
+/// Transmet au canal presse-papiers une demande du presse-papiers Windows natif.
+fn native_clip_frames(
+    stage: &mut ironrdp_session::ActiveStage,
+    message: ironrdp_cliprdr::backend::ClipboardMessage,
+) -> Option<Vec<u8>> {
+    use ironrdp_cliprdr::backend::ClipboardMessage as M;
+    let clip = stage.get_svc_processor_mut::<CliprdrClient>()?;
+    let messages = match message {
+        M::SendInitiateCopy(formats) => clip.initiate_copy(&formats),
+        M::SendInitiateFileCopy(files) => clip.initiate_file_copy(files),
+        M::SendFormatData(response) => clip.submit_format_data(response),
+        M::SendInitiatePaste(format) => clip.initiate_paste(format),
+        M::SendFileContentsRequest(request) => clip.request_file_contents(request),
+        M::SendFileContentsResponse(response) => clip.submit_file_contents(response),
+        M::Error(e) => {
+            log::warn!("Presse-papiers Windows : {e}");
+            return None;
+        }
+    }
+    .ok()?;
+    stage.process_svc_processor_messages(messages).ok()
+}
+
+/// Libère les verrous de fichiers expirés du presse-papiers.
+fn clip_timeouts(stage: &mut ironrdp_session::ActiveStage) -> Option<Vec<u8>> {
+    let clip = stage.get_svc_processor_mut::<CliprdrClient>()?;
+    let messages = clip.drive_timeouts().ok()?;
+    let frame = stage.process_svc_processor_messages(messages).ok()?;
+    (!frame.is_empty()).then_some(frame)
 }
 
 #[derive(Debug)]
@@ -622,8 +744,27 @@ async fn session(
     emit: &(impl Fn(Event) + Sync),
 ) -> Result<(), String> {
     let (clip_tx, mut clip_rx) = mpsc::unbounded_channel();
-    let (result, framed, fingerprint) = connect(p, clip_tx).await?;
-    let mut local_clip = if p.clipboard { LocalClipboard::new() } else { LocalClipboard { board: None, last: None } };
+    // Sous Windows, presse-papiers natif avec fichiers ; sinon (ou en cas d'échec) texte seul.
+    #[cfg(windows)]
+    let (mut native_rx, _native_thread, clip) = {
+        let (native_tx, native_rx) = mpsc::unbounded_channel();
+        match p.clipboard.then(|| native_clip::start(native_tx)) {
+            Some(Ok((thread, factory))) => (native_rx, Some(thread), ClipSetup::Native(factory)),
+            Some(Err(e)) => {
+                log::warn!("{e} ; presse-papiers texte seul.");
+                (native_rx, None, ClipSetup::Text(clip_tx))
+            }
+            None => (native_rx, None, ClipSetup::Off),
+        }
+    };
+    // Hors Windows : pas de presse-papiers natif (l'émetteur reste vivant, la branche attend).
+    #[cfg(not(windows))]
+    let (_native_tx, mut native_rx) = mpsc::unbounded_channel::<ironrdp_cliprdr::backend::ClipboardMessage>();
+    #[cfg(not(windows))]
+    let clip = if p.clipboard { ClipSetup::Text(clip_tx) } else { ClipSetup::Off };
+    let text_clip = matches!(clip, ClipSetup::Text(_));
+    let (result, framed, fingerprint) = connect(p, &clip).await?;
+    let mut local_clip = if text_clip { LocalClipboard::new() } else { LocalClipboard { board: None, last: None } };
     let size = result.desktop_size;
     emit(Event::Connected {
         width: size.width,
@@ -712,12 +853,21 @@ async fn session(
                 frame.map(|f| vec![ActiveStageOutput::ResponseFrame(f)]).unwrap_or_default()
             }
             _ = clip_poll.tick() => {
+                if !text_clip {
+                    clip_timeouts(&mut stage).map(|f| vec![ActiveStageOutput::ResponseFrame(f)]).unwrap_or_default()
+                } else {
                 match local_clip.changed() {
                     Some(_) => clip_frames(&mut stage, |c| c.initiate_copy(&text_format))
                         .map(|f| vec![ActiveStageOutput::ResponseFrame(f)])
                         .unwrap_or_default(),
                     None => Vec::new(),
                 }
+                }
+            }
+            Some(message) = native_rx.recv() => {
+                native_clip_frames(&mut stage, message)
+                    .map(|f| vec![ActiveStageOutput::ResponseFrame(f)])
+                    .unwrap_or_default()
             }
             _ = devices_poll.tick(), if share_devices => {
                 devices_frames(&mut stage)

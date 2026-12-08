@@ -70,8 +70,10 @@ ironrdp-tls = { version = "0.3", features = ["native-tls"] }
 # Son du serveur (WASAPI) et lecteurs / imprimante du PC dans le client RDP intégré.
 ironrdp-rdpsnd-native = { version = "0.8", default-features = false, features = ["aac"] }
 ironrdp-rdpdr-native = "0.9"
+# Presse-papiers Windows complet (texte, images, fichiers) pour le RDP intégré.
+ironrdp-cliprdr-native = "0.9"
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security_Credentials", "Win32_UI_Input_KeyboardAndMouse"] }
-windows = { version = "0.62", features = ["Security_Credentials", "Security_Cryptography", "Storage_Streams", "Foundation", "Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Security_Credentials", "Security_Cryptography", "Storage_Streams", "Foundation", "Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading"] }
 
 [target.'cfg(not(windows))'.dependencies]
 ironrdp-tls = { version = "0.3", features = ["rustls-ring"] }

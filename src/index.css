@@ -42,7 +42,7 @@ html, body, #root { height: 100%; overflow: hidden; }
 .node { width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 24px; border-radius: 6px; text-align: left; }
 .node:hover { background: var(--panel-2); }
 .node.selected { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 2px 0 var(--accent); }
-.node-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .empty { color: var(--muted); padding: 12px; }
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-right: 6px; }
 .node .dot { margin: 0; }
@@ -318,6 +318,10 @@ button:has(> svg) { display: inline-flex; align-items: center; justify-content: 
 
 /* Arbre : favoris, récents, glisser-déposer */
 div.node { cursor: default; user-select: none; position: relative; }
+.node .quick-play { display: inline-flex; flex: none; margin-right: auto; width: 18px; height: 18px; align-items: center; justify-content: center; border-radius: 4px; color: var(--muted); opacity: 0; }
+.node:hover .quick-play, .node.selected .quick-play { opacity: .8; }
+.node .quick-play:hover { opacity: 1; color: var(--text); background: var(--accent); }
+.node .quick-play svg { fill: currentColor; }
 .node .star { display: inline-flex; padding: 2px; border-radius: 4px; color: var(--muted); opacity: 0; }
 .node:hover .star { opacity: .7; }
 .node .star:hover { opacity: 1; color: var(--warn); }
