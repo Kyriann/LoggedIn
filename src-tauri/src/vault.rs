@@ -196,6 +196,8 @@ mod tests {
                 id: "f".into(),
                 name: "Prod".into(),
                 connections: vec![Connection {
+                    favorite: false,
+                    tunnels: Vec::new(),
                     id: "c".into(),
                     name: "srv".into(),
                     protocol: Protocol::Ssh,

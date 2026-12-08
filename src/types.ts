@@ -16,6 +16,19 @@ export interface Connection {
   /** Identifiants partagés utilisés, le cas échéant. */
   credentialId?: string | null;
   credentialName?: string | null;
+  favorite?: boolean;
+  /** Redirections de ports locales (SSH) */
+  tunnels?: Tunnel[];
+}
+
+export interface Tunnel {
+  localPort: number;
+  remoteHost: string;
+  remotePort: number;
+}
+
+export interface TunnelStatus extends Tunnel {
+  error?: string | null;
 }
 
 export interface Credential {
@@ -72,6 +85,7 @@ export interface ConnectionInput {
   privateKey?: string;
   description?: string;
   credentialId?: string | null;
+  tunnels?: Tunnel[];
 }
 
 export type SshEvent = { type: "data"; data: string } | { type: "closed"; reason?: string | null };

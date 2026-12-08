@@ -11,7 +11,7 @@ use crate::{
         Connection, ConnectionInput, ConnectionView, Credential, CredentialInput, CredentialView,
         Folder, FolderView, Protocol, VaultData, host_key, new_id, non_empty,
     },
-    rdp, rdp_embedded, sftp, ssh,
+    rdp, rdp_embedded, sftp, ssh, tunnel,
     transfer::{self, Format, ImportReport},
     vault::Vault,
     vnc,
@@ -20,6 +20,23 @@ use crate::{
 pub struct SshSession {
     input: UnboundedSender<ssh::SshInput>,
     handle: ssh::SshHandle,
+    tunnels: Vec<tokio::task::JoinHandle<()>>,
+}
+
+impl Drop for SshSession {
+    fn drop(&mut self) {
+        // Ferme les ports locaux des redirections.
+        for t in &self.tunnels {
+            t.abort();
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SshOpened {
+    session_id: String,
+    tunnels: Vec<tunnel::TunnelStatus>,
 }
 
 #[derive(Default)]
@@ -144,13 +161,21 @@ pub fn save_connection(state: State<AppState>, input: ConnectionInput) -> Res<Co
         if !v.data.folders.iter().any(|f| f.id == input.folder_id) {
             return Err("Dossier introuvable.".into());
         }
-        // Retire l'ancienne version (elle peut changer de dossier) en gardant ses secrets.
+        // Retire l'ancienne version (elle peut changer de dossier) en gardant ses secrets
+        // et sa place dans le dossier.
         let (mut previous_password, mut previous_key) = (None, None);
+        let (mut favorite, mut previous_tunnels, mut position) = (false, Vec::new(), None);
         if let Some(id) = &input.id {
             for f in &mut v.data.folders {
                 if let Some(i) = f.connections.iter().position(|c| &c.id == id) {
-                    previous_password = f.connections[i].password.take();
-                    previous_key = f.connections[i].private_key.take();
+                    let old = &mut f.connections[i];
+                    previous_password = old.password.take();
+                    previous_key = old.private_key.take();
+                    favorite = old.favorite;
+                    previous_tunnels = std::mem::take(&mut old.tunnels);
+                    if f.id == input.folder_id {
+                        position = Some(i);
+                    }
                     f.connections.remove(i);
                 }
             }
@@ -161,6 +186,8 @@ pub fn save_connection(state: State<AppState>, input: ConnectionInput) -> Res<Co
             Some(p) => Some(p),
         };
         let conn = Connection {
+            favorite,
+            tunnels: input.tunnels.clone().unwrap_or(previous_tunnels),
             id: input.id.clone().unwrap_or_else(new_id),
             name,
             protocol: input.protocol,
@@ -178,15 +205,43 @@ pub fn save_connection(state: State<AppState>, input: ConnectionInput) -> Res<Co
                 .filter(|id| v.data.credentials.iter().any(|k| &k.id == id)),
         };
         let view = ConnectionView::new(&v.data.resolved(&conn), &v.data);
-        v.data
-            .folders
-            .iter_mut()
-            .find(|f| f.id == input.folder_id)
-            .unwrap()
-            .connections
-            .push(conn);
+        let list = &mut v.data.folders.iter_mut().find(|f| f.id == input.folder_id).unwrap().connections;
+        match position {
+            Some(i) if i <= list.len() => list.insert(i, conn),
+            _ => list.push(conn),
+        }
         save(v)?;
         Ok(view)
+    })
+}
+
+#[tauri::command]
+pub fn set_favorite(state: State<AppState>, id: String, favorite: bool) -> Res<()> {
+    with_vault(&state, |v| {
+        let c = v.data.folders.iter_mut().flat_map(|f| f.connections.iter_mut()).find(|c| c.id == id).ok_or("Connexion introuvable.")?;
+        c.favorite = favorite;
+        save(v)
+    })
+}
+
+/// Déplace une connexion (glisser-déposer dans l'arbre) : vers un dossier, avant une autre connexion ou à la fin.
+#[tauri::command]
+pub fn move_connection(state: State<AppState>, id: String, folder_id: String, before_id: Option<String>) -> Res<()> {
+    with_vault(&state, |v| {
+        if !v.data.folders.iter().any(|f| f.id == folder_id) {
+            return Err("Dossier introuvable.".into());
+        }
+        let mut moved = None;
+        for f in &mut v.data.folders {
+            if let Some(i) = f.connections.iter().position(|c| c.id == id) {
+                moved = Some(f.connections.remove(i));
+            }
+        }
+        let conn = moved.ok_or("Connexion introuvable.")?;
+        let list = &mut v.data.folders.iter_mut().find(|f| f.id == folder_id).unwrap().connections;
+        let at = before_id.and_then(|b| list.iter().position(|c| c.id == b)).unwrap_or(list.len());
+        list.insert(at, conn);
+        save(v)
     })
 }
 
@@ -284,7 +339,7 @@ pub async fn ssh_open(
     keepalive_secs: Option<u64>,
     timeout_secs: Option<u64>,
     on_event: Channel<ssh::SshEvent>,
-) -> Res<String> {
+) -> Res<SshOpened> {
     let (c, known_fingerprint) = connection(&state, &connection_id)?;
     if c.protocol != Protocol::Ssh {
         return Err("Cette connexion n'est pas une connexion SSH.".into());
@@ -315,19 +370,17 @@ pub async fn ssh_open(
             save(v)
         })?;
     }
+    let (tunnels, tasks) = tunnel::start(connected.handle.clone(), &c.tunnels).await;
     let session_id = new_id();
-    state
-        .ssh_sessions
-        .lock()
-        .map_err(|e| e.to_string())?
-        .insert(
-            session_id.clone(),
-            SshSession {
-                input: connected.input,
-                handle: connected.handle,
-            },
-        );
-    Ok(session_id)
+    state.ssh_sessions.lock().map_err(|e| e.to_string())?.insert(
+        session_id.clone(),
+        SshSession {
+            input: connected.input,
+            handle: connected.handle,
+            tunnels: tasks,
+        },
+    );
+    Ok(SshOpened { session_id, tunnels })
 }
 
 fn ssh_send(state: &State<AppState>, session_id: &str, input: ssh::SshInput) -> Res<()> {

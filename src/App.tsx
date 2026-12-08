@@ -16,6 +16,7 @@ import { SettingsDialog } from "./components/SettingsDialog";
 import { Logo } from "./components/Logo";
 
 const TABS_KEY = "loggedin.tabs";
+const RECENTS_KEY = "loggedin.recents";
 
 type Dialog =
   | { kind: "connection"; connection?: Connection; folderId?: string }
@@ -101,9 +102,49 @@ export default function App() {
     setPaletteOpen(false);
   };
 
+  const [recentIds, setRecentIds] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(RECENTS_KEY) ?? "[]");
+    } catch {
+      return [];
+    }
+  });
+  const remember = (ids: string[]) =>
+    setRecentIds((r) => {
+      const next = [...ids.slice().reverse(), ...r.filter((x) => !ids.includes(x))].slice(0, 10);
+      localStorage.setItem(RECENTS_KEY, JSON.stringify(next));
+      return next;
+    });
+
   const connect = (c: Connection) => {
     setStartSignals((s) => ({ ...s, [c.id]: (s[c.id] ?? 0) + 1 }));
     open(c);
+  };
+
+  /** Ouvre un onglet par connexion du dossier et les connecte toutes. */
+  const connectAll = (f: Folder) => {
+    const ids = f.connections.map((c) => c.id);
+    setStartSignals((s) => Object.fromEntries([...Object.entries(s), ...ids.map((id) => [id, (s[id] ?? 0) + 1])]));
+    setTabIds((t) => [...t, ...ids.filter((id) => !t.includes(id))]);
+    setActiveId(ids[0]);
+  };
+
+  const toggleFavorite = async (c: Connection) => {
+    try {
+      await api.setFavorite(c.id, !c.favorite);
+      refresh();
+    } catch (e) {
+      notify(errorMessage(e));
+    }
+  };
+
+  const moveConnection = async (id: string, folderId: string, beforeId?: string) => {
+    try {
+      await api.moveConnection(id, folderId, beforeId);
+      refresh();
+    } catch (e) {
+      notify(errorMessage(e));
+    }
   };
 
   const close = (id: string, force = false) => {
@@ -235,8 +276,12 @@ export default function App() {
           folders={folders}
           selectedId={activeId}
           openIds={new Set(tabIds)}
+          recentIds={recentIds}
           onOpen={open}
           onConnect={connect}
+          onConnectAll={connectAll}
+          onToggleFavorite={toggleFavorite}
+          onMove={moveConnection}
           onNewConnection={(folderId) => setDialog({ kind: "connection", folderId })}
           onNewFolder={() => setDialog({ kind: "folder" })}
           onRenameFolder={(folder) => setDialog({ kind: "folder", folder })}
@@ -277,7 +322,10 @@ export default function App() {
                 startSignal={startSignals[t.id] ?? 0}
                 settings={settings}
                 onStatus={(st) => (live.current[t.id] = st)}
-                onConnected={() => !t.fingerprint && t.protocol === "ssh" && refresh()}
+                onConnected={() => {
+                  remember([t.id]);
+                  if (!t.fingerprint && t.protocol !== "vnc") refresh();
+                }}
               />
             ))}
             {!active && <EmptyState empty={all.length === 0} onAdd={() => setDialog({ kind: "connection" })} onImport={() => setDialog({ kind: "vault" })} />}

@@ -57,9 +57,13 @@ export const mock = {
   async saveConnection(input: ConnectionInput) {
     guard();
     let hasPassword = false;
+    let favorite = false;
     for (const f of folders) {
       const old = f.connections.find((c) => c.id === input.id);
-      if (old) hasPassword = old.hasPassword;
+      if (old) {
+        hasPassword = old.hasPassword;
+        favorite = !!old.favorite;
+      }
       f.connections = f.connections.filter((c) => c.id !== input.id);
     }
     if (input.password !== undefined) hasPassword = input.password !== "";
@@ -73,8 +77,26 @@ export const mock = {
       description: input.description || null,
       hasPassword,
       hasPrivateKey: false,
+      favorite,
+      tunnels: input.tunnels ?? [],
     };
     folders.find((f) => f.id === input.folderId)?.connections.push(c);
+  },
+  async setFavorite(id: string, favorite: boolean) {
+    guard();
+    folders.forEach((f) => f.connections.forEach((c) => c.id === id && (c.favorite = favorite)));
+  },
+  async moveConnection(id: string, folderId: string, beforeId?: string) {
+    guard();
+    let moved: Connection | undefined;
+    folders.forEach((f) => {
+      const i = f.connections.findIndex((c) => c.id === id);
+      if (i >= 0) moved = f.connections.splice(i, 1)[0];
+    });
+    const target = folders.find((f) => f.id === folderId);
+    if (!moved || !target) return;
+    const at = beforeId ? target.connections.findIndex((c) => c.id === beforeId) : -1;
+    target.connections.splice(at >= 0 ? at : target.connections.length, 0, moved);
   },
   async deleteConnection(id: string) {
     guard();
@@ -110,8 +132,9 @@ export const mock = {
     const prompt = `\x1b[32m${c?.username ?? "admin"}@${c?.name}\x1b[0m:\x1b[34m~\x1b[0m$ `;
     mockPrompt = prompt;
     mockEmit = onEvent;
+    const tunnels = (c?.tunnels ?? []).map((t) => ({ ...t, error: null }));
     onEvent({ type: "data", data: enc(`Linux ${c?.name} 6.8.0-49-generic x86_64\r\n\r\nLast login: Tue Dec  8 09:41:02 2026 from 10.0.0.5\r\n` + prompt) });
-    return "mock-session";
+    return { sessionId: "mock-session", tunnels };
   },
   async sshWrite(_id: string, data: string) {
     const enc = (t: string) => btoa(unescape(encodeURIComponent(t)));

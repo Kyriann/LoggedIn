@@ -1,7 +1,7 @@
-import { Link2 } from "lucide-react";
+import { Link2, Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
-import { DEFAULT_PORTS, type Connection, type Credential, type Folder, type Protocol } from "../types";
+import { DEFAULT_PORTS, type Connection, type Credential, type Folder, type Protocol, type Tunnel } from "../types";
 import { Modal } from "./Modal";
 
 interface Props {
@@ -24,6 +24,11 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
     description: connection?.description ?? "",
     credentialId: connection?.credentialId ?? "",
   });
+  type TunnelRow = { localPort: string; remoteHost: string; remotePort: string };
+  const [tunnels, setTunnels] = useState<TunnelRow[]>(
+    (connection?.tunnels ?? []).map((t) => ({ localPort: String(t.localPort), remoteHost: t.remoteHost, remotePort: String(t.remotePort) })),
+  );
+  const setTunnel = (i: number, k: keyof TunnelRow, v: string) => setTunnels(tunnels.map((t, j) => (j === i ? { ...t, [k]: v } : t)));
   const [credentials, setCredentials] = useState<Credential[]>([]);
   useEffect(() => {
     api.listCredentials().then(setCredentials).catch(() => {});
@@ -45,11 +50,20 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const parsed: Tunnel[] = [];
+    for (const t of tunnels) {
+      if (!t.localPort && !t.remoteHost && !t.remotePort) continue;
+      const localPort = Number(t.localPort), remotePort = Number(t.remotePort);
+      if (!(localPort > 0 && localPort < 65536 && remotePort > 0 && remotePort < 65536) || !t.remoteHost.trim())
+        return setError("Redirection de port incomplète : indiquez le port local, l'hôte et le port distants.");
+      parsed.push({ localPort, remoteHost: t.remoteHost.trim(), remotePort });
+    }
     try {
       await api.saveConnection({
         id: connection?.id,
         ...form,
         credentialId: form.credentialId || null,
+        tunnels: form.protocol === "ssh" ? parsed : [],
         port: form.port ? Number(form.port) : undefined,
         password: form.credentialId ? undefined : clearPassword ? "" : password || (connection ? undefined : ""),
         privateKey: form.credentialId ? undefined : form.protocol !== "ssh" || clearKey ? (connection?.hasPrivateKey ? "" : undefined) : privateKey || undefined,
@@ -139,6 +153,27 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
               </div>
             )}
           </>
+        )}
+        {form.protocol === "ssh" && (
+          <div className="tunnels">
+            <div className="key-head">
+              <span>Redirections de ports (tunnels)</span>
+              <button type="button" className="link" onClick={() => setTunnels([...tunnels, { localPort: "", remoteHost: "localhost", remotePort: "" }])}>
+                <Plus size={13} /> Ajouter
+              </button>
+            </div>
+            {tunnels.length === 0 && <p className="hint">Exemple : le port 5432 d'un serveur de base de données accessible depuis ce serveur, sur 127.0.0.1:15432 de ce PC.</p>}
+            {tunnels.map((t, i) => (
+              <div key={i} className="tunnel-row">
+                <input inputMode="numeric" placeholder="Port local" value={t.localPort} onChange={(e) => setTunnel(i, "localPort", e.target.value)} />
+                <span className="arrow">→</span>
+                <input placeholder="Hôte distant" value={t.remoteHost} onChange={(e) => setTunnel(i, "remoteHost", e.target.value)} />
+                <span className="arrow">:</span>
+                <input inputMode="numeric" placeholder="Port" value={t.remotePort} onChange={(e) => setTunnel(i, "remotePort", e.target.value)} />
+                <button type="button" className="icon-btn" title="Retirer" onClick={() => setTunnels(tunnels.filter((_, j) => j !== i))}><X size={14} /></button>
+              </div>
+            ))}
+          </div>
         )}
         <label>
           Dossier

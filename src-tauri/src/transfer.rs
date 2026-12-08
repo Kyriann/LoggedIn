@@ -176,6 +176,8 @@ fn import_csv(data: &mut VaultData, content: &str) -> Result<ImportReport, Strin
             (_, u) => u,
         };
         let conn = Connection {
+            favorite: false,
+            tunnels: Vec::new(),
             id: new_id(),
             name: get(c_name).unwrap_or_else(|| host.clone()),
             protocol,
@@ -200,6 +202,8 @@ mod tests {
     fn sample() -> VaultData {
         let mut d = VaultData::default();
         d.folder_mut_by_name("Prod").connections.push(Connection {
+            favorite: false,
+            tunnels: Vec::new(),
             id: "1".into(),
             name: "web".into(),
             protocol: Protocol::Ssh,

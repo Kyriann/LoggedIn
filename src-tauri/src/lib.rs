@@ -6,6 +6,7 @@ mod rdp_embedded;
 mod sftp;
 mod ssh;
 mod transfer;
+mod tunnel;
 mod vault;
 mod vnc;
 
@@ -33,6 +34,8 @@ pub fn run() {
             commands::list_connections,
             commands::save_connection,
             commands::delete_connection,
+            commands::set_favorite,
+            commands::move_connection,
             commands::save_folder,
             commands::delete_folder,
             commands::export_vault,

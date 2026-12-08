@@ -1,6 +1,6 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type { ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, RdpOptions, Settings, SshEvent, VaultStatus } from "./types";
+import type { TunnelStatus, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, RdpOptions, Settings, SshEvent, VaultStatus } from "./types";
 import { mock } from "./mock";
 
 /**
@@ -17,6 +17,10 @@ export const api = {
   list: (): Promise<Folder[]> => (isTauri() ? invoke("list_connections") : mock.list()),
   saveConnection: (input: ConnectionInput): Promise<void> =>
     isTauri() ? invoke("save_connection", { input }) : mock.saveConnection(input),
+  setFavorite: (id: string, favorite: boolean): Promise<void> =>
+    isTauri() ? invoke("set_favorite", { id, favorite }) : mock.setFavorite(id, favorite),
+  moveConnection: (id: string, folderId: string, beforeId?: string): Promise<void> =>
+    isTauri() ? invoke("move_connection", { id, folderId, beforeId: beforeId ?? null }) : mock.moveConnection(id, folderId, beforeId),
   deleteConnection: (id: string): Promise<void> => (isTauri() ? invoke("delete_connection", { id }) : mock.deleteConnection(id)),
   saveFolder: (id: string | null, name: string): Promise<void> =>
     isTauri() ? invoke("save_folder", { id, name }) : mock.saveFolder(id, name),
@@ -43,8 +47,8 @@ export const api = {
   importVault: (path: string, sourcePassword?: string): Promise<ImportReport> =>
     isTauri() ? invoke("import_vault", { path, sourcePassword: sourcePassword || null }) : mock.importVault(),
 
-  /** Ouvre une session SSH. Renvoie l'identifiant de session. */
-  sshOpen(connectionId: string, cols: number, rows: number, onEvent: (e: SshEvent) => void): Promise<string> {
+  /** Ouvre une session SSH. Renvoie l'identifiant de session et l'état des redirections de ports. */
+  sshOpen(connectionId: string, cols: number, rows: number, onEvent: (e: SshEvent) => void): Promise<{ sessionId: string; tunnels: TunnelStatus[] }> {
     if (!isTauri()) return mock.sshOpen(connectionId, onEvent);
     const channel = new Channel<SshEvent>();
     channel.onmessage = onEvent;

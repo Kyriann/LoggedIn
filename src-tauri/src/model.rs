@@ -54,6 +54,20 @@ pub struct Connection {
     /// Identifiants partagés utilisés à la place de username / password / clé.
     #[serde(default)]
     pub credential_id: Option<String>,
+    #[serde(default)]
+    pub favorite: bool,
+    /// Redirections de ports locales ouvertes avec la session SSH.
+    #[serde(default)]
+    pub tunnels: Vec<Tunnel>,
+}
+
+/// Redirection de port locale : 127.0.0.1:local_port → remote_host:remote_port (vu du serveur SSH).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Tunnel {
+    pub local_port: u16,
+    pub remote_host: String,
+    pub remote_port: u16,
 }
 
 /// Identifiants partagés : un même compte réutilisé par plusieurs connexions.
@@ -151,6 +165,8 @@ pub struct ConnectionView {
     pub fingerprint: Option<String>,
     pub credential_id: Option<String>,
     pub credential_name: Option<String>,
+    pub favorite: bool,
+    pub tunnels: Vec<Tunnel>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -179,6 +195,8 @@ impl ConnectionView {
             has_password: c.password.as_deref().is_some_and(|p| !p.is_empty()),
             has_private_key: c.private_key.as_deref().is_some_and(|p| !p.trim().is_empty()),
             fingerprint: known_hosts.get(&host_key(&c.host, c.port)).cloned(),
+            favorite: c.favorite,
+            tunnels: c.tunnels.clone(),
         }
     }
 }
@@ -257,6 +275,9 @@ pub struct ConnectionInput {
     pub description: Option<String>,
     #[serde(default)]
     pub credential_id: Option<String>,
+    /// `None` : conserver les redirections existantes.
+    #[serde(default)]
+    pub tunnels: Option<Vec<Tunnel>>,
 }
 
 pub fn host_key(host: &str, port: u16) -> String {
@@ -280,6 +301,8 @@ mod tests {
         let mut d = VaultData::default();
         d.credentials.push(Credential { id: "k".into(), name: "Admin domaine".into(), username: Some("CORP\\admin".into()), password: Some("pw".into()), private_key: None });
         d.folder_mut_by_name("Prod").connections.push(Connection {
+            favorite: false,
+            tunnels: Vec::new(),
             id: "c".into(), name: "srv".into(), protocol: Protocol::Rdp, host: "h".into(), port: 3389,
             username: Some("local".into()), password: None, private_key: None, description: None, credential_id: Some("k".into()),
         });

@@ -19,6 +19,9 @@ export function InfoPanel({ connection, folderName, onEdit, onDelete, onForgetFi
     ["Utilisateur", connection.username || "—"],
     ["Mot de passe", connection.hasPassword ? "•••••• (dans le coffre)" : "—"],
     ...(connection.protocol === "ssh" ? [["Clé privée", connection.hasPrivateKey ? "Dans le coffre" : "—"] as [string, string]] : []),
+    ...(connection.tunnels?.length
+      ? [["Tunnels", connection.tunnels.map((t) => `${t.localPort} → ${t.remoteHost}:${t.remotePort}`).join("\n")] as [string, string]]
+      : []),
     ["Dossier", folderName ?? "—"],
   ];
   return (

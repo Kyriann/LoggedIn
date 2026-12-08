@@ -97,6 +97,8 @@ fn walk(node: roxmltree::Node, path: &mut Vec<String>, data: &mut VaultData, pw:
             (_, u) => u,
         };
         let conn = Connection {
+            favorite: false,
+            tunnels: Vec::new(),
             id: new_id(),
             name,
             protocol,

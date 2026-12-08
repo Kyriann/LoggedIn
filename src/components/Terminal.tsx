@@ -77,9 +77,13 @@ export function Terminal({ connectionId, active, settings, onStatus, onSession }
           sessionRef.current?.(undefined);
         }
       })
-      .then((id) => {
+      .then(({ sessionId: id, tunnels }) => {
         if (disposed) return void api.sshClose(id);
         sessionId = id;
+        for (const tn of tunnels) {
+          const route = `127.0.0.1:${tn.localPort} → ${tn.remoteHost}:${tn.remotePort}`;
+          t.writeln(tn.error ? `\x1b[33mTunnel ${route} : ${tn.error}\x1b[0m` : `\x1b[90mTunnel ${route} actif\x1b[0m`);
+        }
         statusRef.current("connected");
         sessionRef.current?.(id);
         t.focus();
