@@ -62,6 +62,21 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
       setRdpBusy(false);
   };
 
+  /**
+   * Le client intégré n'a pas pu se connecter (vieux serveur, authentification
+   * refusée…) : on bascule seul sur le client Bureau à distance de Windows.
+   * Jamais quand le certificat a changé, qui doit rester une alerte.
+   */
+  const onRdpStatus = (s: SessionStatus, msg?: string) => {
+    const fallback = s === "error" && msg && !msg.includes("certificat du serveur a changé") && /^(TLS|Négociation RDP|Authentification refusée|Connexion RDP)/.test(msg);
+    if (!fallback) return update(s, msg);
+    update("error", tr("Le client intégré n'a pas pu se connecter ({msg}). Ouverture dans le client Bureau à distance de Windows…", { msg }));
+    api
+      .rdpLaunch(connection.id)
+      .then(() => update("closed", tr("Ouvert dans le client Bureau à distance de Windows, car le client intégré n'a pas pu se connecter : {msg}", { msg })))
+      .catch((e) => update("error", `${msg} · ${errorMessage(e)}`));
+  };
+
   const start = () => {
     if (connection.protocol === "rdp" && settings.rdpMode === "external") return launchExternal();
     setRun((r) => r + 1);
@@ -101,7 +116,7 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
       )}
       {live && connection.protocol === "rdp" && (
         <>
-          <RdpView key={run} connectionId={connection.id} clipboard={settings.rdp.clipboard} active={active} onStatus={update} onReady={setRdpCtl} />
+          <RdpView key={run} connectionId={connection.id} clipboard={settings.rdp.clipboard} active={active} onStatus={onRdpStatus} onReady={setRdpCtl} />
           {rdpCtl && status === "connected" && (
             <div className="rdp-tools">
               <button title={tr("Envoyer Ctrl+Alt+Suppr au serveur")} onClick={rdpCtl.ctrlAltDel}>{tr("Ctrl+Alt+Suppr")}</button>
@@ -119,6 +134,9 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
         <div className="session-banner">
           <span>{message ?? tr("Session terminée.")}</span>
           <button className="primary" onClick={start}>{tr("Reconnecter")}</button>
+          {connection.protocol === "rdp" && (
+            <button className="secondary" onClick={launchExternal}><ExternalLink size={13} /> {tr("Client Windows")}</button>
+          )}
         </div>
       )}
       {live && status === "connecting" && !["ssh", "telnet", "serial"].includes(connection.protocol) && (
