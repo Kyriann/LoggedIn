@@ -1,0 +1,185 @@
+import { useEffect, useRef } from "react";
+import { api, errorMessage, type RdpInputOp } from "../api";
+import type { SessionStatus } from "./Terminal";
+
+/** Scancodes (jeu 1) des touches physiques, indépendants de la disposition du clavier. */
+const SCANCODES: Record<string, number> = {
+  Escape: 0x01, Digit1: 0x02, Digit2: 0x03, Digit3: 0x04, Digit4: 0x05, Digit5: 0x06, Digit6: 0x07, Digit7: 0x08, Digit8: 0x09, Digit9: 0x0a, Digit0: 0x0b,
+  Minus: 0x0c, Equal: 0x0d, Backspace: 0x0e, Tab: 0x0f,
+  KeyQ: 0x10, KeyW: 0x11, KeyE: 0x12, KeyR: 0x13, KeyT: 0x14, KeyY: 0x15, KeyU: 0x16, KeyI: 0x17, KeyO: 0x18, KeyP: 0x19,
+  BracketLeft: 0x1a, BracketRight: 0x1b, Enter: 0x1c, ControlLeft: 0x1d,
+  KeyA: 0x1e, KeyS: 0x1f, KeyD: 0x20, KeyF: 0x21, KeyG: 0x22, KeyH: 0x23, KeyJ: 0x24, KeyK: 0x25, KeyL: 0x26,
+  Semicolon: 0x27, Quote: 0x28, Backquote: 0x29, ShiftLeft: 0x2a, Backslash: 0x2b,
+  KeyZ: 0x2c, KeyX: 0x2d, KeyC: 0x2e, KeyV: 0x2f, KeyB: 0x30, KeyN: 0x31, KeyM: 0x32,
+  Comma: 0x33, Period: 0x34, Slash: 0x35, ShiftRight: 0x36, NumpadMultiply: 0x37, AltLeft: 0x38, Space: 0x39, CapsLock: 0x3a,
+  F1: 0x3b, F2: 0x3c, F3: 0x3d, F4: 0x3e, F5: 0x3f, F6: 0x40, F7: 0x41, F8: 0x42, F9: 0x43, F10: 0x44,
+  NumLock: 0x45, ScrollLock: 0x46, Numpad7: 0x47, Numpad8: 0x48, Numpad9: 0x49, NumpadSubtract: 0x4a,
+  Numpad4: 0x4b, Numpad5: 0x4c, Numpad6: 0x4d, NumpadAdd: 0x4e, Numpad1: 0x4f, Numpad2: 0x50, Numpad3: 0x51, Numpad0: 0x52,
+  NumpadDecimal: 0x53, IntlBackslash: 0x56, F11: 0x57, F12: 0x58,
+  NumpadEnter: 0xe01c, ControlRight: 0xe01d, NumpadDivide: 0xe035, PrintScreen: 0xe037, AltRight: 0xe038,
+  Home: 0xe047, ArrowUp: 0xe048, PageUp: 0xe049, ArrowLeft: 0xe04b, ArrowRight: 0xe04d, End: 0xe04f,
+  ArrowDown: 0xe050, PageDown: 0xe051, Insert: 0xe052, Delete: 0xe053, MetaLeft: 0xe05b, MetaRight: 0xe05c, ContextMenu: 0xe05d,
+};
+
+interface Props {
+  connectionId: string;
+  active: boolean;
+  onStatus: (s: SessionStatus, msg?: string) => void;
+  /** Reçoit une fonction pour envoyer Ctrl+Alt+Suppr. */
+  onReady?: (send: { ctrlAltDel: () => void } | undefined) => void;
+}
+
+/** Bureau à distance affiché dans l'onglet (client RDP intégré, côté Rust). */
+export function RdpView({ connectionId, active, onStatus, onReady }: Props) {
+  const box = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const statusRef = useRef(onStatus);
+  const readyRef = useRef(onReady);
+  useEffect(() => {
+    statusRef.current = onStatus;
+    readyRef.current = onReady;
+  });
+
+  useEffect(() => {
+    const cv = canvas.current!;
+    const ctx = cv.getContext("2d", { alpha: false })!;
+    let session: string | undefined;
+    let disposed = false;
+    // Mouvements de souris regroupés : un envoi par image affichée.
+    let pending: RdpInputOp[] = [];
+    let scheduled = false;
+    const send = (ops: RdpInputOp[], now = true) => {
+      if (!session) return;
+      pending.push(...ops);
+      if (now) flush();
+      else if (!scheduled) {
+        scheduled = true;
+        requestAnimationFrame(flush);
+      }
+    };
+    const flush = () => {
+      scheduled = false;
+      if (!session || pending.length === 0) return;
+      const ops = pending;
+      pending = [];
+      api.rdpInput(session, ops).catch(() => {});
+    };
+
+    const { width, height } = box.current!.getBoundingClientRect();
+    statusRef.current("connecting");
+    // Démarrage différé : un montage annulé aussitôt (mode strict de React) n'ouvre pas
+    // de seconde session, qui prendrait la place de la première sur le serveur.
+    const timer = setTimeout(() => api
+      .rdpOpen(
+        connectionId,
+        Math.round(width),
+        Math.round(height),
+        (buf) => {
+          const v = new DataView(buf);
+          const [fw, fh, x, y, w, h] = [0, 2, 4, 6, 8, 10].map((o) => v.getUint16(o, true));
+          if (cv.width !== fw || cv.height !== fh) {
+            cv.width = fw;
+            cv.height = fh;
+          }
+          ctx.putImageData(new ImageData(new Uint8ClampedArray(buf, 12, w * h * 4), w, h), x, y);
+        },
+        (e) => {
+          if (disposed) return;
+          if (e.type === "connected") {
+            cv.width = e.width;
+            cv.height = e.height;
+            ctx.fillStyle = "#0a0c10";
+            ctx.fillRect(0, 0, e.width, e.height);
+            statusRef.current("connected");
+            readyRef.current?.({
+              ctrlAltDel: () => {
+                const keys = [0x1d, 0x38, 0xe053];
+                send([...keys.map((code) => ({ t: "key" as const, code, down: true })), ...keys.reverse().map((code) => ({ t: "key" as const, code, down: false }))]);
+              },
+            });
+            cv.focus();
+          } else {
+            readyRef.current?.(undefined);
+            statusRef.current(e.reason ? "error" : "closed", e.reason ?? undefined);
+          }
+        },
+      )
+      .then((id) => {
+        if (disposed) return void api.rdpClose(id);
+        session = id;
+      })
+      .catch((err) => statusRef.current("error", errorMessage(err))), 0);
+
+    const pos = (e: MouseEvent) => {
+      const r = cv.getBoundingClientRect();
+      // Le canevas garde ses proportions (object-fit: contain).
+      const scale = Math.min(r.width / cv.width, r.height / cv.height);
+      const ox = (r.width - cv.width * scale) / 2;
+      const oy = (r.height - cv.height * scale) / 2;
+      const x = Math.round((e.clientX - r.left - ox) / scale);
+      const y = Math.round((e.clientY - r.top - oy) / scale);
+      return { x: Math.max(0, Math.min(cv.width - 1, x)), y: Math.max(0, Math.min(cv.height - 1, y)) };
+    };
+    const move = (e: MouseEvent) => send([{ t: "move", ...pos(e) }], false);
+    const down = (e: MouseEvent) => {
+      cv.focus();
+      e.preventDefault();
+      send([{ t: "move", ...pos(e) }, { t: "button", button: e.button, down: true }]);
+    };
+    const up = (e: MouseEvent) => {
+      e.preventDefault();
+      send([{ t: "move", ...pos(e) }, { t: "button", button: e.button, down: false }]);
+    };
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const vertical = Math.abs(e.deltaY) >= Math.abs(e.deltaX);
+      const d = vertical ? -e.deltaY : e.deltaX;
+      const units = Math.max(-255, Math.min(255, Math.round(d * (e.deltaMode === 1 ? 40 : 1.2))));
+      if (units) send([{ t: "wheel", vertical, delta: units }]);
+    };
+    const key = (down: boolean) => (e: KeyboardEvent) => {
+      const code = SCANCODES[e.code];
+      e.preventDefault();
+      e.stopPropagation();
+      if (code !== undefined) send([{ t: "key", code, down }]);
+      else if (e.key.length === 1) send([{ t: "unicode", ch: e.key, down }]);
+    };
+    const keydown = key(true);
+    const keyup = key(false);
+    const blur = () => send([{ t: "releaseAll" }]);
+    const menu = (e: Event) => e.preventDefault();
+
+    cv.addEventListener("mousemove", move);
+    cv.addEventListener("mousedown", down);
+    cv.addEventListener("mouseup", up);
+    cv.addEventListener("wheel", wheel, { passive: false });
+    cv.addEventListener("keydown", keydown);
+    cv.addEventListener("keyup", keyup);
+    cv.addEventListener("blur", blur);
+    cv.addEventListener("contextmenu", menu);
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      readyRef.current?.(undefined);
+      if (session) api.rdpClose(session);
+      cv.removeEventListener("mousemove", move);
+      cv.removeEventListener("mousedown", down);
+      cv.removeEventListener("mouseup", up);
+      cv.removeEventListener("wheel", wheel);
+      cv.removeEventListener("keydown", keydown);
+      cv.removeEventListener("keyup", keyup);
+      cv.removeEventListener("blur", blur);
+      cv.removeEventListener("contextmenu", menu);
+    };
+  }, [connectionId]);
+
+  useEffect(() => {
+    if (active) requestAnimationFrame(() => canvas.current?.focus());
+  }, [active]);
+
+  return (
+    <div className="rdp" ref={box}>
+      <canvas ref={canvas} tabIndex={0} />
+    </div>
+  );
+}

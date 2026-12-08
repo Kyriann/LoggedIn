@@ -1,0 +1,191 @@
+import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import type { HelloStatus, LogEntry, Snippet, TunnelStatus, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, RdpOptions, Settings, SshEvent, VaultStatus } from "./types";
+import { mock } from "./mock";
+
+/**
+ * Accès au cœur Rust. Dans un simple navigateur (npm run dev), une version
+ * de démonstration en mémoire prend le relais : rien n'y est chiffré.
+ */
+export const api = {
+  status: (): Promise<VaultStatus> => (isTauri() ? invoke("vault_status") : mock.status()),
+  create: (password: string): Promise<void> => (isTauri() ? invoke("vault_create", { password }) : mock.create(password)),
+  unlock: (password: string): Promise<void> => (isTauri() ? invoke("vault_unlock", { password }) : mock.unlock(password)),
+  lock: (): Promise<void> => (isTauri() ? invoke("vault_lock") : mock.lock()),
+  changePassword: (current: string, next: string): Promise<void> =>
+    isTauri() ? invoke("vault_change_password", { current, new: next }) : mock.unlock(current),
+  list: (): Promise<Folder[]> => (isTauri() ? invoke("list_connections") : mock.list()),
+  saveConnection: (input: ConnectionInput): Promise<void> =>
+    isTauri() ? invoke("save_connection", { input }) : mock.saveConnection(input),
+  setFavorite: (id: string, favorite: boolean): Promise<void> =>
+    isTauri() ? invoke("set_favorite", { id, favorite }) : mock.setFavorite(id, favorite),
+  moveConnection: (id: string, folderId: string, beforeId?: string): Promise<void> =>
+    isTauri() ? invoke("move_connection", { id, folderId, beforeId: beforeId ?? null }) : mock.moveConnection(id, folderId, beforeId),
+  deleteConnection: (id: string): Promise<void> => (isTauri() ? invoke("delete_connection", { id }) : mock.deleteConnection(id)),
+  saveFolder: (id: string | null, name: string): Promise<void> =>
+    isTauri() ? invoke("save_folder", { id, name }) : mock.saveFolder(id, name),
+  deleteFolder: (id: string): Promise<void> => (isTauri() ? invoke("delete_folder", { id }) : mock.deleteFolder(id)),
+
+  /** Ouvre la boîte de dialogue d'export. Renvoie le nombre de connexions exportées, ou null si annulé. */
+  async exportVault(format: "json" | "csv", includePasswords: boolean): Promise<number | null> {
+    const date = new Date().toISOString().slice(0, 10);
+    if (!isTauri()) return mock.exportVault(format, includePasswords, `loggedin-${date}.${format}`);
+    const path = await save({
+      defaultPath: `loggedin-${date}.${format}`,
+      filters: [{ name: format.toUpperCase(), extensions: [format] }],
+    });
+    if (!path) return null;
+    return invoke("export_vault", { path, includePasswords });
+  },
+
+  /** Choisit le fichier à importer (JSON, CSV ou confCons.xml de mRemoteNG). */
+  async pickImportFile(): Promise<string | null> {
+    if (!isTauri()) return "confCons.xml";
+    return open({ multiple: false, filters: [{ name: "JSON, CSV ou XML mRemoteNG", extensions: ["json", "csv", "xml"] }] });
+  },
+
+  importVault: (path: string, sourcePassword?: string): Promise<ImportReport> =>
+    isTauri() ? invoke("import_vault", { path, sourcePassword: sourcePassword || null }) : mock.importVault(),
+
+  /** Ouvre une session SSH. Renvoie l'identifiant de session et l'état des redirections de ports. */
+  sshOpen(connectionId: string, cols: number, rows: number, onEvent: (e: SshEvent) => void): Promise<{ sessionId: string; tunnels: TunnelStatus[] }> {
+    if (!isTauri()) return mock.sshOpen(connectionId, onEvent);
+    const channel = new Channel<SshEvent>();
+    channel.onmessage = onEvent;
+    const { sshKeepalive, sshTimeout } = loadSettings();
+    return invoke("ssh_open", { connectionId, cols, rows, keepaliveSecs: sshKeepalive, timeoutSecs: sshTimeout, onEvent: channel });
+  },
+  sshWrite: (sessionId: string, data: string): Promise<void> =>
+    isTauri() ? invoke("ssh_write", { sessionId, data }) : mock.sshWrite(sessionId, data),
+  sshResize: (sessionId: string, cols: number, rows: number): Promise<void> =>
+    isTauri() ? invoke("ssh_resize", { sessionId, cols, rows }) : Promise.resolve(),
+  sshClose: (sessionId: string): Promise<void> => (isTauri() ? invoke("ssh_close", { sessionId }) : Promise.resolve()),
+  forgetFingerprint: (connectionId: string): Promise<void> =>
+    isTauri() ? invoke("forget_fingerprint", { connectionId }) : Promise.resolve(),
+
+  listCredentials: (): Promise<Credential[]> => (isTauri() ? invoke("list_credentials") : mock.listCredentials()),
+  saveCredential: (input: CredentialInput): Promise<void> =>
+    isTauri() ? invoke("save_credential", { input }) : mock.saveCredential(input),
+  deleteCredential: (id: string): Promise<void> => (isTauri() ? invoke("delete_credential", { id }) : mock.deleteCredential(id)),
+
+  sftpList: (sessionId: string, path?: string): Promise<SftpListing> =>
+    isTauri() ? invoke("sftp_list", { sessionId, path: path ?? null }) : mock.sftpList(path),
+  /** Télécharge un fichier distant après avoir demandé où l'enregistrer. Renvoie la taille, ou null si annulé. */
+  async sftpDownload(sessionId: string, remote: string, name: string): Promise<number | null> {
+    if (!isTauri()) return mock.sftpDelay(1);
+    const local = await save({ defaultPath: name });
+    if (!local) return null;
+    return invoke("sftp_download", { sessionId, remote, local });
+  },
+  /** Envoie des fichiers locaux (choisis dans une boîte de dialogue si `locals` est absent). */
+  async sftpUpload(sessionId: string, remoteDir: string, locals?: string[]): Promise<number | null> {
+    if (!isTauri()) return mock.sftpDelay(1);
+    if (!locals) {
+      const picked = await open({ multiple: true });
+      if (!picked) return null;
+      locals = Array.isArray(picked) ? picked : [picked];
+    }
+    return invoke("sftp_upload", { sessionId, locals, remoteDir });
+  },
+  sftpMkdir: (sessionId: string, path: string): Promise<void> =>
+    isTauri() ? invoke("sftp_mkdir", { sessionId, path }) : mock.sftpDelay(undefined),
+  sftpRename: (sessionId: string, from: string, to: string): Promise<void> =>
+    isTauri() ? invoke("sftp_rename", { sessionId, from, to }) : mock.sftpDelay(undefined),
+  sftpDelete: (sessionId: string, path: string, isDir: boolean): Promise<void> =>
+    isTauri() ? invoke("sftp_delete", { sessionId, path, isDir }) : mock.sftpDelay(undefined),
+
+  /** Ouvre le bureau à distance dans l'onglet. Renvoie l'identifiant de session. */
+  rdpOpen(
+    connectionId: string,
+    width: number,
+    height: number,
+    onFrame: (data: ArrayBuffer) => void,
+    onEvent: (e: RdpEvent) => void,
+  ): Promise<string> {
+    if (!isTauri()) return mock.rdpOpen(width, height, onFrame, onEvent);
+    const frames = new Channel<ArrayBuffer | number[]>();
+    frames.onmessage = (d) => onFrame(d instanceof ArrayBuffer ? d : new Uint8Array(d).buffer);
+    const events = new Channel<RdpEvent>();
+    events.onmessage = onEvent;
+    return invoke("rdp_open", { connectionId, width, height, onFrame: frames, onEvent: events });
+  },
+  rdpInput: (sessionId: string, ops: RdpInputOp[]): Promise<void> =>
+    isTauri() ? invoke("rdp_input", { sessionId, ops }) : Promise.resolve(),
+  rdpClose: (sessionId: string): Promise<void> => (isTauri() ? invoke("rdp_close", { sessionId }) : Promise.resolve()),
+
+  helloStatus: (): Promise<HelloStatus> => (isTauri() ? invoke("hello_status") : mock.helloStatus()),
+  helloEnable: (): Promise<void> => (isTauri() ? invoke("hello_enable") : mock.helloSet(true)),
+  helloDisable: (): Promise<void> => (isTauri() ? invoke("hello_disable") : mock.helloSet(false)),
+  unlockHello: (): Promise<void> => (isTauri() ? invoke("vault_unlock_hello") : mock.unlock("hello-mock")),
+  listHistory: (): Promise<LogEntry[]> => (isTauri() ? invoke("list_history") : mock.listHistory()),
+  clearHistory: (): Promise<void> => (isTauri() ? invoke("clear_history") : mock.clearHistory()),
+  listSnippets: (): Promise<Snippet[]> => (isTauri() ? invoke("list_snippets") : mock.listSnippets()),
+  saveSnippet: (id: string | undefined, name: string, command: string): Promise<void> =>
+    isTauri() ? invoke("save_snippet", { id: id ?? null, name, command }) : mock.saveSnippet(id, name, command),
+  deleteSnippet: (id: string): Promise<void> => (isTauri() ? invoke("delete_snippet", { id }) : mock.deleteSnippet(id)),
+  /** Temps de réponse TCP de chaque connexion (ms), ou null si injoignable. */
+  checkHosts: (): Promise<Record<string, number | null>> => (isTauri() ? invoke("check_hosts") : mock.checkHosts()),
+
+  rdpLaunch: (connectionId: string, options: RdpOptions = loadSettings().rdp): Promise<void> =>
+    isTauri() ? invoke("rdp_launch", { connectionId, options }) : mock.rdpLaunch(),
+  vncOpen: (connectionId: string): Promise<{ url: string }> =>
+    isTauri() ? invoke("vnc_open", { connectionId }) : mock.vncOpen(),
+};
+
+export type RdpEvent = { type: "connected"; width: number; height: number } | { type: "closed"; reason?: string | null };
+export type RdpInputOp =
+  | { t: "move"; x: number; y: number }
+  | { t: "button"; button: number; down: boolean }
+  | { t: "wheel"; vertical: boolean; delta: number }
+  | { t: "key"; code: number; down: boolean }
+  | { t: "unicode"; ch: string; down: boolean }
+  | { t: "releaseAll" };
+
+const SETTINGS_KEY = "loggedin.settings";
+export const defaultSettings: Settings = {
+  restoreTabs: true,
+  confirmCloseSession: true,
+  showInfoPanel: true,
+  theme: "dark",
+  accent: "#7c5cff",
+  uiScale: 100,
+  terminalFontFamily: '"Cascadia Code", "JetBrains Mono", Consolas, monospace',
+  terminalFontSize: 14,
+  cursorStyle: "block",
+  cursorBlink: true,
+  scrollback: 10000,
+  copyOnSelect: false,
+  rightClickPaste: true,
+  sshKeepalive: 30,
+  sshTimeout: 15,
+  rdpMode: "embedded",
+  rdp: { fullscreen: true, width: 0, height: 0, multimon: false, clipboard: true, drives: false, printers: false, audio: "local", admin: false },
+  vncScale: true,
+  vncViewOnly: false,
+  vncQuality: 6,
+  vncCompression: 2,
+  vncShared: true,
+  checkAvailability: true,
+  autoUpdate: true,
+  autoLockMinutes: 15,
+  lockOnMinimize: false,
+};
+
+export function loadSettings(): Settings {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}");
+    return { ...defaultSettings, ...saved, rdp: { ...defaultSettings.rdp, ...saved.rdp } };
+  } catch {
+    return defaultSettings;
+  }
+}
+
+export function storeSettings(s: Settings) {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+}
+
+
+
+export function errorMessage(e: unknown): string {
+  return typeof e === "string" ? e : e instanceof Error ? e.message : "Erreur inconnue";
+}

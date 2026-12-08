@@ -1,0 +1,267 @@
+// Données de démonstration pour l'aperçu dans un navigateur (sans Tauri).
+import type { LogEntry, Snippet, Connection, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, SshEvent, VaultStatus } from "./types";
+import { DEFAULT_PORTS } from "./types";
+
+let unlocked = false;
+let exists = new URLSearchParams(location.search).get("vault") !== "new";
+let folders: Folder[] = [
+  {
+    id: "prod",
+    name: "Production",
+    connections: [
+      { id: "srv-ad01", name: "SRV-AD01", protocol: "rdp", host: "10.0.0.10", port: 3389, username: "CORP\\admin", description: "Contrôleur de domaine", hasPassword: true, hasPrivateKey: false },
+      { id: "web-prod-01", name: "web-prod-01", protocol: "ssh", host: "10.0.1.21", port: 22, username: "admin", description: "Serveur web Nginx", hasPassword: false, hasPrivateKey: true, fingerprint: "SHA256:q1Y8m0bVd3cJx9kE2t4Pz7wR5nH6uL0aG3fS8vB1iKo" },
+      { id: "db-prod-01", name: "db-prod-01", protocol: "ssh", host: "10.0.1.30", port: 22, username: "admin", description: "PostgreSQL 17", hasPassword: false, hasPrivateKey: false },
+    ],
+  },
+  {
+    id: "rec",
+    name: "Recette",
+    connections: [
+      { id: "srv-app-rec", name: "SRV-APP-REC", protocol: "rdp", host: "10.10.0.15", port: 3389, username: "REC\\admin", description: "Serveur applicatif", hasPassword: true, hasPrivateKey: false },
+      { id: "kiosk", name: "kiosk-accueil", protocol: "vnc", host: "10.10.2.40", port: 5900, username: null, description: "Borne d'accueil", hasPassword: false, hasPrivateKey: false },
+    ],
+  },
+];
+
+let credentials: Credential[] = [];
+let history: LogEntry[] = [];
+let helloEnabled = new URLSearchParams(location.search).has("hello");
+let snippets: Snippet[] = [
+  { id: "s1", name: "Espace disque", command: "df -h" },
+  { id: "s2", name: "Redémarrer Nginx", command: "sudo systemctl restart nginx" },
+  { id: "s3", name: "Derniers journaux", command: "journalctl -n 50 --no-pager" },
+];
+
+let mockEmit: ((e: SshEvent) => void) | undefined;
+let mockPrompt = "";
+let mockLine = "";
+
+const delay = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 150));
+const guard = () => {
+  if (!unlocked) throw "Le coffre est verrouillé.";
+};
+
+export const mock = {
+  status: (): Promise<VaultStatus> => delay({ exists, unlocked }),
+  async create(password: string) {
+    if (password.length < 8) throw "Le mot de passe maître doit faire au moins 8 caractères.";
+    exists = unlocked = true;
+    folders = [{ id: "mine", name: "Mes connexions", connections: [] }];
+  },
+  async unlock(password: string) {
+    await delay(null);
+    if (password.length < 8) throw "Mot de passe maître incorrect.";
+    unlocked = true;
+  },
+  async lock() {
+    unlocked = false;
+  },
+  async list() {
+    guard();
+    return structuredClone(folders);
+  },
+  async saveConnection(input: ConnectionInput) {
+    guard();
+    let hasPassword = false;
+    let favorite = false;
+    for (const f of folders) {
+      const old = f.connections.find((c) => c.id === input.id);
+      if (old) {
+        hasPassword = old.hasPassword;
+        favorite = !!old.favorite;
+      }
+      f.connections = f.connections.filter((c) => c.id !== input.id);
+    }
+    if (input.password !== undefined) hasPassword = input.password !== "";
+    const c: Connection = {
+      id: input.id ?? crypto.randomUUID(),
+      name: input.name,
+      protocol: input.protocol,
+      host: input.host,
+      port: input.port || DEFAULT_PORTS[input.protocol],
+      username: input.username || null,
+      description: input.description || null,
+      hasPassword,
+      hasPrivateKey: false,
+      favorite,
+      tunnels: input.tunnels ?? [],
+    };
+    folders.find((f) => f.id === input.folderId)?.connections.push(c);
+  },
+  async setFavorite(id: string, favorite: boolean) {
+    guard();
+    folders.forEach((f) => f.connections.forEach((c) => c.id === id && (c.favorite = favorite)));
+  },
+  async moveConnection(id: string, folderId: string, beforeId?: string) {
+    guard();
+    let moved: Connection | undefined;
+    folders.forEach((f) => {
+      const i = f.connections.findIndex((c) => c.id === id);
+      if (i >= 0) moved = f.connections.splice(i, 1)[0];
+    });
+    const target = folders.find((f) => f.id === folderId);
+    if (!moved || !target) return;
+    const at = beforeId ? target.connections.findIndex((c) => c.id === beforeId) : -1;
+    target.connections.splice(at >= 0 ? at : target.connections.length, 0, moved);
+  },
+  async deleteConnection(id: string) {
+    guard();
+    folders.forEach((f) => (f.connections = f.connections.filter((c) => c.id !== id)));
+  },
+  async saveFolder(id: string | null, name: string) {
+    guard();
+    const f = folders.find((x) => x.id === id);
+    if (f) f.name = name;
+    else folders.push({ id: crypto.randomUUID(), name, connections: [] });
+  },
+  async deleteFolder(id: string) {
+    guard();
+    if (folders.find((f) => f.id === id)?.connections.length) throw "Videz le dossier avant de le supprimer.";
+    folders = folders.filter((f) => f.id !== id);
+  },
+  async exportVault(format: string, _includePasswords: boolean, filename: string) {
+    guard();
+    const blob = new Blob([JSON.stringify({ format: "loggedin-export (aperçu navigateur)", folders }, null, 2)], { type: "text/plain" });
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: filename.replace(/\.\w+$/, `.${format}`) });
+    a.click();
+    return folders.reduce((n, f) => n + f.connections.length, 0);
+  },
+  async importVault(): Promise<ImportReport> {
+    guard();
+    return { imported: 0, skipped: 0 };
+  },
+  // Session SSH simulée : uniquement pour l'aperçu dans un navigateur.
+  async sshOpen(connectionId: string, onEvent: (e: SshEvent) => void) {
+    await delay(null);
+    const c = folders.flatMap((f) => f.connections).find((x) => x.id === connectionId);
+    const enc = (t: string) => btoa(unescape(encodeURIComponent(t)));
+    const prompt = `\x1b[32m${c?.username ?? "admin"}@${c?.name}\x1b[0m:\x1b[34m~\x1b[0m$ `;
+    mockPrompt = prompt;
+    mockEmit = onEvent;
+    const tunnels = (c?.tunnels ?? []).map((t) => ({ ...t, error: null }));
+    onEvent({ type: "data", data: enc(`Linux ${c?.name} 6.8.0-49-generic x86_64\r\n\r\nLast login: Tue Dec  8 09:41:02 2026 from 10.0.0.5\r\n` + prompt) });
+    return { sessionId: "mock-session", tunnels };
+  },
+  async sshWrite(_id: string, data: string) {
+    const enc = (t: string) => btoa(unescape(encodeURIComponent(t)));
+    if (data === "\r") {
+      const cmd = mockLine.trim();
+      mockLine = "";
+      const out: Record<string, string> = {
+        "uptime": " 10:21:44 up 12 days,  3:07,  1 user,  load average: 0.08, 0.05, 0.01",
+        "df -h /": "Filesystem      Size  Used Avail Use% Mounted on\r\n/dev/sda1        80G   31G   46G  41% /",
+        "systemctl is-active nginx": "\x1b[32mactive\x1b[0m",
+      };
+      mockEmit?.({ type: "data", data: enc("\r\n" + (cmd ? (out[cmd] ?? `${cmd}: commande simulée`) + "\r\n" : "") + mockPrompt) });
+    } else {
+      mockLine += data;
+      mockEmit?.({ type: "data", data: enc(data) });
+    }
+  },
+  async listCredentials() {
+    guard();
+    const all = folders.flatMap((f) => f.connections);
+    return credentials.map((k) => ({ ...k, usedBy: all.filter((c) => c.credentialId === k.id).length }));
+  },
+  async saveCredential(input: CredentialInput) {
+    guard();
+    if (!input.name.trim()) throw "Donnez un nom à ces identifiants.";
+    const old = credentials.find((k) => k.id === input.id);
+    const k: Credential = {
+      id: input.id ?? crypto.randomUUID(),
+      name: input.name.trim(),
+      username: input.username || null,
+      hasPassword: input.password === undefined ? !!old?.hasPassword : input.password !== "",
+      hasPrivateKey: input.privateKey === undefined ? !!old?.hasPrivateKey : input.privateKey !== "",
+      usedBy: 0,
+    };
+    credentials = [...credentials.filter((x) => x.id !== k.id), k].sort((a, b) => a.name.localeCompare(b.name));
+  },
+  async deleteCredential(id: string) {
+    guard();
+    credentials = credentials.filter((k) => k.id !== id);
+  },
+  async sftpList(path?: string): Promise<SftpListing> {
+    await delay(null);
+    const p = path ?? "/home/admin";
+    const t = 1796000000;
+    if (p === "/home/admin")
+      return {
+        path: p,
+        entries: [
+          { name: "backups", path: p + "/backups", isDir: true, isLink: false, size: 4096, modified: t },
+          { name: "www", path: p + "/www", isDir: true, isLink: false, size: 4096, modified: t - 86400 },
+          { name: ".bashrc", path: p + "/.bashrc", isDir: false, isLink: false, size: 3771, modified: t - 900000 },
+          { name: "deploy.sh", path: p + "/deploy.sh", isDir: false, isLink: false, size: 1284, modified: t - 7200 },
+          { name: "nginx.conf", path: p + "/nginx.conf", isDir: false, isLink: false, size: 2410, modified: t - 3600 },
+          { name: "rapport-2026-12.pdf", path: p + "/rapport-2026-12.pdf", isDir: false, isLink: false, size: 1843200, modified: t },
+        ],
+      };
+    return { path: p, entries: [] };
+  },
+  sftpDelay: <T,>(v: T) => delay(v),
+  // Bureau simulé pour l'aperçu navigateur.
+  async rdpOpen(width: number, height: number, onFrame: (d: ArrayBuffer) => void, onEvent: (e: { type: "connected"; width: number; height: number }) => void) {
+    await delay(null);
+    const w = Math.max(640, Math.floor(width / 4) * 4), h = Math.max(480, height);
+    onEvent({ type: "connected", width: w, height: h });
+    const buf = new ArrayBuffer(12 + w * h * 4);
+    const v = new DataView(buf);
+    [w, h, 0, 0, w, h].forEach((n, i) => v.setUint16(i * 2, n, true));
+    const px = new Uint8Array(buf, 12);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        px[i] = 0; px[i + 1] = 90 + (y * 40) / h; px[i + 2] = 160 + (x * 40) / w; px[i + 3] = 255;
+      }
+    onFrame(buf);
+    return "mock-rdp";
+  },
+  helloStatus: () => delay({ available: true, enabled: helloEnabled }),
+  async helloSet(on: boolean) {
+    await delay(null);
+    helloEnabled = on;
+  },
+  async listHistory(): Promise<LogEntry[]> {
+    guard();
+    const now = Math.floor(Date.now() / 1000);
+    const all = folders.flatMap((f) => f.connections);
+    if (history.length === 0)
+      all.forEach((c, i) =>
+        history.push(
+          { at: now - 7200 + i * 600, connectionId: c.id, name: c.name, protocol: c.protocol, host: c.host, port: c.port, username: c.username ?? null, event: "opened", detail: null },
+          { at: now - 6000 + i * 600, connectionId: c.id, name: c.name, protocol: c.protocol, host: c.host, port: c.port, username: c.username ?? null, event: i % 3 === 2 ? "failed" : "closed", detail: i % 3 === 2 ? "Délai de connexion dépassé" : null },
+        ),
+      );
+    return [...history].sort((a, b) => b.at - a.at);
+  },
+  async clearHistory() {
+    history = [];
+  },
+  async listSnippets() {
+    guard();
+    return structuredClone(snippets);
+  },
+  async saveSnippet(id: string | undefined, name: string, command: string) {
+    guard();
+    const old = snippets.find((x) => x.id === id);
+    if (old) Object.assign(old, { name, command });
+    else snippets.push({ id: crypto.randomUUID(), name, command });
+    snippets.sort((a, b) => a.name.localeCompare(b.name));
+  },
+  async deleteSnippet(id: string) {
+    snippets = snippets.filter((x) => x.id !== id);
+  },
+  async checkHosts() {
+    await delay(null);
+    return Object.fromEntries(folders.flatMap((f) => f.connections).map((c, i) => [c.id, i % 4 === 3 ? null : 2 + i * 3]));
+  },
+  async rdpLaunch() {
+    await delay(null);
+  },
+  async vncOpen(): Promise<{ url: string }> {
+    await delay(null);
+    throw "Aperçu navigateur : la visionneuse VNC ne fonctionne que dans l'application.";
+  },
+};

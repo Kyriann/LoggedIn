@@ -1,0 +1,180 @@
+export type Protocol = "rdp" | "ssh" | "vnc";
+
+export const DEFAULT_PORTS: Record<Protocol, number> = { rdp: 3389, ssh: 22, vnc: 5900 };
+
+export interface Connection {
+  id: string;
+  name: string;
+  protocol: Protocol;
+  host: string;
+  port: number;
+  username?: string | null;
+  description?: string | null;
+  hasPassword: boolean;
+  hasPrivateKey: boolean;
+  fingerprint?: string | null;
+  /** Identifiants partagés utilisés, le cas échéant. */
+  credentialId?: string | null;
+  credentialName?: string | null;
+  favorite?: boolean;
+  /** Redirections de ports locales (SSH) */
+  tunnels?: Tunnel[];
+}
+
+export interface Tunnel {
+  localPort: number;
+  remoteHost: string;
+  remotePort: number;
+}
+
+export interface TunnelStatus extends Tunnel {
+  error?: string | null;
+}
+
+export interface Credential {
+  id: string;
+  name: string;
+  username?: string | null;
+  hasPassword: boolean;
+  hasPrivateKey: boolean;
+  /** Nombre de connexions qui les utilisent. */
+  usedBy: number;
+}
+
+export interface CredentialInput {
+  id?: string;
+  name: string;
+  username?: string;
+  /** undefined : conserver ; "" : effacer */
+  password?: string;
+  privateKey?: string;
+}
+
+export interface SftpEntry {
+  name: string;
+  path: string;
+  isDir: boolean;
+  isLink: boolean;
+  size: number;
+  /** Secondes depuis 1970 */
+  modified?: number | null;
+}
+
+export interface SftpListing {
+  path: string;
+  entries: SftpEntry[];
+}
+
+export interface Folder {
+  id: string;
+  name: string;
+  connections: Connection[];
+}
+
+export interface ConnectionInput {
+  id?: string;
+  folderId: string;
+  name: string;
+  protocol: Protocol;
+  host: string;
+  port?: number;
+  username?: string;
+  /** undefined : conserver ; "" : effacer */
+  password?: string;
+  /** Même logique que password */
+  privateKey?: string;
+  description?: string;
+  credentialId?: string | null;
+  tunnels?: Tunnel[];
+}
+
+export type SshEvent = { type: "data"; data: string } | { type: "closed"; reason?: string | null };
+
+export interface RdpOptions {
+  fullscreen: boolean;
+  /** 0 × 0 = automatique */
+  width: number;
+  height: number;
+  multimon: boolean;
+  clipboard: boolean;
+  drives: boolean;
+  printers: boolean;
+  audio: "local" | "remote" | "off";
+  admin: boolean;
+}
+
+export interface Settings {
+  // Général
+  restoreTabs: boolean;
+  confirmCloseSession: boolean;
+  showInfoPanel: boolean;
+  // Apparence
+  theme: "dark" | "light" | "system";
+  accent: string;
+  uiScale: number;
+  // Terminal / SSH
+  terminalFontFamily: string;
+  terminalFontSize: number;
+  cursorStyle: "block" | "bar" | "underline";
+  cursorBlink: boolean;
+  scrollback: number;
+  copyOnSelect: boolean;
+  rightClickPaste: boolean;
+  sshKeepalive: number;
+  sshTimeout: number;
+  // RDP
+  /** Bureau à distance dans l'onglet, ou dans le client Windows (mstsc) */
+  rdpMode: "embedded" | "external";
+  rdp: RdpOptions;
+  // VNC
+  vncScale: boolean;
+  vncViewOnly: boolean;
+  vncQuality: number;
+  vncCompression: number;
+  vncShared: boolean;
+  /** Vérifie régulièrement que les serveurs répondent */
+  checkAvailability: boolean;
+  autoUpdate: boolean;
+  /** Langue de l'interface (par défaut, celle du système). */
+  language?: "fr" | "en";
+  // Sécurité
+  /** Minutes d'inactivité avant verrouillage, 0 = jamais */
+  autoLockMinutes: number;
+  lockOnMinimize: boolean;
+}
+
+export interface VaultStatus {
+  exists: boolean;
+  unlocked: boolean;
+}
+
+export interface ImportReport {
+  imported: number;
+  skipped: number;
+}
+
+export interface Snippet {
+  id: string;
+  name: string;
+  command: string;
+}
+
+export type LogEvent = "opened" | "failed" | "closed";
+
+/** Ligne du journal des connexions (stocké dans le coffre chiffré). */
+export interface LogEntry {
+  at: number;
+  connectionId: string;
+  name: string;
+  protocol: Protocol;
+  host: string;
+  port: number;
+  username: string | null;
+  event: LogEvent;
+  detail: string | null;
+}
+
+export interface HelloStatus {
+  available: boolean;
+  enabled: boolean;
+}

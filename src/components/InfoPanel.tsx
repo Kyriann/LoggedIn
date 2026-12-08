@@ -1,0 +1,63 @@
+import { Pencil, Trash2 } from "lucide-react";
+import { useState } from "react";
+import type { Connection } from "../types";
+import { tr } from "../i18n";
+
+interface Props {
+  connection: Connection;
+  folderName?: string;
+  onEdit: () => void;
+  onDelete: () => void;
+  onForgetFingerprint: () => void;
+}
+
+export function InfoPanel({ connection, folderName, onEdit, onDelete, onForgetFingerprint }: Props) {
+  const [confirming, setConfirming] = useState(false);
+  const rows: [string, string][] = [
+    [tr("Protocole"), connection.protocol.toUpperCase()],
+    [tr("Hôte"), `${connection.host}:${connection.port}`],
+    ...(connection.credentialName ? [[tr("Identifiants"), connection.credentialName] as [string, string]] : []),
+    [tr("Utilisateur"), connection.username || "—"],
+    [tr("Mot de passe"), connection.hasPassword ? tr("•••••• (dans le coffre)") : "—"],
+    ...(connection.protocol === "ssh" ? [[tr("Clé privée"), connection.hasPrivateKey ? tr("Dans le coffre") : "—"] as [string, string]] : []),
+    ...(connection.tunnels?.length
+      ? [[tr("Tunnels"), connection.tunnels.map((t) => `${t.localPort} → ${t.remoteHost}:${t.remotePort}`).join("\n")] as [string, string]]
+      : []),
+    [tr("Dossier"), folderName ?? "—"],
+  ];
+  return (
+    <aside className="info">
+      <h3>{connection.name}</h3>
+      <p className="muted">{connection.description || tr("Pas de description")}</p>
+      {rows.map(([k, v]) => (
+        <div className="kv" key={k}>
+          <span>{k}</span>
+          <span>{v}</span>
+        </div>
+      ))}
+      {connection.protocol !== "vnc" && (
+        <div className="fingerprint">
+          <span className="muted">{connection.protocol === "rdp" ? tr("Empreinte du certificat") : tr("Empreinte du serveur")}</span>
+          {connection.fingerprint ? (
+            <>
+              <code>{connection.fingerprint}</code>
+              <button className="link" onClick={onForgetFingerprint}>{tr("Oublier (serveur réinstallé)")}</button>
+            </>
+          ) : (
+            <span className="muted small">{tr("Sera mémorisée à la première connexion.")}</span>
+          )}
+        </div>
+      )}
+      <div className="actions">
+        <button className="secondary" onClick={onEdit}><Pencil size={14} /> {tr("Modifier")}</button>
+        <button
+          className={confirming ? "danger" : "secondary"}
+          onClick={() => (confirming ? onDelete() : setConfirming(true))}
+          onMouseLeave={() => setConfirming(false)}
+        >
+          {confirming ? tr("Confirmer ?") : <><Trash2 size={14} /> {tr("Supprimer")}</>}
+        </button>
+      </div>
+    </aside>
+  );
+}
