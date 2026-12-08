@@ -1,42 +1,185 @@
-# LoggedIn
+<p align="center">
+  <img src="src-tauri/icons/128x128@2x.png" width="96" alt="LoggedIn" />
+</p>
 
-Gestionnaire de connexions à distance (RDP, SSH, VNC) moderne, ergonomique et sécurisé, pensé comme une alternative à mRemoteNG.
+<h1 align="center">LoggedIn</h1>
 
-![Aperçu de LoggedIn](docs/apercu.png)
+<p align="center">
+  <b>Gestionnaire de connexions à distance RDP, SSH et VNC, moderne et sécurisé.</b><br/>
+  <b>A modern and secure RDP, SSH and VNC remote connection manager.</b><br/>
+  <i>Alternative à / alternative to mRemoteNG · Windows · Tauri 2 + Rust + React</i>
+</p>
 
-## Stack
+<p align="center">
+  <a href="#français">Français</a> · <a href="#english">English</a>
+</p>
 
-- **Tauri 2** (cœur en Rust) : application légère, accès système contrôlé.
-- **React 19 + TypeScript + Vite** pour l'interface.
+<p align="center">
+  <img src="docs/screenshots/split-real.png" alt="LoggedIn : SSH et RDP côte à côte / SSH and RDP side by side" />
+</p>
 
-## Tests
+> ✨ **Entièrement vibecodé / Fully vibecoded** : ce logiciel a été entièrement écrit avec l'IA (Claude). This software was entirely written with AI (Claude).
 
-```bash
-cd src-tauri && cargo test                 # tests unitaires
-# Tests contre de vrais serveurs (SSH sur 127.0.0.1:2222, VNC sur 127.0.0.1:5905) :
-cargo test -- --ignored live
-```
+---
 
-## Démarrer
+## Français
 
-Prérequis : Node.js 20+, Rust stable, et les [prérequis Tauri](https://v2.tauri.app/start/prerequisites/) de votre système (WebView2 sous Windows).
+### Pourquoi LoggedIn ?
+mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal protégés. LoggedIn garde l'idée (un arbre de connexions, des onglets) avec une interface moderne et un coffre réellement chiffré.
+
+### Fonctionnalités
+
+**Connexions**
+- **SSH** avec terminal intégré (xterm.js) : mot de passe, clé privée, keyboard-interactive. Empreinte du serveur mémorisée puis vérifiée.
+- **SFTP** : explorateur de fichiers à côté du terminal (envoi par glisser-déposer, téléchargement, renommage, suppression).
+- **Tunnels SSH** : redirections de ports locales ouvertes avec la session.
+- **Snippets** : commandes enregistrées, à coller ou exécuter en un clic.
+- **RDP affiché dans l'onglet** (IronRDP) : TLS + NLA, ouverture de session automatique, clavier AZERTY, Ctrl+Alt+Suppr. Ou, au choix, le client Windows (mstsc).
+- **VNC** intégré (noVNC).
+- **Vue partagée** : deux sessions côte à côte.
+
+**Organisation**
+- Arbre de dossiers avec **glisser-déposer**, **favoris**, **récents**, recherche, **connexion rapide** (Ctrl+K).
+- **Ouvrir tout un dossier** d'un clic.
+- **Disponibilité des serveurs** : pastille verte ou rouge mise à jour chaque minute.
+- **Identifiants partagés** : un compte (ex. administrateur du domaine) lié à plusieurs connexions.
+- **Journal des connexions** : ouvertures, fermetures, échecs.
+- **Import / export** JSON, CSV et **confCons.xml de mRemoteNG** (dossiers et mots de passe compris).
+
+**Sécurité**
+- **Coffre chiffré** AES-256-GCM, clé dérivée du mot de passe maître par Argon2id. Résistant aux ordinateurs quantiques.
+- **Windows Hello** (visage, empreinte, PIN) pour déverrouiller.
+- Verrouillage automatique, générateur de mots de passe, mots de passe jamais envoyés à l'interface.
+- Détails et audit : [SECURITY.md](SECURITY.md).
+
+**Confort**
+- Thème sombre ou clair, couleur d'accent, interface en **français ou anglais**.
+- **Mises à jour automatiques** signées.
+
+### Captures d'écran
+
+| | |
+|---|---|
+| ![Déverrouillage](docs/screenshots/fr-unlock.png) Déverrouillage (mot de passe ou Windows Hello) | ![Terminal SSH](docs/screenshots/fr-ssh.png) Terminal SSH et panneau d'informations |
+| ![SFTP](docs/screenshots/fr-sftp.png) Fichiers SFTP à côté du terminal | ![RDP](docs/screenshots/rdp-real.png) Bureau à distance dans l'onglet |
+| ![Journal](docs/screenshots/fr-log.png) Journal des connexions | ![Paramètres](docs/screenshots/fr-settings.png) Paramètres de sécurité |
+| ![Nouvelle connexion](docs/screenshots/fr-connection.png) Fiche de connexion (tunnels, générateur) | ![Vue partagée](docs/screenshots/split-real.png) Vue partagée SSH + RDP |
+
+### Installation
+1. Téléchargez `LoggedIn_x.y.z_x64-setup.exe` depuis les [Releases](https://github.com/Kyriann/LoggedIn/releases/latest).
+2. Lancez-le. L'exe n'est pas encore signé : si Windows SmartScreen s'affiche, cliquez sur **Informations complémentaires** puis **Exécuter quand même**.
+3. Au premier lancement, créez votre **mot de passe maître**. Il ne peut pas être récupéré : notez-le en lieu sûr.
+
+Les mises à jour suivantes s'installent depuis l'application (barre du bas ou Paramètres > Général).
+
+### Prise en main
+- **Ajouter une connexion** : bouton **+** en haut de l'arbre. Choisissez SSH, RDP ou VNC, l'hôte, les identifiants.
+- **Se connecter** : double-clic sur la connexion, ou **Ctrl+K** puis tapez son nom.
+- **Importer depuis mRemoteNG** : icône Coffre dans la barre de gauche > Importer, choisissez `confCons.xml`.
+- **Windows Hello** : Paramètres > Sécurité.
+- **Langue** : Paramètres > Général.
+
+Raccourcis : `Ctrl+K` connexion rapide · `Ctrl+W` fermer l'onglet · `Ctrl+Tab` onglet suivant · `Ctrl+L` verrouiller. Dans un terminal, ajoutez `Maj`.
+
+### Où sont mes données ?
+Tout est dans `%APPDATA%\fr.loggedin.app\` : `vault.lgv` (coffre chiffré) et, si activé, `hello.json` (clé du coffre protégée par Windows Hello). Sauvegardez `vault.lgv` : sans le mot de passe maître, il est illisible.
+
+### Développement
+Prérequis : Node.js 20+, Rust stable, et les [prérequis Tauri](https://v2.tauri.app/start/prerequisites/) (WebView2 sous Windows).
 
 ```bash
 npm install
-npm run tauri dev     # lance l'application de bureau
-npm run dev           # interface seule dans le navigateur (données de démo)
-npm run tauri build   # produit l'installeur
+npm run tauri dev     # application de bureau
+npm run dev           # interface seule dans le navigateur, avec données de démo
+npm run tauri build   # installeur
+cd src-tauri && cargo test                 # tests unitaires
+cargo test -- --ignored live               # tests contre de vrais serveurs SSH / VNC / RDP locaux
 ```
 
-## Feuille de route
+Structure : `src/` interface React, `src-tauri/src/` cœur Rust (`vault.rs` coffre, `ssh.rs`, `sftp.rs`, `tunnel.rs`, `rdp_embedded.rs`, `vnc.rs`, `hello.rs`, `commands.rs` commandes appelées par l'interface).
 
-- [x] Base de l'application : arbre de connexions, onglets, connexion rapide (Ctrl+K)
-- [x] Coffre chiffré (mot de passe maître, Argon2id + AES-256-GCM, fichier `vault.lgv` dans le dossier de données de l'appli)
-- [x] Création / édition / suppression des connexions et dossiers
-- [x] Import / export JSON et CSV (import CSV mRemoteNG reconnu)
-- [x] Terminal SSH intégré (xterm.js + russh) : mot de passe, clé privée, keyboard-interactive, empreinte serveur mémorisée et vérifiée
-- [x] RDP via le client Windows (mstsc), identifiants passés par le gestionnaire d'identifiants Windows puis effacés (FreeRDP sous Linux)
-- [x] VNC intégré (noVNC) via un pont local qui gère lui-même le mot de passe VNC
-- [x] Paramètres complets : général, apparence (thème clair/sombre, accent, taille), terminal et SSH, RDP (résolution, redirections, son, /admin), VNC, sécurité (verrouillage auto ou à la réduction, changement du mot de passe maître)
-- [x] Import du confCons.xml de mRemoteNG (dossiers et mots de passe déchiffrés)
-- [ ] RDP affiché directement dans l'onglet
+Publier une version : augmentez la version dans `package.json`, `src-tauri/tauri.conf.json` et `src-tauri/Cargo.toml`, puis lancez **Actions > Publier une version**.
+
+---
+
+## English
+
+### Why LoggedIn?
+mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn keeps the idea (a connection tree, tabs) with a modern interface and a truly encrypted vault.
+
+### Features
+
+**Connections**
+- **SSH** with a built-in terminal (xterm.js): password, private key, keyboard-interactive. Server fingerprint pinned and checked.
+- **SFTP**: file browser next to the terminal (drag-and-drop upload, download, rename, delete).
+- **SSH tunnels**: local port forwarding opened with the session.
+- **Snippets**: saved commands, pasted or run in one click.
+- **RDP inside the tab** (IronRDP): TLS + NLA, automatic logon, physical keyboard layout, Ctrl+Alt+Del. Or the Windows client (mstsc) if you prefer.
+- Built-in **VNC** (noVNC).
+- **Split view**: two sessions side by side.
+
+**Organization**
+- Folder tree with **drag-and-drop**, **favorites**, **recent**, search, **quick connect** (Ctrl+K).
+- **Open a whole folder** in one click.
+- **Server availability**: green or red dot refreshed every minute.
+- **Shared credentials**: one account (e.g. domain admin) linked to many connections.
+- **Connection log**: opened, closed and failed sessions.
+- **Import / export** JSON, CSV and **mRemoteNG confCons.xml** (folders and passwords included).
+
+**Security**
+- **Encrypted vault**: AES-256-GCM, key derived from the master password with Argon2id. Quantum-resistant.
+- **Windows Hello** (face, fingerprint, PIN) to unlock.
+- Auto-lock, password generator, passwords never sent to the UI.
+- Details and audit: [SECURITY.md](SECURITY.md).
+
+**Comfort**
+- Dark or light theme, accent color, UI in **English or French**.
+- Signed **automatic updates**.
+
+### Screenshots
+
+| | |
+|---|---|
+| ![Unlock](docs/screenshots/en-unlock.png) Unlock (password or Windows Hello) | ![SSH terminal](docs/screenshots/en-ssh.png) SSH terminal and info panel |
+| ![SFTP](docs/screenshots/en-sftp.png) SFTP files next to the terminal | ![RDP](docs/screenshots/rdp-real.png) Remote desktop in the tab (French UI) |
+| ![Log](docs/screenshots/en-log.png) Connection log | ![Settings](docs/screenshots/en-settings.png) Security settings |
+| ![New connection](docs/screenshots/en-connection.png) Connection form (tunnels, generator) | ![Split view](docs/screenshots/split-real.png) SSH + RDP split view (French UI) |
+
+### Install
+1. Download `LoggedIn_x.y.z_x64-setup.exe` from the [Releases](https://github.com/Kyriann/LoggedIn/releases/latest).
+2. Run it. The .exe is not code-signed yet: if Windows SmartScreen shows up, click **More info** then **Run anyway**.
+3. On first launch, create your **master password**. It cannot be recovered: keep it somewhere safe.
+
+Later updates install from inside the app (bottom bar or Settings > General).
+
+### Getting started
+- **Add a connection**: **+** button above the tree. Pick SSH, RDP or VNC, the host and credentials.
+- **Connect**: double-click the connection, or **Ctrl+K** and type its name.
+- **Import from mRemoteNG**: Vault icon in the left bar > Import, pick `confCons.xml`.
+- **Windows Hello**: Settings > Security.
+- **Language**: Settings > General.
+
+Shortcuts: `Ctrl+K` quick connect · `Ctrl+W` close tab · `Ctrl+Tab` next tab · `Ctrl+L` lock. In a terminal, add `Shift`.
+
+### Where is my data?
+Everything lives in `%APPDATA%\fr.loggedin.app\`: `vault.lgv` (encrypted vault) and, if enabled, `hello.json` (vault key protected by Windows Hello). Back up `vault.lgv`: without the master password it is unreadable.
+
+### Development
+Requirements: Node.js 20+, stable Rust and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) (WebView2 on Windows).
+
+```bash
+npm install
+npm run tauri dev     # desktop app
+npm run dev           # UI only in the browser, with demo data
+npm run tauri build   # installer
+cd src-tauri && cargo test                 # unit tests
+cargo test -- --ignored live               # tests against real local SSH / VNC / RDP servers
+```
+
+Layout: `src/` React UI, `src-tauri/src/` Rust core (`vault.rs` vault, `ssh.rs`, `sftp.rs`, `tunnel.rs`, `rdp_embedded.rs`, `vnc.rs`, `hello.rs`, `commands.rs` commands called by the UI).
+
+Release: bump the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, then run **Actions > Publier une version**.
+
+---
+
+<p align="center"><sub>Construit avec / Built with Tauri, Rust, React, russh, IronRDP, xterm.js, noVNC.</sub></p>
