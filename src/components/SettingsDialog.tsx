@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, defaultSettings, errorMessage } from "../api";
 import type { HelloStatus, RdpOptions, Settings } from "../types";
 import { Modal } from "./Modal";
+import { APP_VERSION, checkForUpdate } from "../updater";
 
 interface Props {
   settings: Settings;
@@ -87,6 +88,12 @@ export function SettingsDialog({ settings, onChange, onClose, notify }: Props) {
               </Row>
               <Row label="Vérifier la disponibilité des serveurs" hint="Un point vert ou rouge dans l'arbre, mis à jour chaque minute.">
                 <Toggle value={settings.checkAvailability} onChange={(v) => set("checkAvailability", v)} />
+              </Row>
+              <Row label="Rechercher les mises à jour au démarrage" hint={`Version installée : ${APP_VERSION}. Les mises à jour sont signées et vérifiées avant installation.`}>
+                <span className="row">
+                  <UpdateNow notify={notify} />
+                  <Toggle value={settings.autoUpdate} onChange={(v) => set("autoUpdate", v)} />
+                </span>
               </Row>
               <div className="shortcuts">
                 <h4>Raccourcis clavier</h4>
@@ -245,6 +252,25 @@ export function SettingsDialog({ settings, onChange, onClose, notify }: Props) {
       </div>
     </Modal>
   );
+}
+
+function UpdateNow({ notify }: { notify: (msg: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    try {
+      const u = await checkForUpdate();
+      if (!u) notify("LoggedIn est à jour.");
+      else {
+        notify(`Version ${u.version} trouvée : téléchargement puis redémarrage…`);
+        await u.install(() => {});
+      }
+    } catch (e) {
+      notify(`Recherche impossible : ${errorMessage(e)}`);
+    }
+    setBusy(false);
+  };
+  return <button type="button" className="secondary small" disabled={busy} onClick={run}>{busy ? "Recherche…" : "Rechercher maintenant"}</button>;
 }
 
 function HelloSetting({ notify }: { notify: (msg: string) => void }) {

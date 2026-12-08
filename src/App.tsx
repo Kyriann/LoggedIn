@@ -1,4 +1,4 @@
-import { Columns2, History, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
+import { Columns2, Download, History, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage, loadSettings, storeSettings } from "./api";
 import type { Connection, Folder, Settings, VaultStatus } from "./types";
@@ -14,6 +14,7 @@ import { VaultPanel } from "./components/VaultPanel";
 import { CredentialsDialog } from "./components/CredentialsDialog";
 import { SnippetsDialog } from "./components/SnippetsDialog";
 import { HistoryDialog } from "./components/HistoryDialog";
+import { APP_VERSION, checkForUpdate, type UpdateInfo } from "./updater";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Logo } from "./components/Logo";
 
@@ -59,6 +60,25 @@ export default function App() {
     setToast(msg);
     setTimeout(() => setToast(undefined), 4000);
   }, []);
+
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const [updating, setUpdating] = useState<number | null | undefined>(undefined);
+  useEffect(() => {
+    if (!settings.autoUpdate) return;
+    // Vérification discrète quelques secondes après le lancement.
+    const t = setTimeout(() => checkForUpdate().then(setUpdate).catch(() => {}), 4000);
+    return () => clearTimeout(t);
+  }, [settings.autoUpdate]);
+  const installUpdate = async () => {
+    if (!update) return;
+    setUpdating(null);
+    try {
+      await update.install(setUpdating);
+    } catch (e) {
+      setUpdating(undefined);
+      notify(`Mise à jour impossible : ${errorMessage(e)}`);
+    }
+  };
 
   const refresh = useCallback(() => api.list().then(setFolders).catch((e) => notify(errorMessage(e))), [notify]);
 
@@ -408,7 +428,14 @@ export default function App() {
         </button>
         <span>{tabs.length} onglet{tabs.length > 1 ? "s" : ""} ouvert{tabs.length > 1 ? "s" : ""}</span>
         <span>{all.length} connexion{all.length > 1 ? "s" : ""}</span>
-        <span className="right">LoggedIn v0.5.0</span>
+        {update ? (
+          <button className="right update-btn" disabled={updating !== undefined} onClick={installUpdate}>
+            <Download size={13} />
+            {updating === undefined ? `Version ${update.version} disponible : installer et redémarrer` : `Téléchargement${updating !== null ? ` ${updating} %` : "…"}`}
+          </button>
+        ) : (
+          <span className="right">LoggedIn v{APP_VERSION}</span>
+        )}
       </footer>
 
       {paletteOpen && <QuickConnect connections={all} onPick={open} onClose={() => setPaletteOpen(false)} />}

@@ -166,6 +166,7 @@ export const defaultSettings: Settings = {
   vncCompression: 2,
   vncShared: true,
   checkAvailability: true,
+  autoUpdate: true,
   autoLockMinutes: 15,
   lockOnMinimize: false,
 };

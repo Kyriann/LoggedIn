@@ -134,6 +134,7 @@ export interface Settings {
   vncShared: boolean;
   /** Vérifie régulièrement que les serveurs répondent */
   checkAvailability: boolean;
+  autoUpdate: boolean;
   // Sécurité
   /** Minutes d'inactivité avant verrouillage, 0 = jamais */
   autoLockMinutes: number;

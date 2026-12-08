@@ -400,3 +400,6 @@ div.node { cursor: default; user-select: none; position: relative; }
 .gate-or { width: 100%; align-self: stretch; display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; margin: 2px 0; }
 .gate-or::before, .gate-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .hello-btn { display: flex; align-items: center; justify-content: center; gap: 8px; }
+
+.update-btn { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 600; }
+.update-btn:hover { text-decoration: underline; }
