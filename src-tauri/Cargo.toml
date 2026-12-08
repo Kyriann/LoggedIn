@@ -3,8 +3,8 @@ name = "loggedin"
 version = "0.6.2"
 description = "Gestionnaire de connexions à distance moderne et sécurisé"
 authors = ["Kyrian"]
-license = ""
-repository = ""
+license = "MIT"
+repository = "https://github.com/Kyriann/LoggedIn"
 edition = "2024"
 rust-version = "1.92"
 

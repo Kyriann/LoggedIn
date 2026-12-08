@@ -218,4 +218,8 @@ Release: bump the version in `package.json`, `src-tauri/tauri.conf.json` and `sr
 
 ---
 
+## Licence / License
+
+LoggedIn est distribué sous licence [MIT](LICENSE). / LoggedIn is released under the [MIT](LICENSE) license.
+
 <p align="center"><sub>Construit avec / Built with Tauri, Rust, React, russh, IronRDP, xterm.js, noVNC.</sub></p>
