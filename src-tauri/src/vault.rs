@@ -192,6 +192,7 @@ mod tests {
         VaultData {
             known_hosts: Default::default(),
             credentials: vec![],
+            snippets: vec![],
             folders: vec![Folder {
                 id: "f".into(),
                 name: "Prod".into(),

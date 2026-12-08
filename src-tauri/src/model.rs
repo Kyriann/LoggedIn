@@ -146,6 +146,17 @@ pub struct VaultData {
     pub known_hosts: HashMap<String, String>,
     #[serde(default)]
     pub credentials: Vec<Credential>,
+    #[serde(default)]
+    pub snippets: Vec<Snippet>,
+}
+
+/// Commande enregistrée, envoyée au terminal d'un clic.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Snippet {
+    pub id: String,
+    pub name: String,
+    pub command: String,
 }
 
 /// Vue envoyée à l'interface : le mot de passe ne quitte jamais le cœur Rust.

@@ -1,6 +1,6 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type { TunnelStatus, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, RdpOptions, Settings, SshEvent, VaultStatus } from "./types";
+import type { Snippet, TunnelStatus, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, RdpOptions, Settings, SshEvent, VaultStatus } from "./types";
 import { mock } from "./mock";
 
 /**
@@ -113,6 +113,13 @@ export const api = {
     isTauri() ? invoke("rdp_input", { sessionId, ops }) : Promise.resolve(),
   rdpClose: (sessionId: string): Promise<void> => (isTauri() ? invoke("rdp_close", { sessionId }) : Promise.resolve()),
 
+  listSnippets: (): Promise<Snippet[]> => (isTauri() ? invoke("list_snippets") : mock.listSnippets()),
+  saveSnippet: (id: string | undefined, name: string, command: string): Promise<void> =>
+    isTauri() ? invoke("save_snippet", { id: id ?? null, name, command }) : mock.saveSnippet(id, name, command),
+  deleteSnippet: (id: string): Promise<void> => (isTauri() ? invoke("delete_snippet", { id }) : mock.deleteSnippet(id)),
+  /** Temps de réponse TCP de chaque connexion (ms), ou null si injoignable. */
+  checkHosts: (): Promise<Record<string, number | null>> => (isTauri() ? invoke("check_hosts") : mock.checkHosts()),
+
   rdpLaunch: (connectionId: string, options: RdpOptions = loadSettings().rdp): Promise<void> =>
     isTauri() ? invoke("rdp_launch", { connectionId, options }) : mock.rdpLaunch(),
   vncOpen: (connectionId: string): Promise<{ url: string }> =>
@@ -152,6 +159,7 @@ export const defaultSettings: Settings = {
   vncQuality: 6,
   vncCompression: 2,
   vncShared: true,
+  checkAvailability: true,
   autoLockMinutes: 15,
   lockOnMinimize: false,
 };

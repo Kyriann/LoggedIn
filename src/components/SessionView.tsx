@@ -9,6 +9,7 @@ import { Terminal, type SessionStatus } from "./Terminal";
 import { VncView } from "./VncView";
 import { SftpPanel } from "./SftpPanel";
 import { RdpView } from "./RdpView";
+import { SnippetsMenu } from "./SnippetsMenu";
 
 interface Props {
   connection: Connection;
@@ -19,10 +20,16 @@ interface Props {
   onStatus: (s: SessionStatus | "idle") => void;
   /** Appelé une fois connecté (l'empreinte SSH a pu être mémorisée). */
   onConnected: () => void;
+  onManageSnippets: () => void;
+  snippetsVersion: number;
+  /** Vue partagée : volet principal ou secondaire. */
+  pane?: "main" | "split";
+  focused?: boolean;
+  onFocusPane?: () => void;
 }
 
 /** Contenu d'un onglet : carte de connexion, puis terminal / visionneuse. */
-export function SessionView({ connection, active, startSignal, settings, onStatus, onConnected }: Props) {
+export function SessionView({ connection, active, startSignal, settings, onStatus, onConnected, onManageSnippets, snippetsVersion, pane, focused = true, onFocusPane }: Props) {
   // `run` change à chaque (re)connexion pour recréer la session.
   const [run, setRun] = useState(0);
   const [status, setStatus] = useState<SessionStatus | "idle">("idle");
@@ -65,14 +72,24 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
     if (!live || status === "closed" || status === "error") start();
   });
   return (
-    <section className="session" style={{ display: active ? undefined : "none" }}>
+    <section
+      className={`session${pane ? ` pane pane-${pane}${focused ? " focused" : ""}` : ""}`}
+      style={{ display: active ? undefined : "none" }}
+      onMouseDownCapture={onFocusPane}
+    >
+      {pane && <div className="pane-label">{connection.name}</div>}
       {live && connection.protocol === "ssh" && (
         <div className="ssh-split">
           <Terminal key={run} connectionId={connection.id} active={active} settings={settings} onStatus={update} onSession={setSshSession} />
-          {sshSession && !showFiles && (
-            <button className="files-toggle" title="Parcourir les fichiers du serveur (SFTP)" onClick={() => setShowFiles(true)}>
-              <FolderOpen size={14} /> Fichiers
-            </button>
+          {sshSession && (
+            <div className="session-tools" style={showFiles ? { right: 398 } : undefined}>
+              <SnippetsMenu onSend={(text) => api.sshWrite(sshSession, text)} onManage={onManageSnippets} version={snippetsVersion} />
+              {!showFiles && (
+                <button className="files-toggle static" title="Parcourir les fichiers du serveur (SFTP)" onClick={() => setShowFiles(true)}>
+                  <FolderOpen size={14} /> Fichiers
+                </button>
+              )}
+            </div>
           )}
           {sshSession && showFiles && <SftpPanel key={sshSession} sessionId={sshSession} onClose={() => setShowFiles(false)} />}
         </div>

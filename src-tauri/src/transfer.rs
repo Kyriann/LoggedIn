@@ -83,7 +83,7 @@ pub fn export(data: &VaultData, format: Format, include_passwords: bool) -> Resu
             let mut w = csv::WriterBuilder::new().delimiter(b';').from_writer(vec![]);
             w.write_record(["Folder", "Name", "Protocol", "Hostname", "Port", "Username", "Password", "Description"])
                 .map_err(|e| e.to_string())?;
-            let resolver = VaultData { folders: vec![], known_hosts: Default::default(), credentials };
+            let resolver = VaultData { folders: vec![], known_hosts: Default::default(), credentials, snippets: vec![] };
             for f in &folders {
                 for c in &f.connections {
                     let c = &resolver.resolved(c);

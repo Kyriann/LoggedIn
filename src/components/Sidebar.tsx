@@ -8,6 +8,8 @@ interface Props {
   selectedId?: string;
   openIds: Set<string>;
   recentIds: string[];
+  /** Temps de réponse en ms, null si injoignable ; absent si non vérifié. */
+  availability: Record<string, number | null>;
   onOpen: (c: Connection) => void;
   onConnect: (c: Connection) => void;
   onConnectAll: (f: Folder) => void;
@@ -37,7 +39,7 @@ interface Drag {
  * en conflit avec le dépôt de fichiers de Windows utilisé par le panneau SFTP.
  */
 export function Sidebar(props: Props) {
-  const { folders, selectedId, openIds, recentIds, onOpen, onConnect, onConnectAll, onToggleFavorite, onMove } = props;
+  const { folders, selectedId, openIds, recentIds, availability, onOpen, onConnect, onConnectAll, onToggleFavorite, onMove } = props;
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [drag, setDrag] = useState<Drag>();
@@ -137,6 +139,12 @@ export function Sidebar(props: Props) {
       >
         <ProtocolBadge protocol={c.protocol} />
         <span className="node-name">{c.name}</span>
+        {c.id in availability && (
+          <span
+            className={`avail ${availability[c.id] === null ? "down" : "up"}`}
+            title={availability[c.id] === null ? `${c.host}:${c.port} ne répond pas` : `${c.host}:${c.port} répond (${availability[c.id]} ms)`}
+          />
+        )}
         {openIds.has(c.id) && <span className="dot" title="Session ouverte" />}
         <button
           className={`star${c.favorite ? " on" : ""}`}

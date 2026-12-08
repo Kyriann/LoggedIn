@@ -85,6 +85,9 @@ export function SettingsDialog({ settings, onChange, onClose, notify }: Props) {
               <Row label="Panneau d'informations" hint="Affiché à droite par défaut.">
                 <Toggle value={settings.showInfoPanel} onChange={(v) => set("showInfoPanel", v)} />
               </Row>
+              <Row label="Vérifier la disponibilité des serveurs" hint="Un point vert ou rouge dans l'arbre, mis à jour chaque minute.">
+                <Toggle value={settings.checkAvailability} onChange={(v) => set("checkAvailability", v)} />
+              </Row>
               <div className="shortcuts">
                 <h4>Raccourcis clavier</h4>
                 <p><kbd>Ctrl</kbd>+<kbd>K</kbd> connexion rapide</p>

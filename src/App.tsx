@@ -1,4 +1,4 @@
-import { KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
+import { Columns2, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage, loadSettings, storeSettings } from "./api";
 import type { Connection, Folder, Settings, VaultStatus } from "./types";
@@ -12,6 +12,7 @@ import { ConnectionDialog } from "./components/ConnectionDialog";
 import { FolderDialog } from "./components/FolderDialog";
 import { VaultPanel } from "./components/VaultPanel";
 import { CredentialsDialog } from "./components/CredentialsDialog";
+import { SnippetsDialog } from "./components/SnippetsDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Logo } from "./components/Logo";
 
@@ -23,6 +24,7 @@ type Dialog =
   | { kind: "folder"; folder?: Folder }
   | { kind: "vault" }
   | { kind: "credentials" }
+  | { kind: "snippets" }
   | { kind: "settings" }
   | null;
 
@@ -37,6 +39,10 @@ export default function App() {
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [showInfo, setShowInfo] = useState(() => loadSettings().showInfoPanel);
   /** Demandes de connexion par onglet (double-clic, connexion rapide). */
+  const [snippetsVersion, setSnippetsVersion] = useState(0);
+  const [availability, setAvailability] = useState<Record<string, number | null>>({});
+  const [splitId, setSplitId] = useState<string>();
+  const [focusedPane, setFocusedPane] = useState<"main" | "split">("main");
   const [startSignals, setStartSignals] = useState<Record<string, number>>({});
   /** État des sessions, pour confirmer la fermeture d'un onglet connecté. */
   const live = useRef<Record<string, string>>({});
@@ -154,10 +160,16 @@ export default function App() {
       if (!window.confirm(`Fermer la session ouverte sur « ${name} » ?`)) return;
     }
     delete live.current[id];
+    if (id === splitId) setSplitId(undefined);
     const i = tabIds.indexOf(id);
     const next = tabIds.filter((x) => x !== id);
     setTabIds(next);
-    if (id === activeId) setActiveId(next[Math.max(0, i - 1)]);
+    if (id === activeId) {
+      if (splitId && splitId !== id) {
+        setActiveId(splitId);
+        setSplitId(undefined);
+      } else setActiveId(next[Math.max(0, i - 1)]);
+    }
   };
 
   const lock = useCallback(async () => {
@@ -196,6 +208,19 @@ export default function App() {
     document.addEventListener("visibilitychange", onHide);
     return () => document.removeEventListener("visibilitychange", onHide);
   }, [status?.unlocked, settings.lockOnMinimize, lock]);
+
+  // Disponibilité des serveurs (connexion TCP), toutes les minutes.
+  useEffect(() => {
+    if (!status?.unlocked || !settings.checkAvailability) return setAvailability({});
+    let stop = false;
+    const run = () => api.checkHosts().then((r) => !stop && setAvailability(r)).catch(() => {});
+    run();
+    const timer = setInterval(run, 60_000);
+    return () => {
+      stop = true;
+      clearInterval(timer);
+    };
+  }, [status?.unlocked, settings.checkAvailability, folders.length, all.length]);
 
   // Raccourcis clavier.
   useEffect(() => {
@@ -277,6 +302,7 @@ export default function App() {
           selectedId={activeId}
           openIds={new Set(tabIds)}
           recentIds={recentIds}
+          availability={availability}
           onOpen={open}
           onConnect={connect}
           onConnectAll={connectAll}
@@ -291,7 +317,14 @@ export default function App() {
         <main className="workspace">
           <div className="tabs">
             {tabs.map((t) => (
-              <div key={t.id} className={`tab${t.id === activeId ? " active" : ""}`} onClick={() => setActiveId(t.id)}>
+              <div
+                key={t.id}
+                className={`tab${t.id === activeId ? " active" : ""}${t.id === splitId ? " active split" : ""}`}
+                onClick={() => {
+                  if (splitId && focusedPane === "split" && t.id !== activeId) setSplitId(t.id);
+                  else if (t.id !== splitId) setActiveId(t.id);
+                }}
+              >
                 <ProtocolBadge protocol={t.protocol} />
                 {t.name}
                 <button
@@ -308,6 +341,21 @@ export default function App() {
             ))}
             <button className="tab add" title="Connexion rapide" onClick={() => setPaletteOpen(true)}><Plus size={15} /></button>
             {active && (
+              <button
+                className={`info-toggle split-toggle${splitId ? " on" : ""}`}
+                title="Vue partagée : deux sessions côte à côte"
+                onClick={() => {
+                  if (splitId) return setSplitId(undefined);
+                  const other = tabIds.find((id) => id !== activeId);
+                  if (!other) return notify("Ouvrez au moins deux onglets pour la vue partagée.");
+                  setSplitId(other);
+                  setFocusedPane("split");
+                }}
+              >
+                <Columns2 size={16} />
+              </button>
+            )}
+            {active && (
               <button className={`info-toggle${showInfo ? " on" : ""}`} title="Afficher / masquer le panneau d'informations" onClick={() => setShowInfo((v) => !v)}>
                 ⓘ
               </button>
@@ -318,10 +366,15 @@ export default function App() {
               <SessionView
                 key={t.id}
                 connection={t}
-                active={t.id === activeId}
+                active={t.id === activeId || t.id === splitId}
+                pane={splitId ? (t.id === splitId ? "split" : t.id === activeId ? "main" : undefined) : undefined}
+                focused={!splitId || (t.id === splitId ? focusedPane === "split" : focusedPane === "main")}
+                onFocusPane={() => splitId && setFocusedPane(t.id === splitId ? "split" : "main")}
                 startSignal={startSignals[t.id] ?? 0}
                 settings={settings}
                 onStatus={(st) => (live.current[t.id] = st)}
+                onManageSnippets={() => setDialog({ kind: "snippets" })}
+                snippetsVersion={snippetsVersion}
                 onConnected={() => {
                   remember([t.id]);
                   if (!t.fingerprint && t.protocol !== "vnc") refresh();
@@ -371,6 +424,7 @@ export default function App() {
       {dialog?.kind === "vault" && (
         <VaultPanel connectionCount={all.length} onClose={() => setDialog(null)} onChanged={refresh} onLock={lock} notify={notify} />
       )}
+      {dialog?.kind === "snippets" && <SnippetsDialog onClose={() => setDialog(null)} onChanged={() => setSnippetsVersion((v) => v + 1)} />}
       {dialog?.kind === "credentials" && <CredentialsDialog onClose={() => setDialog(null)} onChanged={refresh} notify={notify} />}
       {dialog?.kind === "settings" && <SettingsDialog settings={settings} onChange={updateSettings} onClose={() => setDialog(null)} notify={notify} />}
       {toast && <div className="toast">{toast}</div>}

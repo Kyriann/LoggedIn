@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import { DEFAULT_PORTS, type Connection, type Credential, type Folder, type Protocol, type Tunnel } from "../types";
 import { Modal } from "./Modal";
+import { PasswordField } from "./PasswordField";
 
 interface Props {
   folders: Folder[];
@@ -111,14 +112,7 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
               <label className="grow">Utilisateur<input value={form.username} onChange={set("username")} placeholder={form.protocol === "rdp" ? "DOMAINE\\utilisateur" : "admin"} /></label>
               <label className="grow">
                 Mot de passe
-                <input
-                  type="password"
-                  value={password}
-                  disabled={clearPassword}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={connection?.hasPassword ? "•••••• (inchangé)" : "Facultatif"}
-                  autoComplete="new-password"
-                />
+                <PasswordField value={password} disabled={clearPassword} onChange={setPassword} placeholder={connection?.hasPassword ? "•••••• (inchangé)" : "Facultatif"} />
               </label>
             </div>
             {connection?.hasPassword && (

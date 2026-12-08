@@ -80,6 +80,9 @@ export function Terminal({ connectionId, active, settings, onStatus, onSession }
       .then(({ sessionId: id, tunnels }) => {
         if (disposed) return void api.sshClose(id);
         sessionId = id;
+        // La taille a pu changer pendant la connexion : on la renvoie au serveur.
+        f.fit();
+        api.sshResize(id, t.cols, t.rows);
         for (const tn of tunnels) {
           const route = `127.0.0.1:${tn.localPort} → ${tn.remoteHost}:${tn.remotePort}`;
           t.writeln(tn.error ? `\x1b[33mTunnel ${route} : ${tn.error}\x1b[0m` : `\x1b[90mTunnel ${route} actif\x1b[0m`);

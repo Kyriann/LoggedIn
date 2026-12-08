@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import type { Credential } from "../types";
 import { Modal } from "./Modal";
+import { PasswordField } from "./PasswordField";
 
 interface Props {
   onClose: () => void;
@@ -105,14 +106,7 @@ export function CredentialsDialog({ onClose, onChanged, notify }: Props) {
             <label className="grow">Utilisateur<input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} placeholder="CORP\admin" /></label>
             <label className="grow">
               Mot de passe
-              <input
-                type="password"
-                value={form.password}
-                disabled={form.clearPassword}
-                autoComplete="new-password"
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-                placeholder={current?.hasPassword ? "•••••• (inchangé)" : "Facultatif"}
-              />
+              <PasswordField value={form.password} disabled={form.clearPassword} onChange={(v) => setForm({ ...form, password: v })} placeholder={current?.hasPassword ? "•••••• (inchangé)" : "Facultatif"} />
             </label>
           </div>
           {current?.hasPassword && (

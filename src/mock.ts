@@ -1,5 +1,5 @@
 // Données de démonstration pour l'aperçu dans un navigateur (sans Tauri).
-import type { Connection, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, SshEvent, VaultStatus } from "./types";
+import type { Snippet, Connection, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, SshEvent, VaultStatus } from "./types";
 import { DEFAULT_PORTS } from "./types";
 
 let unlocked = false;
@@ -25,6 +25,11 @@ let folders: Folder[] = [
 ];
 
 let credentials: Credential[] = [];
+let snippets: Snippet[] = [
+  { id: "s1", name: "Espace disque", command: "df -h" },
+  { id: "s2", name: "Redémarrer Nginx", command: "sudo systemctl restart nginx" },
+  { id: "s3", name: "Derniers journaux", command: "journalctl -n 50 --no-pager" },
+];
 
 let mockEmit: ((e: SshEvent) => void) | undefined;
 let mockPrompt = "";
@@ -210,6 +215,24 @@ export const mock = {
       }
     onFrame(buf);
     return "mock-rdp";
+  },
+  async listSnippets() {
+    guard();
+    return structuredClone(snippets);
+  },
+  async saveSnippet(id: string | undefined, name: string, command: string) {
+    guard();
+    const old = snippets.find((x) => x.id === id);
+    if (old) Object.assign(old, { name, command });
+    else snippets.push({ id: crypto.randomUUID(), name, command });
+    snippets.sort((a, b) => a.name.localeCompare(b.name));
+  },
+  async deleteSnippet(id: string) {
+    snippets = snippets.filter((x) => x.id !== id);
+  },
+  async checkHosts() {
+    await delay(null);
+    return Object.fromEntries(folders.flatMap((f) => f.connections).map((c, i) => [c.id, i % 4 === 3 ? null : 2 + i * 3]));
   },
   async rdpLaunch() {
     await delay(null);

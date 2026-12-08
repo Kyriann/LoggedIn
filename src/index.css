@@ -325,3 +325,48 @@ div.node { cursor: default; user-select: none; position: relative; }
 .drag-ghost { position: fixed; z-index: 50; pointer-events: none; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--accent); box-shadow: 0 10px 30px rgba(0, 0, 0, .4); font-size: 13px; }
 .tree { user-select: none; }
 .kv span:last-child { white-space: pre-line; text-align: right; }
+
+/* Champ mot de passe + générateur */
+.pw-field { position: relative; display: flex; }
+.pw-field input { flex: 1; min-width: 0; padding-right: 62px; }
+.pw-field .pw-btn { position: absolute; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border-radius: 6px; color: var(--muted); }
+.pw-field .pw-btn:nth-of-type(1) { right: 32px; }
+.pw-field .pw-btn:nth-of-type(2) { right: 4px; }
+.pw-field .pw-btn:hover:not(:disabled) { color: var(--text); background: var(--panel); }
+
+/* Snippets */
+.session-tools { position: absolute; top: 10px; right: 18px; z-index: 3; display: flex; gap: 6px; }
+.files-toggle.static { position: static; display: inline-flex; align-items: center; gap: 6px; }
+.snippets { position: relative; }
+.snippets-pop { position: absolute; right: 0; top: calc(100% + 6px); width: 340px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 16px 40px rgba(0, 0, 0, .45); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.snippets-pop input { width: 100%; }
+.snippets-pop ul { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow: auto; }
+.snippets-pop li { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 7px; cursor: pointer; }
+.snippets-pop li:hover { background: var(--panel-2); }
+.snippets-pop li > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; }
+.snippets-pop code, .snippet-code { font: 11.5px "Cascadia Code", Consolas, monospace; color: var(--accent-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snippets-pop li button { width: 26px; height: 26px; border-radius: 6px; color: var(--muted); flex-shrink: 0; }
+.snippets-pop li button:hover { color: var(--text); background: var(--panel); }
+.snippets-pop li.empty { justify-content: center; cursor: default; }
+.snippets-manage { justify-content: flex-start !important; padding: 7px 8px; border-radius: 7px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); }
+.snippets-manage:hover { color: var(--text); }
+
+/* Disponibilité */
+.avail { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.avail.up { background: var(--ok); box-shadow: 0 0 6px color-mix(in srgb, var(--ok) 60%, transparent); }
+.avail.down { background: #f87171; }
+.node .dot { background: var(--accent); }
+
+/* Vue partagée */
+.session.pane { border-top: 2px solid transparent; }
+.session.pane + .session.pane, .session.pane-split { border-left: 1px solid var(--line); }
+.session.pane.focused { border-top-color: var(--accent); }
+.session.pane-main { order: 0; }
+.session.pane-split { order: 1; }
+.content > .info { order: 2; }
+.pane-label { position: absolute; right: 14px; bottom: 8px; z-index: 3; font-size: 11px; padding: 2px 8px; border-radius: 6px; background: color-mix(in srgb, var(--panel-2) 85%, transparent); color: var(--muted); pointer-events: none; }
+.tab.split { box-shadow: inset 0 -2px var(--accent-2); }
+.split-toggle { margin-left: auto; }
+.split-toggle + .info-toggle { margin-left: 0; }
+.session.pane { flex: 1 1 0; min-width: 0; }
+.rdp canvas { min-width: 0; min-height: 0; }

@@ -132,6 +132,8 @@ export interface Settings {
   vncQuality: number;
   vncCompression: number;
   vncShared: boolean;
+  /** Vérifie régulièrement que les serveurs répondent */
+  checkAvailability: boolean;
   // Sécurité
   /** Minutes d'inactivité avant verrouillage, 0 = jamais */
   autoLockMinutes: number;
@@ -146,4 +148,10 @@ export interface VaultStatus {
 export interface ImportReport {
   imported: number;
   skipped: number;
+}
+
+export interface Snippet {
+  id: string;
+  name: string;
+  command: string;
 }

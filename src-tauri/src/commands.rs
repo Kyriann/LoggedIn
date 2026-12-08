@@ -9,7 +9,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use crate::{
     model::{
         Connection, ConnectionInput, ConnectionView, Credential, CredentialInput, CredentialView,
-        Folder, FolderView, Protocol, VaultData, host_key, new_id, non_empty,
+        Folder, FolderView, Protocol, Snippet, VaultData, host_key, new_id, non_empty,
     },
     rdp, rdp_embedded, sftp, ssh, tunnel,
     transfer::{self, Format, ImportReport},
@@ -89,6 +89,7 @@ pub async fn vault_create(app: AppHandle, state: State<'_, AppState>, password: 
     let data = VaultData {
         known_hosts: Default::default(),
         credentials: vec![],
+        snippets: vec![],
         folders: vec![Folder {
             id: new_id(),
             name: "Mes connexions".into(),
@@ -667,6 +668,53 @@ pub async fn vnc_open(state: State<'_, AppState>, connection_id: String) -> Res<
     Ok(VncBridge {
         url: format!("ws://127.0.0.1:{}/{}", bridge.port, bridge.token),
     })
+}
+
+#[tauri::command]
+pub fn list_snippets(state: State<AppState>) -> Res<Vec<Snippet>> {
+    with_vault(&state, |v| Ok(v.data.snippets.clone()))
+}
+
+#[tauri::command]
+pub fn save_snippet(state: State<AppState>, id: Option<String>, name: String, command: String) -> Res<()> {
+    with_vault(&state, |v| {
+        let name = name.trim().to_string();
+        if name.is_empty() || command.trim().is_empty() {
+            return Err("Le nom et la commande sont obligatoires.".into());
+        }
+        match id.and_then(|id| v.data.snippets.iter_mut().find(|s| s.id == id)) {
+            Some(s) => {
+                s.name = name;
+                s.command = command;
+            }
+            None => v.data.snippets.push(Snippet { id: new_id(), name, command }),
+        }
+        v.data.snippets.sort_by_key(|s| s.name.to_lowercase());
+        save(v)
+    })
+}
+
+#[tauri::command]
+pub fn delete_snippet(state: State<AppState>, id: String) -> Res<()> {
+    with_vault(&state, |v| {
+        v.data.snippets.retain(|s| s.id != id);
+        save(v)
+    })
+}
+
+/// Disponibilité des connexions : temps d'ouverture d'une connexion TCP (ms), ou `None`.
+#[tauri::command]
+pub async fn check_hosts(state: State<'_, AppState>) -> Res<HashMap<String, Option<u32>>> {
+    let targets: Vec<(String, String, u16)> = with_vault(&state, |v| {
+        Ok(v.data.folders.iter().flat_map(|f| f.connections.iter()).map(|c| (c.id.clone(), c.host.clone(), c.port)).collect())
+    })?;
+    let checks = targets.into_iter().map(|(id, host, port)| async move {
+        let start = std::time::Instant::now();
+        let ok = tokio::time::timeout(std::time::Duration::from_secs(3), tokio::net::TcpStream::connect((host.as_str(), port))).await;
+        let ms = matches!(ok, Ok(Ok(_))).then(|| start.elapsed().as_millis().min(u128::from(u32::MAX)) as u32);
+        (id, ms)
+    });
+    Ok(futures_util::future::join_all(checks).await.into_iter().collect())
 }
 
 #[tauri::command]
