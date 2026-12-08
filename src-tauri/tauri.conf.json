@@ -43,7 +43,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE2RTNFQTk2RjY5RkQ3RDkKUldUWjE1LzJsdXJqRnE5RUIrdTlmamN5eCtLTyt2Njh6bjlMZVpBQnYvY3k4S0xZbmxxd3BEQTIK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI1ODZCMjJCMzU0REM5MzcKUldRM3lVMDFLN0tHdGJWWEdEZFc1azgvRWwrMktwKytQRGh6OWE4cVRvNEZQaGFxeFZpS254SjIK",
       "endpoints": [
         "https://github.com/Kyriann/LoggedIn/releases/latest/download/latest.json"
       ],
