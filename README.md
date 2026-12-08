@@ -5,8 +5,8 @@
 <h1 align="center">LoggedIn</h1>
 
 <p align="center">
-  <b>Gestionnaire de connexions à distance RDP, SSH et VNC, moderne et sécurisé.</b><br/>
-  <b>A modern and secure RDP, SSH and VNC remote connection manager.</b><br/>
+  <b>Gestionnaire de connexions à distance RDP, SSH, VNC, web, Telnet et série, moderne et sécurisé.</b><br/>
+  <b>A modern and secure RDP, SSH, VNC, web, Telnet and serial remote connection manager.</b><br/>
   <i>Alternative à / alternative to mRemoteNG · Windows · Tauri 2 + Rust + React</i>
 </p>
 
