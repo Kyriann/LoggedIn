@@ -2,6 +2,7 @@ mod commands;
 mod model;
 mod mremoteng;
 mod rdp;
+mod rdp_embedded;
 mod sftp;
 mod ssh;
 mod transfer;
@@ -42,6 +43,9 @@ pub fn run() {
             commands::ssh_close,
             commands::forget_fingerprint,
             commands::rdp_launch,
+            commands::rdp_open,
+            commands::rdp_input,
+            commands::rdp_close,
             commands::vnc_open,
             commands::list_credentials,
             commands::sftp_list,

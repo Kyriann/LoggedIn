@@ -304,7 +304,7 @@ export default function App() {
         </button>
         <span>{tabs.length} onglet{tabs.length > 1 ? "s" : ""} ouvert{tabs.length > 1 ? "s" : ""}</span>
         <span>{all.length} connexion{all.length > 1 ? "s" : ""}</span>
-        <span className="right">LoggedIn v0.4.0</span>
+        <span className="right">LoggedIn v0.5.0</span>
       </footer>
 
       {paletteOpen && <QuickConnect connections={all} onPick={open} onClose={() => setPaletteOpen(false)} />}

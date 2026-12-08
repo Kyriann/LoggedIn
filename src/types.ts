@@ -109,6 +109,8 @@ export interface Settings {
   sshKeepalive: number;
   sshTimeout: number;
   // RDP
+  /** Bureau à distance dans l'onglet, ou dans le client Windows (mstsc) */
+  rdpMode: "embedded" | "external";
   rdp: RdpOptions;
   // VNC
   vncScale: boolean;

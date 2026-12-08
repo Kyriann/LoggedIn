@@ -31,9 +31,9 @@ export function InfoPanel({ connection, folderName, onEdit, onDelete, onForgetFi
           <span>{v}</span>
         </div>
       ))}
-      {connection.protocol === "ssh" && (
+      {connection.protocol !== "vnc" && (
         <div className="fingerprint">
-          <span className="muted">Empreinte du serveur</span>
+          <span className="muted">{connection.protocol === "rdp" ? "Empreinte du certificat" : "Empreinte du serveur"}</span>
           {connection.fingerprint ? (
             <>
               <code>{connection.fingerprint}</code>

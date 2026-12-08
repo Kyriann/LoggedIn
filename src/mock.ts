@@ -171,6 +171,23 @@ export const mock = {
     return { path: p, entries: [] };
   },
   sftpDelay: <T,>(v: T) => delay(v),
+  // Bureau simulé pour l'aperçu navigateur.
+  async rdpOpen(width: number, height: number, onFrame: (d: ArrayBuffer) => void, onEvent: (e: { type: "connected"; width: number; height: number }) => void) {
+    await delay(null);
+    const w = Math.max(640, Math.floor(width / 4) * 4), h = Math.max(480, height);
+    onEvent({ type: "connected", width: w, height: h });
+    const buf = new ArrayBuffer(12 + w * h * 4);
+    const v = new DataView(buf);
+    [w, h, 0, 0, w, h].forEach((n, i) => v.setUint16(i * 2, n, true));
+    const px = new Uint8Array(buf, 12);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        px[i] = 0; px[i + 1] = 90 + (y * 40) / h; px[i + 2] = 160 + (x * 40) / w; px[i + 3] = 255;
+      }
+    onFrame(buf);
+    return "mock-rdp";
+  },
   async rdpLaunch() {
     await delay(null);
   },

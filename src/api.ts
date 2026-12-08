@@ -90,11 +90,39 @@ export const api = {
   sftpDelete: (sessionId: string, path: string, isDir: boolean): Promise<void> =>
     isTauri() ? invoke("sftp_delete", { sessionId, path, isDir }) : mock.sftpDelay(undefined),
 
+  /** Ouvre le bureau à distance dans l'onglet. Renvoie l'identifiant de session. */
+  rdpOpen(
+    connectionId: string,
+    width: number,
+    height: number,
+    onFrame: (data: ArrayBuffer) => void,
+    onEvent: (e: RdpEvent) => void,
+  ): Promise<string> {
+    if (!isTauri()) return mock.rdpOpen(width, height, onFrame, onEvent);
+    const frames = new Channel<ArrayBuffer | number[]>();
+    frames.onmessage = (d) => onFrame(d instanceof ArrayBuffer ? d : new Uint8Array(d).buffer);
+    const events = new Channel<RdpEvent>();
+    events.onmessage = onEvent;
+    return invoke("rdp_open", { connectionId, width, height, onFrame: frames, onEvent: events });
+  },
+  rdpInput: (sessionId: string, ops: RdpInputOp[]): Promise<void> =>
+    isTauri() ? invoke("rdp_input", { sessionId, ops }) : Promise.resolve(),
+  rdpClose: (sessionId: string): Promise<void> => (isTauri() ? invoke("rdp_close", { sessionId }) : Promise.resolve()),
+
   rdpLaunch: (connectionId: string, options: RdpOptions = loadSettings().rdp): Promise<void> =>
     isTauri() ? invoke("rdp_launch", { connectionId, options }) : mock.rdpLaunch(),
   vncOpen: (connectionId: string): Promise<{ url: string }> =>
     isTauri() ? invoke("vnc_open", { connectionId }) : mock.vncOpen(),
 };
+
+export type RdpEvent = { type: "connected"; width: number; height: number } | { type: "closed"; reason?: string | null };
+export type RdpInputOp =
+  | { t: "move"; x: number; y: number }
+  | { t: "button"; button: number; down: boolean }
+  | { t: "wheel"; vertical: boolean; delta: number }
+  | { t: "key"; code: number; down: boolean }
+  | { t: "unicode"; ch: string; down: boolean }
+  | { t: "releaseAll" };
 
 const SETTINGS_KEY = "loggedin.settings";
 export const defaultSettings: Settings = {
@@ -113,6 +141,7 @@ export const defaultSettings: Settings = {
   rightClickPaste: true,
   sshKeepalive: 30,
   sshTimeout: 15,
+  rdpMode: "embedded",
   rdp: { fullscreen: true, width: 0, height: 0, multimon: false, clipboard: true, drives: false, printers: false, audio: "local", admin: false },
   vncScale: true,
   vncViewOnly: false,

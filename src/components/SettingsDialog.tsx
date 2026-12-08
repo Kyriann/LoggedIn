@@ -164,6 +164,14 @@ export function SettingsDialog({ settings, onChange, onClose, notify }: Props) {
           {section === "rdp" && (
             <>
               <h3>Bureau à distance (RDP)</h3>
+              <Row label="Affichage" hint="Dans l'onglet : client intégré à LoggedIn. Fenêtre Windows : client Bureau à distance (mstsc).">
+                <div className="segmented">
+                  {([["embedded", "Dans l'onglet"], ["external", "Fenêtre Windows"]] as const).map(([v, l]) => (
+                    <button key={v} className={settings.rdpMode === v ? "on" : ""} onClick={() => set("rdpMode", v)}>{l}</button>
+                  ))}
+                </div>
+              </Row>
+              <p className="settings-sub">Options de la fenêtre Windows</p>
               <Row label="Plein écran"><Toggle value={settings.rdp.fullscreen} onChange={(v) => setRdp("fullscreen", v)} /></Row>
               <Row label="Résolution">
                 <select

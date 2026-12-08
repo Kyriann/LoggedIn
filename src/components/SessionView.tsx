@@ -1,5 +1,6 @@
 import { FileUp, FolderOpen, Plus } from "lucide-react";
 import { Logo } from "./Logo";
+import { ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "../api";
 import type { Connection, Settings } from "../types";
@@ -7,6 +8,7 @@ import { ProtocolBadge } from "./ProtocolBadge";
 import { Terminal, type SessionStatus } from "./Terminal";
 import { VncView } from "./VncView";
 import { SftpPanel } from "./SftpPanel";
+import { RdpView } from "./RdpView";
 
 interface Props {
   connection: Connection;
@@ -28,6 +30,7 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
   const [rdpBusy, setRdpBusy] = useState(false);
   const [sshSession, setSshSession] = useState<string>();
   const [showFiles, setShowFiles] = useState(false);
+  const [rdpCtl, setRdpCtl] = useState<{ ctrlAltDel: () => void }>();
 
   const update = (s: SessionStatus | "idle", msg?: string) => {
     setStatus(s);
@@ -36,8 +39,7 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
     if (s === "connected") onConnected();
   };
 
-  const start = async () => {
-    if (connection.protocol === "rdp") {
+  const launchExternal = async () => {
       setRdpBusy(true);
       try {
         await api.rdpLaunch(connection.id);
@@ -46,8 +48,10 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
         update("error", errorMessage(e));
       }
       setRdpBusy(false);
-      return;
-    }
+  };
+
+  const start = () => {
+    if (connection.protocol === "rdp" && settings.rdpMode === "external") return launchExternal();
     setRun((r) => r + 1);
   };
 
@@ -73,6 +77,19 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
           {sshSession && showFiles && <SftpPanel key={sshSession} sessionId={sshSession} onClose={() => setShowFiles(false)} />}
         </div>
       )}
+      {live && connection.protocol === "rdp" && (
+        <>
+          <RdpView key={run} connectionId={connection.id} active={active} onStatus={update} onReady={setRdpCtl} />
+          {rdpCtl && status === "connected" && (
+            <div className="rdp-tools">
+              <button title="Envoyer Ctrl+Alt+Suppr au serveur" onClick={rdpCtl.ctrlAltDel}>Ctrl+Alt+Suppr</button>
+              <button title="Ouvrir aussi dans le client Bureau à distance de Windows" onClick={launchExternal}>
+                <ExternalLink size={13} /> Client Windows
+              </button>
+            </div>
+          )}
+        </>
+      )}
       {live && connection.protocol === "vnc" && <VncView key={run} connectionId={connection.id} settings={settings} onStatus={update} />}
 
       {live && (status === "closed" || status === "error") && (
@@ -81,7 +98,9 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
           <button className="primary" onClick={start}>Reconnecter</button>
         </div>
       )}
-      {live && status === "connecting" && connection.protocol === "vnc" && <div className="session-banner">Connexion VNC…</div>}
+      {live && status === "connecting" && connection.protocol !== "ssh" && (
+        <div className="session-banner">Connexion {connection.protocol.toUpperCase()}…</div>
+      )}
 
       {!live && (
         <div className="session-card">
@@ -92,13 +111,16 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
             {connection.host}:{connection.port}
           </p>
           <button className="primary" onClick={start} disabled={rdpBusy} autoFocus>
-            {connection.protocol === "rdp" ? (rdpBusy ? "Ouverture…" : "Ouvrir le bureau à distance") : "Se connecter"}
+            {rdpBusy ? "Ouverture…" : "Se connecter"}
           </button>
+          {connection.protocol === "rdp" && (
+            <button className="link" onClick={settings.rdpMode === "external" ? () => setRun((r) => r + 1) : launchExternal} disabled={rdpBusy}>
+              {settings.rdpMode === "external" ? "Afficher plutôt dans l'onglet" : "Ouvrir plutôt dans le client Bureau à distance de Windows"}
+            </button>
+          )}
           {message && <p className={status === "error" ? "error" : "hint"}>{message}</p>}
           <p className="hint">
-            {connection.protocol === "rdp"
-              ? "S'ouvre dans le client Bureau à distance de Windows, avec les identifiants du coffre."
-              : "Astuce : double-cliquez sur une connexion pour vous connecter directement."}
+            Astuce : double-cliquez sur une connexion pour vous connecter directement.
           </p>
         </div>
       )}
