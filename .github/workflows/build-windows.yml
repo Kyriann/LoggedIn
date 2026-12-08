@@ -1,9 +1,8 @@
 name: Build Windows
 
+# Lancement manuel uniquement (onglet Actions > Build Windows > Run workflow),
+# pour ne pas recompiler l'installeur à chaque modification.
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 jobs:
