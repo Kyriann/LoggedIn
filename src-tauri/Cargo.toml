@@ -1,6 +1,6 @@
 [package]
 name = "loggedin"
-version = "0.6.1"
+version = "0.6.2"
 description = "Gestionnaire de connexions à distance moderne et sécurisé"
 authors = ["Kyrian"]
 license = ""
@@ -73,3 +73,8 @@ ironrdp-tls = { version = "0.3", features = ["rustls-ring"] }
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-process = "2"
 tauri-plugin-updater = "2"
+
+# sspi 0.23.0 avec le correctif mechListMIC de la 0.23.1 (la 0.23.1 exige un picky
+# incompatible avec IronRDP 0.12). A retirer quand IronRDP passera a sspi >= 0.23.1.
+[patch.crates-io]
+sspi = { path = "vendor/sspi" }

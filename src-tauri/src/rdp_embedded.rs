@@ -73,8 +73,24 @@ fn err(context: &str, e: impl std::fmt::Display) -> String {
     format!("{context} : {e}")
 }
 
+/// Nettoie un identifiant à plusieurs préfixes, par exemple
+/// `ADCGROUPE\\adcgroupe.local\\adm-k.villette` : on garde le nom de compte et le
+/// préfixe le plus précis (le nom DNS du domaine s'il y en a un).
+fn clean_user(user: &str) -> String {
+    let parts: Vec<&str> = user.trim().split('\\').filter(|p| !p.is_empty()).collect();
+    match parts.as_slice() {
+        [] => String::new(),
+        [one] => one.to_string(),
+        [prefixes @ .., account] => {
+            let domain = prefixes.iter().rev().find(|p| p.contains('.')).unwrap_or(&prefixes[0]);
+            format!("{domain}\\{account}")
+        }
+    }
+}
+
 /// Sépare `DOMAINE\utilisateur` ou `utilisateur@domaine`.
 pub fn split_user(user: &str) -> (String, Option<String>) {
+    let user = clean_user(user);
     if let Some((d, u)) = user.split_once('\\') {
         return (u.to_string(), Some(d.to_string()));
     }
@@ -222,6 +238,7 @@ impl ironrdp_tokio::NetworkClient for KdcClient {
 /// Domaine Kerberos (realm) d'un compte, s'il est connu : `corp.local\\user`,
 /// `user@corp.local`, ou un nom NetBIOS qui correspond au domaine de la session Windows.
 fn kerberos_realm(username: &str) -> Option<String> {
+    let username = clean_user(username);
     let domain = match (username.split_once('\\'), username.split_once('@')) {
         (Some((d, _)), _) => d.to_string(),
         (None, Some((_, d))) => d.to_string(),
@@ -699,6 +716,11 @@ mod tests {
             ("admin".into(), Some("CORP".into()))
         );
         assert_eq!(split_user("admin"), ("admin".into(), None));
+        assert_eq!(
+            split_user("ADCGROUPE\\adcgroupe.local\\adm-k.villette"),
+            ("adm-k.villette".into(), Some("adcgroupe.local".into()))
+        );
+        assert_eq!(kerberos_realm("ADCGROUPE\\adcgroupe.local\\adm-k.villette").as_deref(), Some("adcgroupe.local"));
     }
 
     #[test]
