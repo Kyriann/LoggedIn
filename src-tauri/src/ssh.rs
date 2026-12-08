@@ -69,7 +69,7 @@ impl std::fmt::Display for ConnectError {
     }
 }
 
-struct Handler {
+pub struct Handler {
     expected: Option<String>,
     seen: Arc<std::sync::Mutex<Option<String>>>,
 }
@@ -88,9 +88,13 @@ impl client::Handler for Handler {
     }
 }
 
+pub type SshHandle = Arc<AsyncMutex<client::Handle<Handler>>>;
+
 pub struct Connected {
     pub fingerprint: String,
     pub input: mpsc::UnboundedSender<SshInput>,
+    /// Connexion SSH, réutilisée pour ouvrir des canaux SFTP.
+    pub handle: SshHandle,
 }
 
 pub async fn connect(target: SshTarget, cols: u32, rows: u32, events: Channel<SshEvent>) -> Result<Connected, ConnectError> {
@@ -130,6 +134,7 @@ pub async fn connect(target: SshTarget, cols: u32, rows: u32, events: Channel<Ss
 
     let (tx, mut rx) = mpsc::unbounded_channel::<SshInput>();
     let session = Arc::new(AsyncMutex::new(session));
+    let handle = session.clone();
     tokio::spawn(async move {
         let mut channel = channel;
         let reason = loop {
@@ -153,7 +158,7 @@ pub async fn connect(target: SshTarget, cols: u32, rows: u32, events: Channel<Ss
         let _ = events.send(SshEvent::Closed { reason });
     });
 
-    Ok(Connected { fingerprint, input: tx })
+    Ok(Connected { fingerprint, input: tx, handle })
 }
 
 async fn authenticate(session: &mut client::Handle<Handler>, t: &SshTarget) -> Result<bool, ConnectError> {

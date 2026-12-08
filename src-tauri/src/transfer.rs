@@ -3,7 +3,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{new_id, non_empty, Connection, Folder, Protocol, VaultData};
+use std::collections::HashMap;
+
+use crate::model::{new_id, non_empty, Connection, Credential, Folder, Protocol, VaultData};
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -36,6 +38,8 @@ struct JsonExport {
     version: u32,
     includes_passwords: bool,
     folders: Vec<Folder>,
+    #[serde(default)]
+    credentials: Vec<Credential>,
 }
 
 #[derive(Debug, Default, Serialize, PartialEq, Eq)]
@@ -58,12 +62,20 @@ pub fn export(data: &VaultData, format: Format, include_passwords: bool) -> Resu
         return Err("L'export se fait en JSON ou en CSV.".into());
     }
     let folders = if include_passwords { data.folders.clone() } else { without_passwords(data) };
+    let mut credentials = data.credentials.clone();
+    if !include_passwords {
+        for k in &mut credentials {
+            k.password = None;
+            k.private_key = None;
+        }
+    }
     match format {
         Format::Json => serde_json::to_string_pretty(&JsonExport {
             format: "loggedin-export".into(),
             version: 1,
             includes_passwords: include_passwords,
             folders,
+            credentials,
         })
         .map_err(|e| e.to_string()),
         Format::Xml => unreachable!(),
@@ -71,8 +83,10 @@ pub fn export(data: &VaultData, format: Format, include_passwords: bool) -> Resu
             let mut w = csv::WriterBuilder::new().delimiter(b';').from_writer(vec![]);
             w.write_record(["Folder", "Name", "Protocol", "Hostname", "Port", "Username", "Password", "Description"])
                 .map_err(|e| e.to_string())?;
+            let resolver = VaultData { folders: vec![], known_hosts: Default::default(), credentials };
             for f in &folders {
                 for c in &f.connections {
+                    let c = &resolver.resolved(c);
                     w.write_record([
                         f.name.as_str(),
                         &c.name,
@@ -106,14 +120,26 @@ fn import_json(data: &mut VaultData, content: &str) -> Result<ImportReport, Stri
     #[derive(Deserialize)]
     struct Any {
         folders: Vec<Folder>,
+        #[serde(default)]
+        credentials: Vec<Credential>,
     }
     let parsed: Any = serde_json::from_str(content).map_err(|e| format!("JSON invalide : {e}"))?;
     let mut report = ImportReport::default();
+    // Les identifiants partagés reçoivent de nouveaux identifiants internes.
+    let mut remap = HashMap::new();
+    for k in &parsed.credentials {
+        let mut k = k.clone();
+        let id = new_id();
+        remap.insert(k.id.clone(), id.clone());
+        k.id = id;
+        data.credentials.push(k);
+    }
     for f in parsed.folders {
         let target = data.folder_mut_by_name(&f.name);
         for c in &f.connections {
             let mut c = c.clone();
             c.id = new_id();
+            c.credential_id = c.credential_id.take().and_then(|id| remap.get(&id).cloned());
             target.connections.push(c);
             report.imported += 1;
         }
@@ -159,6 +185,7 @@ fn import_csv(data: &mut VaultData, content: &str) -> Result<ImportReport, Strin
             password: get(c_pass),
             private_key: None,
             description: get(c_desc),
+            credential_id: None,
         };
         data.folder_mut_by_name(&get(c_folder).unwrap_or_default()).connections.push(conn);
         report.imported += 1;
@@ -182,6 +209,7 @@ mod tests {
             password: Some("pw;\"x".into()),
             private_key: None,
             description: Some("Nginx".into()),
+            credential_id: None,
         });
         d
     }

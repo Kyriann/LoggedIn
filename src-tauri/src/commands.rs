@@ -7,17 +7,23 @@ use tauri::{ipc::Channel, AppHandle, Manager, State};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::{
-    model::{host_key, new_id, non_empty, Connection, ConnectionInput, ConnectionView, Folder, FolderView, Protocol, VaultData},
-    rdp, ssh,
+    model::{host_key, new_id, non_empty, Connection, ConnectionInput, ConnectionView, Credential, CredentialInput, CredentialView, Folder, FolderView, Protocol, VaultData},
+    rdp, sftp, ssh,
     transfer::{self, Format, ImportReport},
     vault::Vault,
     vnc,
 };
 
+pub struct SshSession {
+    input: UnboundedSender<ssh::SshInput>,
+    handle: ssh::SshHandle,
+}
+
 #[derive(Default)]
 pub struct AppState {
     vault: Mutex<Option<Vault>>,
-    ssh_sessions: Mutex<HashMap<String, UnboundedSender<ssh::SshInput>>>,
+    ssh_sessions: Mutex<HashMap<String, SshSession>>,
+    sftp_sessions: tokio::sync::Mutex<HashMap<String, std::sync::Arc<russh_sftp::client::SftpSession>>>,
 }
 
 type Res<T> = Result<T, String>;
@@ -56,6 +62,7 @@ pub fn vault_status(app: AppHandle, state: State<AppState>) -> Res<VaultStatus> 
 pub async fn vault_create(app: AppHandle, state: State<'_, AppState>, password: String) -> Res<()> {
     let data = VaultData {
         known_hosts: Default::default(),
+        credentials: vec![],
         folders: vec![Folder { id: new_id(), name: "Mes connexions".into(), connections: vec![] }],
     };
     let vault = Vault::create(&vault_path(&app)?, &password, data).map_err(|e| e.to_string())?;
@@ -75,8 +82,11 @@ pub fn vault_lock(state: State<AppState>) -> Res<()> {
     // Le `Drop` du coffre efface la clé et les mots de passe de la mémoire.
     *state.vault.lock().map_err(|e| e.to_string())? = None;
     // Verrouiller ferme aussi toutes les sessions SSH ouvertes.
-    for (_, tx) in state.ssh_sessions.lock().map_err(|e| e.to_string())?.drain() {
-        let _ = tx.send(ssh::SshInput::Close);
+    for (_, s) in state.ssh_sessions.lock().map_err(|e| e.to_string())?.drain() {
+        let _ = s.input.send(ssh::SshInput::Close);
+    }
+    if let Ok(mut sftp) = state.sftp_sessions.try_lock() {
+        sftp.clear();
     }
     Ok(())
 }
@@ -128,8 +138,9 @@ pub fn save_connection(state: State<AppState>, input: ConnectionInput) -> Res<Co
             password: keep_or_set(input.password, previous_password),
             private_key: keep_or_set(input.private_key, previous_key),
             description: non_empty(input.description),
+            credential_id: input.credential_id.filter(|id| v.data.credentials.iter().any(|k| &k.id == id)),
         };
-        let view = ConnectionView::new(&conn, &v.data.known_hosts);
+        let view = ConnectionView::new(&v.data.resolved(&conn), &v.data);
         v.data.folders.iter_mut().find(|f| f.id == input.folder_id).unwrap().connections.push(conn);
         save(v)?;
         Ok(view)
@@ -199,7 +210,7 @@ pub fn import_vault(state: State<AppState>, path: String, source_password: Optio
 /// Copie de la connexion demandée, prise dans le coffre déverrouillé.
 fn connection(state: &State<AppState>, id: &str) -> Res<(Connection, Option<String>)> {
     with_vault(state, |v| {
-        let c = v.data.find(id).ok_or("Connexion introuvable.")?.clone();
+        let c = v.data.resolved(v.data.find(id).ok_or("Connexion introuvable.")?);
         let fp = v.data.known_hosts.get(&host_key(&c.host, c.port)).cloned();
         Ok((c, fp))
     })
@@ -239,14 +250,18 @@ pub async fn ssh_open(
         })?;
     }
     let session_id = new_id();
-    state.ssh_sessions.lock().map_err(|e| e.to_string())?.insert(session_id.clone(), connected.input);
+    state
+        .ssh_sessions
+        .lock()
+        .map_err(|e| e.to_string())?
+        .insert(session_id.clone(), SshSession { input: connected.input, handle: connected.handle });
     Ok(session_id)
 }
 
 fn ssh_send(state: &State<AppState>, session_id: &str, input: ssh::SshInput) -> Res<()> {
     let sessions = state.ssh_sessions.lock().map_err(|e| e.to_string())?;
-    let tx = sessions.get(session_id).ok_or("Session SSH fermée.")?;
-    tx.send(input).map_err(|_| "Session SSH fermée.".to_string())
+    let s = sessions.get(session_id).ok_or("Session SSH fermée.")?;
+    s.input.send(input).map_err(|_| "Session SSH fermée.".to_string())
 }
 
 #[tauri::command]
@@ -260,11 +275,78 @@ pub fn ssh_resize(state: State<AppState>, session_id: String, cols: u32, rows: u
 }
 
 #[tauri::command]
-pub fn ssh_close(state: State<AppState>, session_id: String) -> Res<()> {
-    if let Some(tx) = state.ssh_sessions.lock().map_err(|e| e.to_string())?.remove(&session_id) {
-        let _ = tx.send(ssh::SshInput::Close);
+pub async fn ssh_close(state: State<'_, AppState>, session_id: String) -> Res<()> {
+    let removed = state.ssh_sessions.lock().map_err(|e| e.to_string())?.remove(&session_id);
+    if let Some(s) = removed {
+        let _ = s.input.send(ssh::SshInput::Close);
     }
+    state.sftp_sessions.lock().await.remove(&session_id);
     Ok(())
+}
+
+/// Session SFTP associée à une session SSH (ouverte à la demande).
+async fn sftp_of(state: &State<'_, AppState>, session_id: &str) -> Res<std::sync::Arc<russh_sftp::client::SftpSession>> {
+    if let Some(s) = state.sftp_sessions.lock().await.get(session_id) {
+        return Ok(s.clone());
+    }
+    let handle = state
+        .ssh_sessions
+        .lock()
+        .map_err(|e| e.to_string())?
+        .get(session_id)
+        .map(|s| s.handle.clone())
+        .ok_or("Session SSH fermée.")?;
+    let sftp = std::sync::Arc::new(sftp::open(&handle).await?);
+    state.sftp_sessions.lock().await.insert(session_id.to_string(), sftp.clone());
+    Ok(sftp)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SftpListing {
+    path: String,
+    entries: Vec<sftp::Entry>,
+}
+
+#[tauri::command]
+pub async fn sftp_list(state: State<'_, AppState>, session_id: String, path: Option<String>) -> Res<SftpListing> {
+    let s = sftp_of(&state, &session_id).await?;
+    let path = match path {
+        Some(p) => p,
+        None => sftp::home(&s).await?,
+    };
+    let (path, entries) = sftp::list(&s, &path).await?;
+    Ok(SftpListing { path, entries })
+}
+
+#[tauri::command]
+pub async fn sftp_download(state: State<'_, AppState>, session_id: String, remote: String, local: String) -> Res<u64> {
+    sftp::download(&*sftp_of(&state, &session_id).await?, &remote, &local).await
+}
+
+#[tauri::command]
+pub async fn sftp_upload(state: State<'_, AppState>, session_id: String, locals: Vec<String>, remote_dir: String) -> Res<u64> {
+    let s = sftp_of(&state, &session_id).await?;
+    let mut total = 0;
+    for l in &locals {
+        total += sftp::upload(&s, l, &remote_dir).await?;
+    }
+    Ok(total)
+}
+
+#[tauri::command]
+pub async fn sftp_mkdir(state: State<'_, AppState>, session_id: String, path: String) -> Res<()> {
+    sftp_of(&state, &session_id).await?.create_dir(path).await.map_err(|e| format!("SFTP : {e}"))
+}
+
+#[tauri::command]
+pub async fn sftp_rename(state: State<'_, AppState>, session_id: String, from: String, to: String) -> Res<()> {
+    sftp_of(&state, &session_id).await?.rename(from, to).await.map_err(|e| format!("SFTP : {e}"))
+}
+
+#[tauri::command]
+pub async fn sftp_delete(state: State<'_, AppState>, session_id: String, path: String, is_dir: bool) -> Res<()> {
+    sftp::remove(&*sftp_of(&state, &session_id).await?, &path, is_dir).await
 }
 
 #[tauri::command]
@@ -307,4 +389,56 @@ pub async fn vnc_open(state: State<'_, AppState>, connection_id: String) -> Res<
     }
     let bridge = vnc::start(c.host.clone(), c.port, c.password.clone()).await?;
     Ok(VncBridge { url: format!("ws://127.0.0.1:{}/{}", bridge.port, bridge.token) })
+}
+
+#[tauri::command]
+pub fn list_credentials(state: State<AppState>) -> Res<Vec<CredentialView>> {
+    with_vault(&state, |v| Ok(v.data.credentials_view()))
+}
+
+#[tauri::command]
+pub fn save_credential(state: State<AppState>, input: CredentialInput) -> Res<()> {
+    with_vault(&state, |v| {
+        let name = input.name.trim().to_string();
+        if name.is_empty() {
+            return Err("Donnez un nom à ces identifiants.".into());
+        }
+        let update = |old: Option<String>, new: Option<String>| match new {
+            None => old,
+            Some(p) if p.trim().is_empty() => None,
+            Some(p) => Some(p),
+        };
+        match input.id.as_ref().and_then(|id| v.data.credentials.iter_mut().find(|k| &k.id == id)) {
+            Some(k) => {
+                k.name = name;
+                k.username = non_empty(input.username);
+                k.password = update(k.password.take(), input.password);
+                k.private_key = update(k.private_key.take(), input.private_key);
+            }
+            None => v.data.credentials.push(Credential {
+                id: new_id(),
+                name,
+                username: non_empty(input.username),
+                password: update(None, input.password),
+                private_key: update(None, input.private_key),
+            }),
+        }
+        save(v)
+    })
+}
+
+#[tauri::command]
+pub fn delete_credential(state: State<AppState>, id: String) -> Res<()> {
+    with_vault(&state, |v| {
+        // Les connexions qui l'utilisaient récupèrent une copie de l'utilisateur.
+        let cred = v.data.credentials.iter().find(|k| k.id == id).cloned();
+        for c in v.data.folders.iter_mut().flat_map(|f| f.connections.iter_mut()) {
+            if c.credential_id.as_ref() == Some(&id) {
+                c.credential_id = None;
+                c.username = cred.as_ref().and_then(|k| k.username.clone());
+            }
+        }
+        v.data.credentials.retain(|k| k.id != id);
+        save(v)
+    })
 }

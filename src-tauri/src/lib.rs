@@ -2,6 +2,7 @@ mod commands;
 mod model;
 mod mremoteng;
 mod rdp;
+mod sftp;
 mod ssh;
 mod transfer;
 mod vault;
@@ -42,6 +43,15 @@ pub fn run() {
             commands::forget_fingerprint,
             commands::rdp_launch,
             commands::vnc_open,
+            commands::list_credentials,
+            commands::sftp_list,
+            commands::sftp_download,
+            commands::sftp_upload,
+            commands::sftp_mkdir,
+            commands::sftp_rename,
+            commands::sftp_delete,
+            commands::save_credential,
+            commands::delete_credential,
         ])
         .run(tauri::generate_context!())
         .expect("erreur au démarrage de LoggedIn");

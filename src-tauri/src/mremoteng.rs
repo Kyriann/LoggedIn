@@ -106,6 +106,7 @@ fn walk(node: roxmltree::Node, path: &mut Vec<String>, data: &mut VaultData, pw:
             password: attr("Password").and_then(|p| decrypt(&p, pw, iter)).filter(|p| !p.is_empty()),
             private_key: None,
             description: attr("Descr"),
+            credential_id: None,
         };
         let folder = if path.is_empty() { "Importé de mRemoteNG".to_string() } else { path.join(" / ") };
         data.folder_mut_by_name(&folder).connections.push(conn);

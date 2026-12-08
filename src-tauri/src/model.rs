@@ -51,6 +51,56 @@ pub struct Connection {
     pub private_key: Option<String>,
     #[serde(default)]
     pub description: Option<String>,
+    /// Identifiants partagés utilisés à la place de username / password / clé.
+    #[serde(default)]
+    pub credential_id: Option<String>,
+}
+
+/// Identifiants partagés : un même compte réutilisé par plusieurs connexions.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Credential {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub username: Option<String>,
+    #[serde(default)]
+    pub password: Option<String>,
+    #[serde(default)]
+    pub private_key: Option<String>,
+}
+
+impl Drop for Credential {
+    fn drop(&mut self) {
+        if let Some(p) = self.password.as_mut() {
+            p.zeroize();
+        }
+        if let Some(k) = self.private_key.as_mut() {
+            k.zeroize();
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CredentialView {
+    pub id: String,
+    pub name: String,
+    pub username: Option<String>,
+    pub has_password: bool,
+    pub has_private_key: bool,
+    pub used_by: usize,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CredentialInput {
+    pub id: Option<String>,
+    pub name: String,
+    pub username: Option<String>,
+    /// `None` : conserver ; `Some("")` : effacer.
+    pub password: Option<String>,
+    pub private_key: Option<String>,
 }
 
 impl Drop for Connection {
@@ -80,6 +130,8 @@ pub struct VaultData {
     /// Empreintes SSH connues, par « hôte:port ».
     #[serde(default)]
     pub known_hosts: HashMap<String, String>,
+    #[serde(default)]
+    pub credentials: Vec<Credential>,
 }
 
 /// Vue envoyée à l'interface : le mot de passe ne quitte jamais le cœur Rust.
@@ -97,6 +149,8 @@ pub struct ConnectionView {
     pub has_private_key: bool,
     /// Empreinte SSH mémorisée (SSH uniquement).
     pub fingerprint: Option<String>,
+    pub credential_id: Option<String>,
+    pub credential_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -108,8 +162,13 @@ pub struct FolderView {
 }
 
 impl ConnectionView {
-    pub fn new(c: &Connection, known_hosts: &HashMap<String, String>) -> Self {
+    /// `c` doit être la connexion résolue (identifiants partagés appliqués).
+    pub fn new(c: &Connection, data: &VaultData) -> Self {
+        let known_hosts = &data.known_hosts;
+        let credential_name = c.credential_id.as_ref().and_then(|id| data.credentials.iter().find(|k| &k.id == id)).map(|k| k.name.clone());
         ConnectionView {
+            credential_id: c.credential_id.clone(),
+            credential_name,
             id: c.id.clone(),
             name: c.name.clone(),
             protocol: c.protocol,
@@ -131,7 +190,7 @@ impl VaultData {
             .map(|f| FolderView {
                 id: f.id.clone(),
                 name: f.name.clone(),
-                connections: f.connections.iter().map(|c| ConnectionView::new(c, &self.known_hosts)).collect(),
+                connections: f.connections.iter().map(|c| ConnectionView::new(&self.resolved(c), self)).collect(),
             })
             .collect()
     }
@@ -153,6 +212,31 @@ impl VaultData {
     pub fn find(&self, id: &str) -> Option<&Connection> {
         self.folders.iter().flat_map(|f| f.connections.iter()).find(|c| c.id == id)
     }
+
+    /// Copie de la connexion avec les identifiants partagés appliqués.
+    pub fn resolved(&self, c: &Connection) -> Connection {
+        let mut out = c.clone();
+        if let Some(cred) = c.credential_id.as_ref().and_then(|id| self.credentials.iter().find(|k| &k.id == id)) {
+            out.username = cred.username.clone();
+            out.password = cred.password.clone();
+            out.private_key = cred.private_key.clone();
+        }
+        out
+    }
+
+    pub fn credentials_view(&self) -> Vec<CredentialView> {
+        self.credentials
+            .iter()
+            .map(|k| CredentialView {
+                id: k.id.clone(),
+                name: k.name.clone(),
+                username: k.username.clone(),
+                has_password: k.password.as_deref().is_some_and(|p| !p.is_empty()),
+                has_private_key: k.private_key.as_deref().is_some_and(|p| !p.trim().is_empty()),
+                used_by: self.folders.iter().flat_map(|f| &f.connections).filter(|c| c.credential_id.as_ref() == Some(&k.id)).count(),
+            })
+            .collect()
+    }
 }
 
 /// Données envoyées par le formulaire de l'interface.
@@ -171,6 +255,8 @@ pub struct ConnectionInput {
     /// Même logique que `password`.
     pub private_key: Option<String>,
     pub description: Option<String>,
+    #[serde(default)]
+    pub credential_id: Option<String>,
 }
 
 pub fn host_key(host: &str, port: u16) -> String {
@@ -183,4 +269,25 @@ pub fn new_id() -> String {
 
 pub fn non_empty(s: Option<String>) -> Option<String> {
     s.map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_credentials_are_applied() {
+        let mut d = VaultData::default();
+        d.credentials.push(Credential { id: "k".into(), name: "Admin domaine".into(), username: Some("CORP\\admin".into()), password: Some("pw".into()), private_key: None });
+        d.folder_mut_by_name("Prod").connections.push(Connection {
+            id: "c".into(), name: "srv".into(), protocol: Protocol::Rdp, host: "h".into(), port: 3389,
+            username: Some("local".into()), password: None, private_key: None, description: None, credential_id: Some("k".into()),
+        });
+        let r = d.resolved(d.find("c").unwrap());
+        assert_eq!((r.username.as_deref(), r.password.as_deref()), (Some("CORP\\admin"), Some("pw")));
+        let v = &d.view()[0].connections[0];
+        assert!(v.has_password);
+        assert_eq!(v.credential_name.as_deref(), Some("Admin domaine"));
+        assert_eq!(d.credentials_view()[0].used_by, 1);
+    }
 }
