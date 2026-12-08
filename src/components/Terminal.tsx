@@ -4,6 +4,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { api, errorMessage } from "../api";
 import type { Settings } from "../types";
+import { tr } from "../i18n";
 
 export type SessionStatus = "connecting" | "connected" | "closed" | "error";
 
@@ -64,7 +65,7 @@ export function Terminal({ connectionId, active, settings, onStatus, onSession }
 
     let sessionId: string | undefined;
     let disposed = false;
-    t.writeln("\x1b[90mConnexion en cours…\x1b[0m");
+    t.writeln(`\x1b[90m${tr("Connexion en cours…")}\x1b[0m`);
     statusRef.current("connecting");
 
     api
@@ -72,7 +73,7 @@ export function Terminal({ connectionId, active, settings, onStatus, onSession }
         if (disposed) return;
         if (e.type === "data") t.write(decode(e.data));
         else {
-          t.writeln(`\r\n\x1b[90m— ${e.reason ?? "Connexion fermée"} —\x1b[0m`);
+          t.writeln(`\r\n\x1b[90m— ${e.reason ?? tr("Connexion fermée")} —\x1b[0m`);
           statusRef.current("closed", e.reason ?? undefined);
           sessionRef.current?.(undefined);
         }

@@ -2,6 +2,7 @@ import { CornerDownLeft, Settings2, SquareCode } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import type { Snippet } from "../types";
+import { tr } from "../i18n";
 
 interface Props {
   /** Envoie le texte au terminal. */
@@ -37,22 +38,22 @@ export function SnippetsMenu({ onSend, onManage, version }: Props) {
 
   return (
     <div className="snippets" ref={box}>
-      <button className="files-toggle static" title="Commandes enregistrées" onClick={() => setOpen(!open)}>
+      <button className="files-toggle static" title={tr("Commandes enregistrées")} onClick={() => setOpen(!open)}>
         <SquareCode size={14} /> Snippets
       </button>
       {open && (
         <div className="snippets-pop">
-          <input autoFocus placeholder="Rechercher une commande…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setOpen(false)} />
+          <input autoFocus placeholder={tr("Rechercher une commande…")} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setOpen(false)} />
           <ul>
-            {shown.length === 0 && <li className="muted empty">{list.length ? "Aucun résultat" : "Aucune commande enregistrée"}</li>}
+            {shown.length === 0 && <li className="muted empty">{list.length ? tr("Aucun résultat") : tr("Aucune commande enregistrée")}</li>}
             {shown.map((s) => (
-              <li key={s.id} onClick={() => send(s, false)} title="Clic : coller sans exécuter">
+              <li key={s.id} onClick={() => send(s, false)} title={tr("Clic : coller sans exécuter")}>
                 <div>
                   <strong>{s.name}</strong>
                   <code>{s.command}</code>
                 </div>
                 <button
-                  title="Exécuter"
+                  title={tr("Exécuter")}
                   onClick={(e) => {
                     e.stopPropagation();
                     send(s, true);
@@ -70,7 +71,7 @@ export function SnippetsMenu({ onSend, onManage, version }: Props) {
               onManage();
             }}
           >
-            <Settings2 size={13} /> Gérer les commandes…
+            <Settings2 size={13} /> {tr("Gérer les commandes…")}
           </button>
         </div>
       )}

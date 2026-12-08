@@ -1,5 +1,6 @@
 import { Check, Eye, EyeOff, WandSparkles } from "lucide-react";
 import { useState } from "react";
+import { tr } from "../i18n";
 
 const SETS = {
   lower: "abcdefghijkmnopqrstuvwxyz",
@@ -62,10 +63,10 @@ export function PasswordField({ value, onChange, placeholder, disabled }: Props)
         autoComplete="new-password"
         spellCheck={false}
       />
-      <button type="button" className="pw-btn" title={visible ? "Masquer" : "Afficher"} disabled={disabled} onClick={() => setVisible(!visible)}>
+      <button type="button" className="pw-btn" title={visible ? tr("Masquer") : tr("Afficher")} disabled={disabled} onClick={() => setVisible(!visible)}>
         {visible ? <EyeOff size={14} /> : <Eye size={14} />}
       </button>
-      <button type="button" className="pw-btn" title="Générer un mot de passe fort (20 caractères, copié dans le presse-papiers)" disabled={disabled} onClick={generate}>
+      <button type="button" className="pw-btn" title={tr("Générer un mot de passe fort (20 caractères, copié dans le presse-papiers)")} disabled={disabled} onClick={generate}>
         {copied ? <Check size={14} /> : <WandSparkles size={14} />}
       </button>
     </span>

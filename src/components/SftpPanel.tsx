@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { api, errorMessage } from "../api";
 import type { SftpEntry } from "../types";
+import { lang, tr } from "../i18n";
 
 interface Props {
   sessionId: string;
@@ -11,18 +12,18 @@ interface Props {
 
 function size(n: number) {
   if (n < 1024) return `${n} o`;
-  const u = ["Ko", "Mo", "Go", "To"];
+  const u = lang === "en" ? ["KB", "MB", "GB", "TB"] : ["Ko", "Mo", "Go", "To"];
   let i = -1;
   do {
     n /= 1024;
     i++;
   } while (n >= 1024 && i < u.length - 1);
-  return `${n.toLocaleString("fr-FR", { maximumFractionDigits: n < 10 ? 1 : 0 })} ${u[i]}`;
+  return `${n.toLocaleString(lang === "en" ? "en-GB" : "fr-FR", { maximumFractionDigits: n < 10 ? 1 : 0 })} ${u[i]}`;
 }
 
 function date(s?: number | null) {
   if (!s) return "";
-  return new Date(s * 1000).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return new Date(s * 1000).toLocaleString(lang === "en" ? "en-GB" : "fr-FR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
 const parent = (p: string) => p.replace(/\/[^/]+\/?$/, "") || "/";
@@ -69,7 +70,7 @@ export function SftpPanel({ sessionId, onClose }: Props) {
     setBusy(undefined);
   };
 
-  const upload = (locals?: string[]) => path && task("Envoi…", () => api.sftpUpload(sessionId, path, locals));
+  const upload = (locals?: string[]) => path && task(tr("Envoi…"), () => api.sftpUpload(sessionId, path, locals));
 
   // Glisser-déposer de fichiers depuis l'explorateur Windows.
   useEffect(() => {
@@ -106,7 +107,7 @@ export function SftpPanel({ sessionId, onClose }: Props) {
 
   const open = (e: SftpEntry) => {
     if (e.isDir) load(e.path);
-    else task(`Téléchargement de ${e.name}…`, () => api.sftpDownload(sessionId, e.path, e.name));
+    else task(tr("Téléchargement de {name}…", { name: e.name }), () => api.sftpDownload(sessionId, e.path, e.name));
   };
 
   const submitEdit = (ev: React.FormEvent) => {
@@ -115,8 +116,8 @@ export function SftpPanel({ sessionId, onClose }: Props) {
     const target = `${path.replace(/\/$/, "")}/${edit.value.trim()}`;
     const e = edit;
     setEdit(undefined);
-    if (e.kind === "mkdir") task("Création…", () => api.sftpMkdir(sessionId, target));
-    else if (e.entry && e.entry.name !== e.value.trim()) task("Renommage…", () => api.sftpRename(sessionId, e.entry!.path, target));
+    if (e.kind === "mkdir") task(tr("Création…"), () => api.sftpMkdir(sessionId, target));
+    else if (e.entry && e.entry.name !== e.value.trim()) task(tr("Renommage…"), () => api.sftpRename(sessionId, e.entry!.path, target));
   };
 
   const crumbs = (path ?? "").split("/").filter(Boolean);
@@ -124,14 +125,14 @@ export function SftpPanel({ sessionId, onClose }: Props) {
   return (
     <aside id={`sftp-${sessionId}`} className={`sftp${over ? " drop" : ""}`}>
       <header className="sftp-head">
-        <strong>Fichiers</strong>
+        <strong>{tr("Fichiers")}</strong>
         <div className="sftp-tools">
-          <button title="Dossier parent" disabled={!path || path === "/"} onClick={() => path && load(parent(path))}><ArrowUp size={15} /></button>
-          <button title={hidden ? "Masquer les fichiers cachés" : "Afficher les fichiers cachés"} className={hidden ? "on" : ""} onClick={() => setHidden(!hidden)}>.*</button>
-          <button title="Actualiser" onClick={() => load(path)}><RefreshCw size={14} /></button>
-          <button title="Nouveau dossier" onClick={() => setEdit({ kind: "mkdir", value: "" })}><FolderPlus size={15} /></button>
-          <button title="Envoyer des fichiers" onClick={() => upload()}><Upload size={15} /></button>
-          <button title="Fermer le panneau" onClick={onClose}><X size={15} /></button>
+          <button title={tr("Dossier parent")} disabled={!path || path === "/"} onClick={() => path && load(parent(path))}><ArrowUp size={15} /></button>
+          <button title={hidden ? tr("Masquer les fichiers cachés") : tr("Afficher les fichiers cachés")} className={hidden ? "on" : ""} onClick={() => setHidden(!hidden)}>.*</button>
+          <button title={tr("Actualiser")} onClick={() => load(path)}><RefreshCw size={14} /></button>
+          <button title={tr("Nouveau dossier")} onClick={() => setEdit({ kind: "mkdir", value: "" })}><FolderPlus size={15} /></button>
+          <button title={tr("Envoyer des fichiers")} onClick={() => upload()}><Upload size={15} /></button>
+          <button title={tr("Fermer le panneau")} onClick={onClose}><X size={15} /></button>
         </div>
       </header>
       <nav className="sftp-path">
@@ -148,7 +149,7 @@ export function SftpPanel({ sessionId, onClose }: Props) {
           <input
             autoFocus
             value={edit.value}
-            placeholder={edit.kind === "mkdir" ? "Nom du dossier" : "Nouveau nom"}
+            placeholder={edit.kind === "mkdir" ? tr("Nom du dossier") : tr("Nouveau nom")}
             onChange={(e) => setEdit({ ...edit, value: e.target.value })}
             onKeyDown={(e) => e.key === "Escape" && setEdit(undefined)}
           />
@@ -156,14 +157,14 @@ export function SftpPanel({ sessionId, onClose }: Props) {
         </form>
       )}
       <ul className="sftp-list">
-        {shown.length === 0 && !error && <li className="muted empty">Dossier vide</li>}
+        {shown.length === 0 && !error && <li className="muted empty">{tr("Dossier vide")}</li>}
         {shown.map((e) => (
           <li
             key={e.path}
             className={e.path === selected ? "on" : ""}
             onClick={() => setSelected(e.path)}
             onDoubleClick={() => open(e)}
-            title={e.isDir ? "Double-clic pour ouvrir" : "Double-clic pour télécharger"}
+            title={e.isDir ? tr("Double-clic pour ouvrir") : tr("Double-clic pour télécharger")}
           >
             <span className="ico">{e.isDir ? <Folder size={15} /> : e.isLink ? <Link2 size={15} /> : <File size={15} />}</span>
             <span className="name">{e.name}</span>
@@ -179,17 +180,17 @@ export function SftpPanel({ sessionId, onClose }: Props) {
           <span className="error">{error}</span>
         ) : sel ? (
           <>
-            {!sel.isDir && <button onClick={() => open(sel)}><Download size={13} /> Télécharger</button>}
-            <button onClick={() => setEdit({ kind: "rename", value: sel.name, entry: sel })}>Renommer</button>
+            {!sel.isDir && <button onClick={() => open(sel)}><Download size={13} /> {tr("Télécharger")}</button>}
+            <button onClick={() => setEdit({ kind: "rename", value: sel.name, entry: sel })}>{tr("Renommer")}</button>
             <button
               className="danger"
-              onClick={() => confirm(`Supprimer « ${sel.name} » ?`) && task("Suppression…", () => api.sftpDelete(sessionId, sel.path, sel.isDir))}
+              onClick={() => confirm(tr("Supprimer « {name} » ?", { name: sel.name })) && task(tr("Suppression…"), () => api.sftpDelete(sessionId, sel.path, sel.isDir))}
             >
-              Supprimer
+              {tr("Supprimer")}
             </button>
           </>
         ) : (
-          <span className="muted">Glissez des fichiers ici pour les envoyer.</span>
+          <span className="muted">{tr("Glissez des fichiers ici pour les envoyer.")}</span>
         )}
       </footer>
     </aside>

@@ -17,6 +17,7 @@ import { HistoryDialog } from "./components/HistoryDialog";
 import { APP_VERSION, checkForUpdate, type UpdateInfo } from "./updater";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Logo } from "./components/Logo";
+import { tr } from "./i18n";
 
 const TABS_KEY = "loggedin.tabs";
 const RECENTS_KEY = "loggedin.recents";
@@ -76,7 +77,7 @@ export default function App() {
       await update.install(setUpdating);
     } catch (e) {
       setUpdating(undefined);
-      notify(`Mise à jour impossible : ${errorMessage(e)}`);
+      notify(tr("Mise à jour impossible : {e}", { e: errorMessage(e) }));
     }
   };
 
@@ -179,7 +180,7 @@ export default function App() {
     const state = live.current[id];
     if (!force && settings.confirmCloseSession && (state === "connected" || state === "connecting")) {
       const name = byId.get(id)?.name;
-      if (!window.confirm(`Fermer la session ouverte sur « ${name} » ?`)) return;
+      if (!window.confirm(tr("Fermer la session ouverte sur « {name} » ?", { name }))) return;
     }
     delete live.current[id];
     if (id === splitId) setSplitId(undefined);
@@ -214,7 +215,7 @@ export default function App() {
     const timer = setInterval(() => {
       if (Date.now() - lastActivity.current > settings.autoLockMinutes * 60_000) {
         lock();
-        notify("Coffre verrouillé automatiquement après inactivité.");
+        notify(tr("Coffre verrouillé automatiquement après inactivité."));
       }
     }, 10_000);
     return () => {
@@ -271,7 +272,7 @@ export default function App() {
       await api.deleteConnection(c.id);
       close(c.id, true);
       await refresh();
-      notify(`« ${c.name} » supprimée.`);
+      notify(tr("« {name} » supprimée.", { name: c.name }));
     } catch (e) {
       notify(errorMessage(e));
     }
@@ -281,7 +282,7 @@ export default function App() {
     try {
       await api.deleteFolder(f.id);
       await refresh();
-      notify(`Dossier « ${f.name} » supprimé.`);
+      notify(tr("Dossier « {name} » supprimé.", { name: f.name }));
     } catch (e) {
       notify(errorMessage(e));
     }
@@ -305,19 +306,19 @@ export default function App() {
           <Logo size={22} />LoggedIn
         </div>
         <button className="quick" onClick={() => setPaletteOpen(true)}>
-          <Search size={14} /> Connexion rapide…<kbd>Ctrl K</kbd>
+          <Search size={14} /> {tr("Connexion rapide…")}<kbd>Ctrl K</kbd>
         </button>
         <span />
       </header>
 
       <div className="body">
         <nav className="rail">
-          <button className="rail-btn on" title="Connexions"><Network size={19} /></button>
-          <button className="rail-btn" title="Coffre : import, export, verrouillage" onClick={() => setDialog({ kind: "vault" })}><Vault size={19} /></button>
-          <button className="rail-btn" title="Identifiants partagés" onClick={() => setDialog({ kind: "credentials" })}><KeyRound size={19} /></button>
-          <button className="rail-btn" title="Journal des connexions" onClick={() => setDialog({ kind: "history" })}><History size={19} /></button>
-          <button className="rail-btn" title="Verrouiller le coffre" onClick={lock}><Lock size={19} /></button>
-          <button className="rail-btn bottom" title="Paramètres" onClick={() => setDialog({ kind: "settings" })}><Settings2 size={19} /></button>
+          <button className="rail-btn on" title={tr("Connexions")}><Network size={19} /></button>
+          <button className="rail-btn" title={tr("Coffre : import, export, verrouillage")} onClick={() => setDialog({ kind: "vault" })}><Vault size={19} /></button>
+          <button className="rail-btn" title={tr("Identifiants partagés")} onClick={() => setDialog({ kind: "credentials" })}><KeyRound size={19} /></button>
+          <button className="rail-btn" title={tr("Journal des connexions")} onClick={() => setDialog({ kind: "history" })}><History size={19} /></button>
+          <button className="rail-btn" title={tr("Verrouiller le coffre")} onClick={lock}><Lock size={19} /></button>
+          <button className="rail-btn bottom" title={tr("Paramètres")} onClick={() => setDialog({ kind: "settings" })}><Settings2 size={19} /></button>
         </nav>
 
         <Sidebar
@@ -352,7 +353,7 @@ export default function App() {
                 {t.name}
                 <button
                   className="tab-close"
-                  title="Fermer"
+                  title={tr("Fermer")}
                   onClick={(e) => {
                     e.stopPropagation();
                     close(t.id);
@@ -362,15 +363,15 @@ export default function App() {
                 </button>
               </div>
             ))}
-            <button className="tab add" title="Connexion rapide" onClick={() => setPaletteOpen(true)}><Plus size={15} /></button>
+            <button className="tab add" title={tr("Connexion rapide")} onClick={() => setPaletteOpen(true)}><Plus size={15} /></button>
             {active && (
               <button
                 className={`info-toggle split-toggle${splitId ? " on" : ""}`}
-                title="Vue partagée : deux sessions côte à côte"
+                title={tr("Vue partagée : deux sessions côte à côte")}
                 onClick={() => {
                   if (splitId) return setSplitId(undefined);
                   const other = tabIds.find((id) => id !== activeId);
-                  if (!other) return notify("Ouvrez au moins deux onglets pour la vue partagée.");
+                  if (!other) return notify(tr("Ouvrez au moins deux onglets pour la vue partagée."));
                   setSplitId(other);
                   setFocusedPane("split");
                 }}
@@ -379,7 +380,7 @@ export default function App() {
               </button>
             )}
             {active && (
-              <button className={`info-toggle${showInfo ? " on" : ""}`} title="Afficher / masquer le panneau d'informations" onClick={() => setShowInfo((v) => !v)}>
+              <button className={`info-toggle${showInfo ? " on" : ""}`} title={tr("Afficher / masquer le panneau d'informations")} onClick={() => setShowInfo((v) => !v)}>
                 ⓘ
               </button>
             )}
@@ -414,7 +415,7 @@ export default function App() {
                 onForgetFingerprint={async () => {
                   await api.forgetFingerprint(active.id);
                   await refresh();
-                  notify("Empreinte oubliée : la prochaine connexion mémorisera la nouvelle.");
+                  notify(tr("Empreinte oubliée : la prochaine connexion mémorisera la nouvelle."));
                 }}
               />
             )}
@@ -424,18 +425,18 @@ export default function App() {
 
       <footer className="statusbar">
         <button className="status-btn" onClick={() => setDialog({ kind: "vault" })}>
-          <span className="dot" />Coffre déverrouillé
+          <span className="dot" />{tr("Coffre déverrouillé")}
         </button>
-        <span>{tabs.length} onglet{tabs.length > 1 ? "s" : ""} ouvert{tabs.length > 1 ? "s" : ""}</span>
-        <span>{all.length} connexion{all.length > 1 ? "s" : ""}</span>
-        <span className="vibe" title="Ce logiciel a été entièrement écrit avec l'IA">
+        <span>{tr(tabs.length > 1 ? "{n} onglets ouverts" : "{n} onglet ouvert", { n: tabs.length })}</span>
+        <span>{tr(all.length > 1 ? "{n} connexions" : "{n} connexion", { n: all.length })}</span>
+        <span className="vibe" title={tr("Ce logiciel a été entièrement écrit avec l'IA")}>
           <Star className="vibe-star" size={12} strokeWidth={2.4} />
-          Entièrement Vibecodé
+          {tr("Entièrement Vibecodé")}
         </span>
         {update ? (
           <button className="right update-btn" disabled={updating !== undefined} onClick={installUpdate}>
             <Download size={13} />
-            {updating === undefined ? `Version ${update.version} disponible : installer et redémarrer` : `Téléchargement${updating !== null ? ` ${updating} %` : "…"}`}
+            {updating === undefined ? tr("Version {v} disponible : installer et redémarrer", { v: update.version }) : tr("Téléchargement") + (updating !== null ? ` ${updating} %` : "…")}
           </button>
         ) : (
           <span className="right">LoggedIn v{APP_VERSION}</span>
@@ -449,11 +450,11 @@ export default function App() {
           connection={dialog.connection}
           folderId={dialog.folderId}
           onClose={() => setDialog(null)}
-          onSaved={saved(dialog.connection ? "Connexion enregistrée." : "Connexion ajoutée.")}
+          onSaved={saved(dialog.connection ? tr("Connexion enregistrée.") : tr("Connexion ajoutée."))}
         />
       )}
       {dialog?.kind === "folder" && (
-        <FolderDialog folder={dialog.folder} onClose={() => setDialog(null)} onSaved={saved(dialog.folder ? "Dossier renommé." : "Dossier créé.")} />
+        <FolderDialog folder={dialog.folder} onClose={() => setDialog(null)} onSaved={saved(dialog.folder ? tr("Dossier renommé.") : tr("Dossier créé."))} />
       )}
       {dialog?.kind === "vault" && (
         <VaultPanel connectionCount={all.length} onClose={() => setDialog(null)} onChanged={refresh} onLock={lock} notify={notify} />

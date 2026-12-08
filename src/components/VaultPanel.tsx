@@ -2,6 +2,7 @@ import { FileDown, FileUp, LockOpen, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { api, errorMessage } from "../api";
 import { Modal } from "./Modal";
+import { tr } from "../i18n";
 
 interface Props {
   connectionCount: number;
@@ -24,7 +25,7 @@ export function VaultPanel({ connectionCount, onClose, onChanged, onLock, notify
       if (!path) return;
       const r = await api.importVault(path, mrngPassword);
       onChanged();
-      notify(`${r.imported} connexion${r.imported > 1 ? "s" : ""} importée${r.imported > 1 ? "s" : ""}${r.skipped ? `, ${r.skipped} ignorée(s) (protocole non pris en charge)` : ""}.`);
+      notify(tr("{n} connexion(s) importée(s).", { n: r.imported }) + (r.skipped ? " " + tr("{n} ignorée(s) : protocole non pris en charge.", { n: r.skipped }) : ""));
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -34,31 +35,31 @@ export function VaultPanel({ connectionCount, onClose, onChanged, onLock, notify
     setError(undefined);
     try {
       const n = await api.exportVault(format, includePasswords);
-      if (n !== null) notify(`${n} connexion${n > 1 ? "s" : ""} exportée${n > 1 ? "s" : ""} en ${format.toUpperCase()}.`);
+      if (n !== null) notify(tr("{n} connexion(s) exportée(s) en {f}.", { n, f: format.toUpperCase() }));
     } catch (e) {
       setError(errorMessage(e));
     }
   };
 
   return (
-    <Modal title="Coffre" onClose={onClose}>
+    <Modal title={tr("Coffre")} onClose={onClose}>
       <div className="vault-panel">
         <div className="vault-state">
           <span className="big-lock"><LockOpen size={22} /></span>
           <div>
-            <strong>Coffre déverrouillé</strong>
+            <strong>{tr("Coffre déverrouillé")}</strong>
             <p className="muted">{connectionCount} connexions · AES-256-GCM + Argon2id</p>
-            <p className="pq-badge" title="Chiffrement symétrique 256 bits : même face à un ordinateur quantique (algorithme de Grover), la sécurité reste équivalente à 128 bits.">
-              <ShieldCheck size={13} /> Résistant aux ordinateurs quantiques
+            <p className="pq-badge" title={tr("Chiffrement symétrique 256 bits : même face à un ordinateur quantique (algorithme de Grover), la sécurité reste équivalente à 128 bits.")}>
+              <ShieldCheck size={13} /> {tr("Résistant aux ordinateurs quantiques")}
             </p>
           </div>
-          <button className="ghost" onClick={onLock}>Verrouiller</button>
+          <button className="ghost" onClick={onLock}>{tr("Verrouiller")}</button>
         </div>
 
         <section>
-          <h3>Importer</h3>
+          <h3>{tr("Importer")}</h3>
           <p className="muted">
-            JSON, CSV (séparateur ; ou ,) ou <strong>confCons.xml de mRemoteNG</strong>, avec ses dossiers et ses mots de passe. Les connexions sont ajoutées à celles du coffre.
+            {tr("JSON, CSV (séparateur ; ou ,) ou")} <strong>{tr("confCons.xml de mRemoteNG")}</strong>{tr(", avec ses dossiers et ses mots de passe. Les connexions sont ajoutées à celles du coffre.")}
           </p>
           <div className="row">
             <input
@@ -66,24 +67,24 @@ export function VaultPanel({ connectionCount, onClose, onChanged, onLock, notify
               type="password"
               value={mrngPassword}
               onChange={(e) => setMrngPassword(e.target.value)}
-              placeholder="Mot de passe mRemoteNG (si personnalisé)"
+              placeholder={tr("Mot de passe mRemoteNG (si personnalisé)")}
             />
-            <button className="secondary" onClick={doImport}><FileUp size={15} /> Importer un fichier…</button>
+            <button className="secondary" onClick={doImport}><FileUp size={15} /> {tr("Importer un fichier…")}</button>
           </div>
         </section>
 
         <section>
-          <h3>Exporter</h3>
+          <h3>{tr("Exporter")}</h3>
           <div className="row">
-            <button className="secondary" onClick={() => doExport("json")}><FileDown size={15} /> Exporter en JSON</button>
-            <button className="secondary" onClick={() => doExport("csv")}><FileDown size={15} /> Exporter en CSV</button>
+            <button className="secondary" onClick={() => doExport("json")}><FileDown size={15} /> {tr("Exporter en JSON")}</button>
+            <button className="secondary" onClick={() => doExport("csv")}><FileDown size={15} /> {tr("Exporter en CSV")}</button>
           </div>
           <label className="check">
             <input type="checkbox" checked={includePasswords} onChange={(e) => setIncludePasswords(e.target.checked)} />
-            Inclure les mots de passe
+            {tr("Inclure les mots de passe")}
           </label>
           {includePasswords && (
-            <p className="warning">Les mots de passe seront écrits en clair dans le fichier exporté. Supprimez-le après usage.</p>
+            <p className="warning">{tr("Les mots de passe seront écrits en clair dans le fichier exporté. Supprimez-le après usage.")}</p>
           )}
         </section>
         {error && <p className="error">{error}</p>}

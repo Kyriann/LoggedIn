@@ -3,6 +3,7 @@ import RFB from "@novnc/novnc";
 import { api, errorMessage } from "../api";
 import type { Settings } from "../types";
 import type { SessionStatus } from "./Terminal";
+import { tr } from "../i18n";
 
 /** Visionneuse VNC intégrée (noVNC), reliée au serveur par le pont Rust. */
 export function VncView({ connectionId, settings, onStatus }: { connectionId: string; settings: Settings; onStatus: (s: SessionStatus, msg?: string) => void }) {
@@ -28,13 +29,13 @@ export function VncView({ connectionId, settings, onStatus }: { connectionId: st
         rfb.addEventListener("connect", () => statusRef.current("connected"));
         rfb.addEventListener("disconnect", (e) => {
           const clean = (e as CustomEvent<{ clean: boolean }>).detail?.clean;
-          statusRef.current(clean ? "closed" : "error", clean ? undefined : "La connexion VNC a été interrompue.");
+          statusRef.current(clean ? "closed" : "error", clean ? undefined : tr("La connexion VNC a été interrompue."));
         });
         rfb.addEventListener("credentialsrequired", () => {
-          statusRef.current("error", "Le serveur VNC demande un mot de passe : ajoutez-le dans la fiche de la connexion.");
+          statusRef.current("error", tr("Le serveur VNC demande un mot de passe : ajoutez-le dans la fiche de la connexion."));
           rfb?.disconnect();
         });
-        rfb.addEventListener("securityfailure", () => statusRef.current("error", "Mot de passe VNC refusé par le serveur."));
+        rfb.addEventListener("securityfailure", () => statusRef.current("error", tr("Mot de passe VNC refusé par le serveur.")));
       })
       .catch((err) => statusRef.current("error", errorMessage(err)));
     return () => {

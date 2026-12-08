@@ -4,15 +4,16 @@ import { api, errorMessage } from "../api";
 import type { LogEntry, LogEvent } from "../types";
 import { Modal } from "./Modal";
 import { ProtocolBadge } from "./ProtocolBadge";
+import { lang, tr } from "../i18n";
 
 const EVENTS: Record<LogEvent, { label: string; icon: typeof LogIn }> = {
-  opened: { label: "Ouverte", icon: LogIn },
-  closed: { label: "Fermée", icon: LogOut },
-  failed: { label: "Échec", icon: CircleAlert },
+  opened: { label: tr("Ouverte"), icon: LogIn },
+  closed: { label: tr("Fermée"), icon: LogOut },
+  failed: { label: tr("Échec"), icon: CircleAlert },
 };
 
-const dayFmt = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-const timeFmt = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const dayFmt = new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const timeFmt = new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 /** Journal des connexions : qui, quand, vers quel serveur, et les échecs. */
 export function HistoryDialog({ onClose, onConnect, exists }: { onClose: () => void; onConnect: (id: string) => void; exists: (id: string) => boolean }) {
@@ -44,20 +45,20 @@ export function HistoryDialog({ onClose, onConnect, exists }: { onClose: () => v
   const failures = list.filter((e) => e.event === "failed").length;
 
   return (
-    <Modal title="Journal des connexions" onClose={onClose} wide>
+    <Modal title={tr("Journal des connexions")} onClose={onClose} wide>
       <div className="history">
         <div className="history-bar">
           <label className="history-search">
             <Search size={14} />
-            <input autoFocus placeholder="Filtrer par nom, hôte, utilisateur…" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input autoFocus placeholder={tr("Filtrer par nom, hôte, utilisateur…")} value={query} onChange={(e) => setQuery(e.target.value)} />
           </label>
           <div className="segmented">
-            <button className={!onlyFailed ? "on" : ""} onClick={() => setOnlyFailed(false)}>Tout ({list.length})</button>
-            <button className={onlyFailed ? "on" : ""} onClick={() => setOnlyFailed(true)}>Échecs ({failures})</button>
+            <button className={!onlyFailed ? "on" : ""} onClick={() => setOnlyFailed(false)}>{tr("Tout")} ({list.length})</button>
+            <button className={onlyFailed ? "on" : ""} onClick={() => setOnlyFailed(true)}>{tr("Échecs")} ({failures})</button>
           </div>
         </div>
         <div className="history-list">
-          {groups.length === 0 && <p className="muted empty">{list.length === 0 ? "Aucune connexion enregistrée pour l'instant." : "Aucun résultat."}</p>}
+          {groups.length === 0 && <p className="muted empty">{list.length === 0 ? tr("Aucune connexion enregistrée pour l'instant.") : tr("Aucun résultat.")}</p>}
           {groups.map((g) => (
             <section key={g.day}>
               <h3>{g.day}</h3>
@@ -76,7 +77,7 @@ export function HistoryDialog({ onClose, onConnect, exists }: { onClose: () => v
                         <td className="d" title={e.detail ?? ""}>{e.detail}</td>
                         <td className="a">
                           {exists(e.connectionId) && (
-                            <button className="icon-btn" title="Se connecter" onClick={() => onConnect(e.connectionId)}><Play size={13} /></button>
+                            <button className="icon-btn" title={tr("Se connecter")} onClick={() => onConnect(e.connectionId)}><Play size={13} /></button>
                           )}
                         </td>
                       </tr>
@@ -89,13 +90,13 @@ export function HistoryDialog({ onClose, onConnect, exists }: { onClose: () => v
         </div>
         {error && <p className="error">{error}</p>}
         <footer className="history-foot">
-          <span className="muted small">Stocké dans le coffre chiffré, 1 000 dernières entrées.</span>
+          <span className="muted small">{tr("Stocké dans le coffre chiffré, 1 000 dernières entrées.")}</span>
           {!confirmClear ? (
-            <button className="ghost" disabled={list.length === 0} onClick={() => setConfirmClear(true)}><Trash2 size={14} /> Effacer le journal</button>
+            <button className="ghost" disabled={list.length === 0} onClick={() => setConfirmClear(true)}><Trash2 size={14} /> {tr("Effacer le journal")}</button>
           ) : (
             <span className="confirm">
-              Effacer les {list.length} entrées ?
-              <button className="ghost" onClick={() => setConfirmClear(false)}>Annuler</button>
+              {tr("Effacer les {n} entrées ?", { n: list.length })}
+              <button className="ghost" onClick={() => setConfirmClear(false)}>{tr("Annuler")}</button>
               <button
                 className="danger"
                 onClick={async () => {
@@ -104,7 +105,7 @@ export function HistoryDialog({ onClose, onConnect, exists }: { onClose: () => v
                   setConfirmClear(false);
                 }}
               >
-                Effacer
+                {tr("Effacer")}
               </button>
             </span>
           )}

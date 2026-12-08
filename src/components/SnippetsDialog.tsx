@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import type { Snippet } from "../types";
 import { Modal } from "./Modal";
+import { tr } from "../i18n";
 
 /** Gestion des commandes enregistrées (stockées dans le coffre chiffré). */
 export function SnippetsDialog({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
@@ -29,23 +30,23 @@ export function SnippetsDialog({ onClose, onChanged }: { onClose: () => void; on
   };
 
   return (
-    <Modal title="Commandes enregistrées" onClose={onClose}>
+    <Modal title={tr("Commandes enregistrées")} onClose={onClose}>
       <div className="cred-panel">
-        <p className="muted small">Des commandes que vous tapez souvent, à coller ou exécuter dans un terminal SSH depuis le bouton Snippets. Elles sont stockées dans le coffre chiffré.</p>
+        <p className="muted small">{tr("Des commandes que vous tapez souvent, à coller ou exécuter dans un terminal SSH depuis le bouton Snippets. Elles sont stockées dans le coffre chiffré.")}</p>
         {!form && (
           <>
             <ul className="cred-list">
-              {list.length === 0 && <li className="muted empty">Aucune commande enregistrée.</li>}
+              {list.length === 0 && <li className="muted empty">{tr("Aucune commande enregistrée.")}</li>}
               {list.map((s) => (
                 <li key={s.id}>
                   <div className="cred-main">
                     <strong>{s.name}</strong>
                     <code className="snippet-code">{s.command}</code>
                   </div>
-                  <button className="icon-btn" title="Modifier" onClick={() => setForm({ ...s })}><Pencil size={14} /></button>
+                  <button className="icon-btn" title={tr("Modifier")} onClick={() => setForm({ ...s })}><Pencil size={14} /></button>
                   <button
                     className="icon-btn"
-                    title="Supprimer"
+                    title={tr("Supprimer")}
                     onClick={async () => {
                       await api.deleteSnippet(s.id);
                       refresh();
@@ -59,21 +60,21 @@ export function SnippetsDialog({ onClose, onChanged }: { onClose: () => void; on
             </ul>
             {error && <p className="error">{error}</p>}
             <footer className="form-foot">
-              <button className="primary" onClick={() => setForm({ name: "", command: "" })}><Plus size={15} /> Nouvelle commande</button>
+              <button className="primary" onClick={() => setForm({ name: "", command: "" })}><Plus size={15} /> {tr("Nouvelle commande")}</button>
             </footer>
           </>
         )}
         {form && (
           <form className="form" onSubmit={submit}>
-            <label>Nom<input autoFocus required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Espace disque" /></label>
+            <label>{tr("Nom")}<input autoFocus required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={tr("Espace disque")} /></label>
             <label>
-              Commande
+              {tr("Commande")}
               <textarea rows={3} required spellCheck={false} value={form.command} onChange={(e) => setForm({ ...form, command: e.target.value })} placeholder="df -h" />
             </label>
             {error && <p className="error">{error}</p>}
             <footer>
-              <button type="button" className="ghost" onClick={() => setForm(null)}>Retour</button>
-              <button className="primary">{form.id ? "Enregistrer" : "Ajouter"}</button>
+              <button type="button" className="ghost" onClick={() => setForm(null)}>{tr("Retour")}</button>
+              <button className="primary">{form.id ? tr("Enregistrer") : tr("Ajouter")}</button>
             </footer>
           </form>
         )}

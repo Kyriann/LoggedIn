@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Connection } from "../types";
 import { ProtocolBadge } from "./ProtocolBadge";
+import { tr } from "../i18n";
 
 interface Props {
   connections: Connection[];
@@ -37,7 +38,7 @@ export function QuickConnect({ connections, onPick, onClose }: Props) {
             setIndex(0);
           }}
           onKeyDown={onKey}
-          placeholder="Nom, hôte ou protocole… (ex. ssh web)"
+          placeholder={tr("Nom, hôte ou protocole… (ex. ssh web)")}
         />
         <ul>
           {results.map((c, i) => (
@@ -47,7 +48,7 @@ export function QuickConnect({ connections, onPick, onClose }: Props) {
               <span className="muted right">{c.host}</span>
             </li>
           ))}
-          {results.length === 0 && <li className="muted">Aucun résultat</li>}
+          {results.length === 0 && <li className="muted">{tr("Aucun résultat")}</li>}
         </ul>
       </div>
     </div>

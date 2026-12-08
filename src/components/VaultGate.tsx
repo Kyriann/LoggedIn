@@ -2,6 +2,7 @@ import { Fingerprint, ShieldCheck } from "lucide-react";
 import { Logo } from "./Logo";
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
+import { tr } from "../i18n";
 
 /** Écran de création ou de déverrouillage du coffre. */
 export function VaultGate({ exists, onUnlocked }: { exists: boolean; onUnlocked: () => void }) {
@@ -29,7 +30,7 @@ export function VaultGate({ exists, onUnlocked }: { exists: boolean; onUnlocked:
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(undefined);
-    if (!exists && password !== confirm) return setError("Les deux mots de passe ne correspondent pas.");
+    if (!exists && password !== confirm) return setError(tr("Les deux mots de passe ne correspondent pas."));
     setBusy(true);
     try {
       await (exists ? api.unlock(password) : api.create(password));
@@ -46,13 +47,13 @@ export function VaultGate({ exists, onUnlocked }: { exists: boolean; onUnlocked:
     <div className="gate">
       <form className="gate-card" onSubmit={submit}>
         <Logo size={56} />
-        <h1>{exists ? "Déverrouiller le coffre" : "Créer votre coffre"}</h1>
+        <h1>{exists ? tr("Déverrouiller le coffre") : tr("Créer votre coffre")}</h1>
         <p className="muted">
           {exists
-            ? "Saisissez votre mot de passe maître pour accéder à vos connexions."
-            : "Vos connexions et mots de passe seront chiffrés avec ce mot de passe maître. Il ne peut pas être récupéré : notez-le en lieu sûr."}
+            ? tr("Saisissez votre mot de passe maître pour accéder à vos connexions.")
+            : tr("Vos connexions et mots de passe seront chiffrés avec ce mot de passe maître. Il ne peut pas être récupéré : notez-le en lieu sûr.")}
         </p>
-        <input type="password" autoFocus placeholder="Mot de passe maître" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <input type="password" autoFocus placeholder={tr("Mot de passe maître")} value={password} onChange={(e) => setPassword(e.target.value)} />
         {!exists && (
           <>
             <div className="strength">
@@ -60,24 +61,24 @@ export function VaultGate({ exists, onUnlocked }: { exists: boolean; onUnlocked:
                 <span key={i} className={i < strength ? `on s${strength}` : ""} />
               ))}
             </div>
-            <input type="password" placeholder="Confirmer le mot de passe" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+            <input type="password" placeholder={tr("Confirmer le mot de passe")} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
           </>
         )}
         {error && <p className="error">{error}</p>}
         <button className="primary wide" disabled={busy || password.length === 0}>
-          {busy ? "Chiffrement…" : exists ? "Déverrouiller" : "Créer le coffre"}
+          {busy ? tr("Chiffrement…") : exists ? tr("Déverrouiller") : tr("Créer le coffre")}
         </button>
         {hello && (
           <>
-            <div className="gate-or"><span>ou</span></div>
+            <div className="gate-or"><span>{tr("ou")}</span></div>
             <button type="button" className="secondary wide hello-btn" disabled={busy} onClick={unlockHello}>
-              <Fingerprint size={16} /> Déverrouiller avec Windows Hello
+              <Fingerprint size={16} /> {tr("Déverrouiller avec Windows Hello")}
             </button>
           </>
         )}
-        <p className="hint">AES-256-GCM · clé dérivée par Argon2id · rien n'est stocké en clair</p>
-        <p className="pq-badge" title="Le coffre n'utilise que du chiffrement symétrique 256 bits et une dérivation de clé à mot de passe : un ordinateur quantique (algorithme de Grover) ne ferait que diviser la sécurité par deux, soit encore l'équivalent de 128 bits.">
-          <ShieldCheck size={13} /> Résistant aux ordinateurs quantiques
+        <p className="hint">{tr("AES-256-GCM · clé dérivée par Argon2id · rien n'est stocké en clair")}</p>
+        <p className="pq-badge" title={tr("Le coffre n'utilise que du chiffrement symétrique 256 bits et une dérivation de clé à mot de passe : un ordinateur quantique (algorithme de Grover) ne ferait que diviser la sécurité par deux, soit encore l'équivalent de 128 bits.")}>
+          <ShieldCheck size={13} /> {tr("Résistant aux ordinateurs quantiques")}
         </p>
       </form>
     </div>

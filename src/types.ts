@@ -135,6 +135,8 @@ export interface Settings {
   /** Vérifie régulièrement que les serveurs répondent */
   checkAvailability: boolean;
   autoUpdate: boolean;
+  /** Langue de l'interface (par défaut, celle du système). */
+  language?: "fr" | "en";
   // Sécurité
   /** Minutes d'inactivité avant verrouillage, 0 = jamais */
   autoLockMinutes: number;

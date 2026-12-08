@@ -2,6 +2,7 @@ import { Clock, FolderPlus, Pencil, Play, Plus, Star, Trash2 } from "lucide-reac
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Connection, Folder } from "../types";
 import { ProtocolBadge } from "./ProtocolBadge";
+import { tr } from "../i18n";
 
 interface Props {
   folders: Folder[];
@@ -142,13 +143,13 @@ export function Sidebar(props: Props) {
         {c.id in availability && (
           <span
             className={`avail ${availability[c.id] === null ? "down" : "up"}`}
-            title={availability[c.id] === null ? `${c.host}:${c.port} ne répond pas` : `${c.host}:${c.port} répond (${availability[c.id]} ms)`}
+            title={availability[c.id] === null ? tr("{h} ne répond pas", { h: `${c.host}:${c.port}` }) : tr("{h} répond ({ms} ms)", { h: `${c.host}:${c.port}`, ms: availability[c.id] ?? 0 })}
           />
         )}
-        {openIds.has(c.id) && <span className="dot" title="Session ouverte" />}
+        {openIds.has(c.id) && <span className="dot" title={tr("Session ouverte")} />}
         <button
           className={`star${c.favorite ? " on" : ""}`}
-          title={c.favorite ? "Retirer des favoris" : "Ajouter aux favoris"}
+          title={c.favorite ? tr("Retirer des favoris") : tr("Ajouter aux favoris")}
           onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
@@ -165,23 +166,23 @@ export function Sidebar(props: Props) {
   return (
     <aside className={`sidebar${drag?.active ? " is-dragging" : ""}`}>
       <header className="sidebar-head">
-        <span>CONNEXIONS</span>
+        <span>{tr("CONNEXIONS")}</span>
         <span>
-          <button className="icon-btn" title="Nouveau dossier" onClick={props.onNewFolder}><FolderPlus size={15} /></button>
-          <button className="icon-btn" title="Nouvelle connexion" onClick={() => props.onNewConnection()}><Plus size={15} /></button>
+          <button className="icon-btn" title={tr("Nouveau dossier")} onClick={props.onNewFolder}><FolderPlus size={15} /></button>
+          <button className="icon-btn" title={tr("Nouvelle connexion")} onClick={() => props.onNewConnection()}><Plus size={15} /></button>
         </span>
       </header>
-      <input className="search" placeholder="Rechercher un hôte, un dossier…" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <input className="search" placeholder={tr("Rechercher un hôte, un dossier…")} value={query} onChange={(e) => setQuery(e.target.value)} />
       <nav className="tree">
         {!query && favorites.length > 0 && (
           <section className="tree-section">
-            <div className="section-title"><Star size={12} /> Favoris</div>
+            <div className="section-title"><Star size={12} /> {tr("Favoris")}</div>
             {favorites.map((c) => node(c, { draggable: false }))}
           </section>
         )}
         {!query && recents.length > 0 && (
           <section className="tree-section">
-            <div className="section-title"><Clock size={12} /> Récents</div>
+            <div className="section-title"><Clock size={12} /> {tr("Récents")}</div>
             {recents.map((c) => node(c, { draggable: false }))}
           </section>
         )}
@@ -197,22 +198,22 @@ export function Sidebar(props: Props) {
                 </button>
                 <span className="folder-tools">
                   {f.connections.length > 0 && (
-                    <button title="Se connecter à tout le dossier" onClick={() => onConnectAll(f)}><Play size={12} /></button>
+                    <button title={tr("Se connecter à tout le dossier")} onClick={() => onConnectAll(f)}><Play size={12} /></button>
                   )}
-                  <button title="Ajouter une connexion ici" onClick={() => props.onNewConnection(f.id)}><Plus size={13} /></button>
-                  <button title="Renommer" onClick={() => props.onRenameFolder(f)}><Pencil size={12} /></button>
-                  <button title="Supprimer le dossier" onClick={() => props.onDeleteFolder(f)}><Trash2 size={12} /></button>
+                  <button title={tr("Ajouter une connexion ici")} onClick={() => props.onNewConnection(f.id)}><Plus size={13} /></button>
+                  <button title={tr("Renommer")} onClick={() => props.onRenameFolder(f)}><Pencil size={12} /></button>
+                  <button title={tr("Supprimer le dossier")} onClick={() => props.onDeleteFolder(f)}><Trash2 size={12} /></button>
                 </span>
                 <span className="count">{f.connections.length}</span>
               </div>
               {!isCollapsed && f.connections.map((c) => node(c, { draggable: true }))}
               {!isCollapsed && f.connections.length === 0 && !query && (
-                <button className="node empty-node" onClick={() => props.onNewConnection(f.id)}>Dossier vide · ajouter une connexion</button>
+                <button className="node empty-node" onClick={() => props.onNewConnection(f.id)}>{tr("Dossier vide · ajouter une connexion")}</button>
               )}
             </div>
           );
         })}
-        {filtered.length === 0 && query && <p className="empty">Aucune connexion ne correspond.</p>}
+        {filtered.length === 0 && query && <p className="empty">{tr("Aucune connexion ne correspond.")}</p>}
       </nav>
       {drag?.active && (
         <div className="drag-ghost" style={{ left: drag.x + 12, top: drag.y + 8 }}>

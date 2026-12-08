@@ -10,6 +10,7 @@ import { VncView } from "./VncView";
 import { SftpPanel } from "./SftpPanel";
 import { RdpView } from "./RdpView";
 import { SnippetsMenu } from "./SnippetsMenu";
+import { tr } from "../i18n";
 
 interface Props {
   connection: Connection;
@@ -50,7 +51,7 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
       setRdpBusy(true);
       try {
         await api.rdpLaunch(connection.id);
-        update("idle", "Bureau à distance ouvert dans une fenêtre séparée.");
+        update("idle", tr("Bureau à distance ouvert dans une fenêtre séparée."));
       } catch (e) {
         update("error", errorMessage(e));
       }
@@ -85,8 +86,8 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
             <div className="session-tools" style={showFiles ? { right: 398 } : undefined}>
               <SnippetsMenu onSend={(text) => api.sshWrite(sshSession, text)} onManage={onManageSnippets} version={snippetsVersion} />
               {!showFiles && (
-                <button className="files-toggle static" title="Parcourir les fichiers du serveur (SFTP)" onClick={() => setShowFiles(true)}>
-                  <FolderOpen size={14} /> Fichiers
+                <button className="files-toggle static" title={tr("Parcourir les fichiers du serveur (SFTP)")} onClick={() => setShowFiles(true)}>
+                  <FolderOpen size={14} /> {tr("Fichiers")}
                 </button>
               )}
             </div>
@@ -99,9 +100,9 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
           <RdpView key={run} connectionId={connection.id} active={active} onStatus={update} onReady={setRdpCtl} />
           {rdpCtl && status === "connected" && (
             <div className="rdp-tools">
-              <button title="Envoyer Ctrl+Alt+Suppr au serveur" onClick={rdpCtl.ctrlAltDel}>Ctrl+Alt+Suppr</button>
-              <button title="Ouvrir aussi dans le client Bureau à distance de Windows" onClick={launchExternal}>
-                <ExternalLink size={13} /> Client Windows
+              <button title={tr("Envoyer Ctrl+Alt+Suppr au serveur")} onClick={rdpCtl.ctrlAltDel}>{tr("Ctrl+Alt+Suppr")}</button>
+              <button title={tr("Ouvrir aussi dans le client Bureau à distance de Windows")} onClick={launchExternal}>
+                <ExternalLink size={13} /> {tr("Client Windows")}
               </button>
             </div>
           )}
@@ -111,12 +112,12 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
 
       {live && (status === "closed" || status === "error") && (
         <div className="session-banner">
-          <span>{message ?? "Session terminée."}</span>
-          <button className="primary" onClick={start}>Reconnecter</button>
+          <span>{message ?? tr("Session terminée.")}</span>
+          <button className="primary" onClick={start}>{tr("Reconnecter")}</button>
         </div>
       )}
       {live && status === "connecting" && connection.protocol !== "ssh" && (
-        <div className="session-banner">Connexion {connection.protocol.toUpperCase()}…</div>
+        <div className="session-banner">{tr("Connexion {p}…", { p: connection.protocol.toUpperCase() })}</div>
       )}
 
       {!live && (
@@ -128,16 +129,16 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
             {connection.host}:{connection.port}
           </p>
           <button className="primary" onClick={start} disabled={rdpBusy} autoFocus>
-            {rdpBusy ? "Ouverture…" : "Se connecter"}
+            {rdpBusy ? tr("Ouverture…") : tr("Se connecter")}
           </button>
           {connection.protocol === "rdp" && (
             <button className="link" onClick={settings.rdpMode === "external" ? () => setRun((r) => r + 1) : launchExternal} disabled={rdpBusy}>
-              {settings.rdpMode === "external" ? "Afficher plutôt dans l'onglet" : "Ouvrir plutôt dans le client Bureau à distance de Windows"}
+              {settings.rdpMode === "external" ? tr("Afficher plutôt dans l'onglet") : tr("Ouvrir plutôt dans le client Bureau à distance de Windows")}
             </button>
           )}
           {message && <p className={status === "error" ? "error" : "hint"}>{message}</p>}
           <p className="hint">
-            Astuce : double-cliquez sur une connexion pour vous connecter directement.
+            {tr("Astuce : double-cliquez sur une connexion pour vous connecter directement.")}
           </p>
         </div>
       )}
@@ -150,19 +151,19 @@ export function EmptyState({ empty, onAdd, onImport }: { empty: boolean; onAdd: 
     <section className="session">
       <div className="session-card">
         <Logo size={56} />
-        <h2>{empty ? "Votre coffre est prêt" : "Bienvenue dans LoggedIn"}</h2>
+        <h2>{empty ? tr("Votre coffre est prêt") : tr("Bienvenue dans LoggedIn")}</h2>
         <p className="muted">
           {empty
-            ? "Ajoutez votre première connexion ou importez un fichier JSON, CSV ou confCons.xml de mRemoteNG."
-            : "Choisissez une connexion à gauche ou ouvrez la connexion rapide."}
+            ? tr("Ajoutez votre première connexion ou importez un fichier JSON, CSV ou confCons.xml de mRemoteNG.")
+            : tr("Choisissez une connexion à gauche ou ouvrez la connexion rapide.")}
         </p>
         {empty ? (
           <div className="row">
-            <button className="primary" onClick={onAdd}><Plus size={15} /> Nouvelle connexion</button>
-            <button className="secondary" onClick={onImport}><FileUp size={15} /> Importer</button>
+            <button className="primary" onClick={onAdd}><Plus size={15} /> {tr("Nouvelle connexion")}</button>
+            <button className="secondary" onClick={onImport}><FileUp size={15} /> {tr("Importer")}</button>
           </div>
         ) : (
-          <p className="hint"><kbd>Ctrl</kbd> + <kbd>K</kbd> pour chercher et se connecter</p>
+          <p className="hint"><kbd>Ctrl</kbd> + <kbd>K</kbd> {tr("pour chercher et se connecter")}</p>
         )}
       </div>
     </section>

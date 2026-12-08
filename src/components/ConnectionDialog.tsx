@@ -4,6 +4,7 @@ import { api, errorMessage } from "../api";
 import { DEFAULT_PORTS, type Connection, type Credential, type Folder, type Protocol, type Tunnel } from "../types";
 import { Modal } from "./Modal";
 import { PasswordField } from "./PasswordField";
+import { tr } from "../i18n";
 
 interface Props {
   folders: Folder[];
@@ -56,7 +57,7 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
       if (!t.localPort && !t.remoteHost && !t.remotePort) continue;
       const localPort = Number(t.localPort), remotePort = Number(t.remotePort);
       if (!(localPort > 0 && localPort < 65536 && remotePort > 0 && remotePort < 65536) || !t.remoteHost.trim())
-        return setError("Redirection de port incomplète : indiquez le port local, l'hôte et le port distants.");
+        return setError(tr("Redirection de port incomplète : indiquez le port local, l'hôte et le port distants."));
       parsed.push({ localPort, remoteHost: t.remoteHost.trim(), remotePort });
     }
     try {
@@ -76,7 +77,7 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
   };
 
   return (
-    <Modal title={connection ? `Modifier ${connection.name}` : "Nouvelle connexion"} onClose={onClose}>
+    <Modal title={connection ? tr("Modifier {name}", { name: connection.name }) : tr("Nouvelle connexion")} onClose={onClose}>
       <form className="form" onSubmit={submit}>
         <div className="protocols">
           {(["ssh", "rdp", "vnc"] as Protocol[]).map((p) => (
@@ -85,15 +86,15 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
             </button>
           ))}
         </div>
-        <label>Nom<input autoFocus required value={form.name} onChange={set("name")} placeholder="web-prod-01" /></label>
+        <label>{tr("Nom")}<input autoFocus required value={form.name} onChange={set("name")} placeholder="web-prod-01" /></label>
         <div className="row">
-          <label className="grow">Hôte<input required value={form.host} onChange={set("host")} placeholder="10.0.1.21 ou serveur.domaine.fr" /></label>
-          <label className="port">Port<input inputMode="numeric" value={form.port} onChange={set("port")} placeholder={String(DEFAULT_PORTS[form.protocol])} /></label>
+          <label className="grow">{tr("Hôte")}<input required value={form.host} onChange={set("host")} placeholder={tr("10.0.1.21 ou serveur.domaine.fr")} /></label>
+          <label className="port">{tr("Port")}<input inputMode="numeric" value={form.port} onChange={set("port")} placeholder={String(DEFAULT_PORTS[form.protocol])} /></label>
         </div>
         <label>
-          Identifiants
+          {tr("Identifiants")}
           <select value={form.credentialId} onChange={set("credentialId")}>
-            <option value="">Propres à cette connexion</option>
+            <option value="">{tr("Propres à cette connexion")}</option>
             {credentials.map((k) => (
               <option key={k.id} value={k.id}>{k.name}{k.username ? ` (${k.username})` : ""}</option>
             ))}
@@ -101,32 +102,32 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
         </label>
         {shared ? (
           <div className="cred-linked">
-            <Link2 size={14} /> Utilise <strong>{shared.name}</strong>
+            <Link2 size={14} /> {tr("Utilise")} <strong>{shared.name}</strong>
             {shared.username ? ` · ${shared.username}` : ""}
             {shared.hasPassword ? " · mot de passe" : ""}
-            {shared.hasPrivateKey ? " · clé SSH" : ""}
+            {shared.hasPrivateKey ? tr(" · clé SSH") : ""}
           </div>
         ) : (
           <>
             <div className="row">
-              <label className="grow">Utilisateur<input value={form.username} onChange={set("username")} placeholder={form.protocol === "rdp" ? "DOMAINE\\utilisateur" : "admin"} /></label>
+              <label className="grow">{tr("Utilisateur")}<input value={form.username} onChange={set("username")} placeholder={form.protocol === "rdp" ? tr("DOMAINE\\utilisateur") : "admin"} /></label>
               <label className="grow">
-                Mot de passe
-                <PasswordField value={password} disabled={clearPassword} onChange={setPassword} placeholder={connection?.hasPassword ? "•••••• (inchangé)" : "Facultatif"} />
+                {tr("Mot de passe")}
+                <PasswordField value={password} disabled={clearPassword} onChange={setPassword} placeholder={connection?.hasPassword ? tr("•••••• (inchangé)") : tr("Facultatif")} />
               </label>
             </div>
             {connection?.hasPassword && (
               <label className="check">
                 <input type="checkbox" checked={clearPassword} onChange={(e) => setClearPassword(e.target.checked)} />
-                Supprimer le mot de passe enregistré
+                {tr("Supprimer le mot de passe enregistré")}
               </label>
             )}
             {form.protocol === "ssh" && (
               <div className="key-box">
                 <div className="key-head">
-                  <span>Clé privée SSH {connection?.hasPrivateKey && !privateKey && !clearKey && <em>· enregistrée dans le coffre</em>}</span>
+                  <span>{tr("Clé privée SSH")} {connection?.hasPrivateKey && !privateKey && !clearKey && <em>{tr("· enregistrée dans le coffre")}</em>}</span>
                   <label className="link">
-                    Charger un fichier…
+                    {tr("Charger un fichier…")}
                     <input type="file" hidden onChange={loadKeyFile} />
                   </label>
                 </div>
@@ -135,13 +136,13 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
                   value={privateKey}
                   disabled={clearKey}
                   onChange={(e) => setPrivateKey(e.target.value)}
-                  placeholder={connection?.hasPrivateKey ? "Laisser vide pour garder la clé actuelle" : "Facultatif : collez une clé (-----BEGIN OPENSSH PRIVATE KEY-----…). Le mot de passe sert alors de phrase de passe."}
+                  placeholder={connection?.hasPrivateKey ? tr("Laisser vide pour garder la clé actuelle") : tr("Facultatif : collez une clé (-----BEGIN OPENSSH PRIVATE KEY-----…). Le mot de passe sert alors de phrase de passe.")}
                   spellCheck={false}
                 />
                 {connection?.hasPrivateKey && (
                   <label className="check">
                     <input type="checkbox" checked={clearKey} onChange={(e) => setClearKey(e.target.checked)} />
-                    Supprimer la clé enregistrée
+                    {tr("Supprimer la clé enregistrée")}
                   </label>
                 )}
               </div>
@@ -151,35 +152,35 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
         {form.protocol === "ssh" && (
           <div className="tunnels">
             <div className="key-head">
-              <span>Redirections de ports (tunnels)</span>
+              <span>{tr("Redirections de ports (tunnels)")}</span>
               <button type="button" className="link" onClick={() => setTunnels([...tunnels, { localPort: "", remoteHost: "localhost", remotePort: "" }])}>
-                <Plus size={13} /> Ajouter
+                <Plus size={13} /> {tr("Ajouter")}
               </button>
             </div>
-            {tunnels.length === 0 && <p className="hint">Exemple : le port 5432 d'un serveur de base de données accessible depuis ce serveur, sur 127.0.0.1:15432 de ce PC.</p>}
+            {tunnels.length === 0 && <p className="hint">{tr("Exemple : le port 5432 d'un serveur de base de données accessible depuis ce serveur, sur 127.0.0.1:15432 de ce PC.")}</p>}
             {tunnels.map((t, i) => (
               <div key={i} className="tunnel-row">
-                <input inputMode="numeric" placeholder="Port local" value={t.localPort} onChange={(e) => setTunnel(i, "localPort", e.target.value)} />
+                <input inputMode="numeric" placeholder={tr("Port local")} value={t.localPort} onChange={(e) => setTunnel(i, "localPort", e.target.value)} />
                 <span className="arrow">→</span>
-                <input placeholder="Hôte distant" value={t.remoteHost} onChange={(e) => setTunnel(i, "remoteHost", e.target.value)} />
+                <input placeholder={tr("Hôte distant")} value={t.remoteHost} onChange={(e) => setTunnel(i, "remoteHost", e.target.value)} />
                 <span className="arrow">:</span>
-                <input inputMode="numeric" placeholder="Port" value={t.remotePort} onChange={(e) => setTunnel(i, "remotePort", e.target.value)} />
-                <button type="button" className="icon-btn" title="Retirer" onClick={() => setTunnels(tunnels.filter((_, j) => j !== i))}><X size={14} /></button>
+                <input inputMode="numeric" placeholder={tr("Port")} value={t.remotePort} onChange={(e) => setTunnel(i, "remotePort", e.target.value)} />
+                <button type="button" className="icon-btn" title={tr("Retirer")} onClick={() => setTunnels(tunnels.filter((_, j) => j !== i))}><X size={14} /></button>
               </div>
             ))}
           </div>
         )}
         <label>
-          Dossier
+          {tr("Dossier")}
           <select value={form.folderId} onChange={set("folderId")}>
             {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
         </label>
-        <label>Description<input value={form.description} onChange={set("description")} placeholder="Facultatif" /></label>
+        <label>{tr("Description")}<input value={form.description} onChange={set("description")} placeholder={tr("Facultatif")} /></label>
         {error && <p className="error">{error}</p>}
         <footer>
-          <button type="button" className="ghost" onClick={onClose}>Annuler</button>
-          <button className="primary">{connection ? "Enregistrer" : "Ajouter"}</button>
+          <button type="button" className="ghost" onClick={onClose}>{tr("Annuler")}</button>
+          <button className="primary">{connection ? tr("Enregistrer") : tr("Ajouter")}</button>
         </footer>
       </form>
     </Modal>
