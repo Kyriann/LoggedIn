@@ -180,7 +180,7 @@ export default function App() {
     const state = live.current[id];
     if (!force && settings.confirmCloseSession && (state === "connected" || state === "connecting")) {
       const name = byId.get(id)?.name;
-      if (!window.confirm(tr("Fermer la session ouverte sur « {name} » ?", { name }))) return;
+      if (!window.confirm(tr("Fermer la session ouverte sur « {name} » ?", { name: name ?? "" }))) return;
     }
     delete live.current[id];
     if (id === splitId) setSplitId(undefined);
