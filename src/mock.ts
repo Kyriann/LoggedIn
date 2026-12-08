@@ -133,6 +133,29 @@ export const mock = {
     return { imported: 0, skipped: 0 };
   },
   // Session SSH simulée : uniquement pour l'aperçu dans un navigateur.
+  async discoverScan(range: string, ports: number[]) {
+    guard();
+    await new Promise((r) => setTimeout(r, 600));
+    const prefix = range.split("/")[0].split(".").slice(0, 3).join(".");
+    const all = [
+      { host: `${prefix}.10`, ports: [3389] },
+      { host: `${prefix}.21`, ports: [22] },
+      { host: `${prefix}.30`, ports: [22] },
+      { host: `${prefix}.42`, ports: [22, 5900] },
+      { host: `${prefix}.57`, ports: [3389, 5900] },
+    ];
+    return all.map((f) => ({ ...f, ports: f.ports.filter((p) => ports.includes(p)) })).filter((f) => f.ports.length);
+  },
+  async discoverAd() {
+    guard();
+    await new Promise((r) => setTimeout(r, 600));
+    return [
+      { host: "srv-ad01.corp.local", name: "SRV-AD01", ports: [3389], os: "Windows Server 2022 Standard", description: "Contrôleur de domaine" },
+      { host: "srv-files.corp.local", name: "SRV-FILES", ports: [3389], os: "Windows Server 2019 Standard", description: "Serveur de fichiers" },
+      { host: "srv-sql01.corp.local", name: "SRV-SQL01", ports: [3389], os: "Windows Server 2022 Datacenter", description: null },
+      { host: "lnx-web02.corp.local", name: "LNX-WEB02", ports: [22], os: "Ubuntu 24.04", description: "Samba joint au domaine" },
+    ];
+  },
   async sshGenerateKey(comment: string) {
     guard();
     const rnd = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(51)))).slice(0, 68);

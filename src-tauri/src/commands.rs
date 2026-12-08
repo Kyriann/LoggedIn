@@ -981,3 +981,20 @@ pub fn ssh_public_key(state: State<'_, AppState>, connection_id: String) -> Res<
     let pem = c.private_key.as_deref().filter(|k| !k.trim().is_empty()).ok_or("Aucune clé privée enregistrée.")?;
     ssh::public_key_of(pem, c.password.as_deref())
 }
+
+/// Scan TCP d'une plage (ports d'administration seulement, 1024 adresses au plus).
+#[tauri::command]
+pub async fn discover_scan(state: State<'_, AppState>, range: String, ports: Vec<u16>) -> Res<Vec<crate::discover::Found>> {
+    with_vault(&state, |_| Ok(()))?;
+    let hosts = crate::discover::parse_range(&range)?;
+    Ok(crate::discover::scan(hosts, ports, std::time::Duration::from_millis(700)).await)
+}
+
+/// Ordinateurs de l'annuaire Active Directory (compte Windows courant).
+#[tauri::command]
+pub async fn discover_ad(state: State<'_, AppState>, base: Option<String>) -> Res<Vec<crate::discover::Found>> {
+    with_vault(&state, |_| Ok(()))?;
+    tauri::async_runtime::spawn_blocking(move || crate::discover::ad_computers(base.as_deref()))
+        .await
+        .map_err(|e| e.to_string())?
+}

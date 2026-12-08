@@ -1,4 +1,4 @@
-import { Columns2, RadioTower, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
+import { Columns2, Radar, RadioTower, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage, loadSettings, storeSettings } from "./api";
 import type { Connection, Folder, Settings, VaultStatus } from "./types";
@@ -14,6 +14,7 @@ import { VaultPanel } from "./components/VaultPanel";
 import { CredentialsDialog } from "./components/CredentialsDialog";
 import { SnippetsDialog } from "./components/SnippetsDialog";
 import { HistoryDialog } from "./components/HistoryDialog";
+import { DiscoverDialog } from "./components/DiscoverDialog";
 import { APP_VERSION, checkForUpdate, type UpdateInfo } from "./updater";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Logo } from "./components/Logo";
@@ -30,6 +31,7 @@ type Dialog =
   | { kind: "credentials" }
   | { kind: "snippets" }
   | { kind: "history" }
+  | { kind: "discover" }
   | { kind: "settings" }
   | null;
 
@@ -318,6 +320,7 @@ export default function App() {
           <button className="rail-btn on" title={tr("Connexions")}><Network size={19} /></button>
           <button className="rail-btn" title={tr("Coffre : import, export, verrouillage")} onClick={() => setDialog({ kind: "vault" })}><Vault size={19} /></button>
           <button className="rail-btn" title={tr("Identifiants partagés")} onClick={() => setDialog({ kind: "credentials" })}><KeyRound size={19} /></button>
+          <button className="rail-btn" title={tr("Découvrir des machines : scan du réseau, Active Directory")} onClick={() => setDialog({ kind: "discover" })}><Radar size={19} /></button>
           <button className="rail-btn" title={tr("Journal des connexions")} onClick={() => setDialog({ kind: "history" })}><History size={19} /></button>
           <button className="rail-btn" title={tr("Verrouiller le coffre")} onClick={lock}><Lock size={19} /></button>
           <button className="rail-btn bottom" title={tr("Paramètres")} onClick={() => setDialog({ kind: "settings" })}><Settings2 size={19} /></button>
@@ -479,6 +482,17 @@ export default function App() {
             const c = byId.get(id);
             if (c) connect(c);
             setDialog(null);
+          }}
+        />
+      )}
+      {dialog?.kind === "discover" && (
+        <DiscoverDialog
+          folders={folders}
+          onClose={() => setDialog(null)}
+          onAdded={(n) => {
+            setDialog(null);
+            refresh();
+            notify(tr("{n} connexions ajoutées.", { n }));
           }}
         />
       )}

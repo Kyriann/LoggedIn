@@ -1,6 +1,6 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type { GeneratedKey, HelloStatus, LogEntry, Snippet, TunnelStatus, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, RdpOptions, Settings, SshEvent, VaultStatus } from "./types";
+import type { Found, GeneratedKey, HelloStatus, LogEntry, Snippet, TunnelStatus, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, RdpOptions, Settings, SshEvent, VaultStatus } from "./types";
 import { mock } from "./mock";
 
 /**
@@ -55,6 +55,9 @@ export const api = {
     const { sshKeepalive, sshTimeout, sshAgent } = loadSettings();
     return invoke("ssh_open", { connectionId, cols, rows, keepaliveSecs: sshKeepalive, timeoutSecs: sshTimeout, useAgent: sshAgent, onEvent: channel });
   },
+  discoverScan: (range: string, ports: number[]): Promise<Found[]> =>
+    isTauri() ? invoke("discover_scan", { range, ports }) : mock.discoverScan(range, ports),
+  discoverAd: (base: string | null): Promise<Found[]> => (isTauri() ? invoke("discover_ad", { base }) : mock.discoverAd()),
   sshGenerateKey: (comment: string): Promise<GeneratedKey> =>
     isTauri() ? invoke("ssh_generate_key", { comment }) : mock.sshGenerateKey(comment),
   sshPublicKey: (connectionId: string): Promise<string> =>

@@ -1,4 +1,5 @@
 mod commands;
+mod discover;
 mod hello;
 mod model;
 mod mremoteng;
@@ -45,6 +46,8 @@ pub fn run() {
             commands::import_vault,
             commands::ssh_open,
             commands::ssh_generate_key,
+            commands::discover_scan,
+            commands::discover_ad,
             commands::ssh_public_key,
             commands::ssh_write,
             commands::ssh_resize,

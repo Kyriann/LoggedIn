@@ -37,6 +37,7 @@ mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal p
 - **Agent SSH** : les clés de l'agent OpenSSH de Windows ou de Pageant sont essayées automatiquement (désactivable). Les clés restent dans l'agent, et l'agent n'est jamais transmis au serveur.
 - **Génération de clés** : une clé Ed25519 se crée depuis la fiche de connexion. La clé privée va dans le coffre chiffré, la clé publique se copie en un clic pour `authorized_keys`.
 - **Saisie simultanée** : un bouton de la barre d'onglets envoie ce que vous tapez (et les snippets) à tous les terminaux SSH ouverts. Les terminaux concernés sont encadrés en orange, et chacun peut être exclu d'un clic. Elle repart désactivée à chaque lancement.
+- **Découverte de machines** : scan d'une plage d'adresses (ports SSH, RDP, VNC, 1024 adresses au plus, simple ouverture de connexion TCP) ou lecture des ordinateurs actifs d'Active Directory avec la session Windows, sans mot de passe. Les machines déjà présentes sont signalées, les autres s'ajoutent en un clic dans le dossier choisi.
 - **Snippets** : commandes enregistrées, à coller ou exécuter en un clic.
 - **RDP affiché dans l'onglet** (IronRDP) : TLS + NLA, ouverture de session automatique, clavier AZERTY, Ctrl+Alt+Suppr, **copier-coller de texte** dans les deux sens (désactivable). Ou, au choix, le client Windows (mstsc).
 - **VNC** intégré (noVNC).
@@ -69,7 +70,7 @@ mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal p
 | ![Journal](docs/screenshots/fr-log.png) Journal des connexions | ![Paramètres](docs/screenshots/fr-settings.png) Paramètres de sécurité |
 | ![Nouvelle connexion](docs/screenshots/fr-connection.png) Fiche de connexion (tunnels, générateur) | ![Vue partagée](docs/screenshots/split-real.png) Vue partagée SSH + RDP |
 | ![Bastion](docs/screenshots/fr-jump.png) Rebond SSH par un bastion | ![Clé SSH](docs/screenshots/fr-cle.png) Génération d'une clé SSH |
-| ![Saisie simultanée](docs/screenshots/fr-broadcast.png) Saisie simultanée dans plusieurs terminaux | |
+| ![Saisie simultanée](docs/screenshots/fr-broadcast.png) Saisie simultanée dans plusieurs terminaux | ![Découverte](docs/screenshots/fr-discover-ad.png) Découverte : Active Directory et scan réseau |
 
 ### Installation
 1. Téléchargez `LoggedIn_x.y.z_x64-setup.exe` depuis les [Releases](https://github.com/Kyriann/LoggedIn/releases/latest).
@@ -102,7 +103,7 @@ cd src-tauri && cargo test                 # tests unitaires
 cargo test -- --ignored live               # tests contre de vrais serveurs SSH / VNC / RDP locaux
 ```
 
-Structure : `src/` interface React, `src-tauri/src/` cœur Rust (`vault.rs` coffre, `ssh.rs`, `sftp.rs`, `tunnel.rs`, `rdp_embedded.rs`, `vnc.rs`, `hello.rs`, `commands.rs` commandes appelées par l'interface).
+Structure : `src/` interface React, `src-tauri/src/` cœur Rust (`vault.rs` coffre, `ssh.rs`, `sftp.rs`, `tunnel.rs`, `rdp_embedded.rs`, `vnc.rs`, `hello.rs`, `discover.rs` scan and AD, `discover.rs` scan et AD, `commands.rs` commandes appelées par l'interface).
 
 Publier une version : augmentez la version dans `package.json`, `src-tauri/tauri.conf.json` et `src-tauri/Cargo.toml`, puis lancez **Actions > Publier une version**.
 
@@ -123,6 +124,7 @@ mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn kee
 - **SSH agent**: keys from the Windows OpenSSH agent or Pageant are tried automatically (can be turned off). Keys stay in the agent, and the agent is never forwarded to the server.
 - **Key generation**: create an Ed25519 key from the connection form. The private key goes into the encrypted vault, and the public key is copied in one click for `authorized_keys`.
 - **Simultaneous input**: a tab bar button sends what you type (and snippets) to every open SSH terminal. Terminals that receive it get an orange frame, and each one can be excluded in one click. It is always off at startup.
+- **Machine discovery**: scan an address range (SSH, RDP, VNC ports, 1024 addresses at most, plain TCP connection attempt) or read enabled computers from Active Directory with your Windows session, no password needed. Machines already in the vault are flagged, the others are added in one click to the chosen folder.
 - **Snippets**: saved commands, pasted or run in one click.
 - **RDP inside the tab** (IronRDP): TLS + NLA, automatic logon, physical keyboard layout, Ctrl+Alt+Del, two-way **text copy-paste** (can be turned off). Or the Windows client (mstsc) if you prefer.
 - Built-in **VNC** (noVNC).
@@ -155,7 +157,7 @@ mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn kee
 | ![Log](docs/screenshots/en-log.png) Connection log | ![Settings](docs/screenshots/en-settings.png) Security settings |
 | ![New connection](docs/screenshots/en-connection.png) Connection form (tunnels, generator) | ![Split view](docs/screenshots/split-real.png) SSH + RDP split view (French UI) |
 | ![Jump host](docs/screenshots/en-jump.png) SSH through a jump host | ![SSH key](docs/screenshots/en-cle.png) SSH key generation |
-| ![Simultaneous input](docs/screenshots/en-broadcast.png) Simultaneous input to several terminals | |
+| ![Simultaneous input](docs/screenshots/en-broadcast.png) Simultaneous input to several terminals | ![Discovery](docs/screenshots/en-discover-scan.png) Discovery: network scan and Active Directory |
 
 ### Install
 1. Download `LoggedIn_x.y.z_x64-setup.exe` from the [Releases](https://github.com/Kyriann/LoggedIn/releases/latest).

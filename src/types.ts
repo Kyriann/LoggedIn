@@ -190,3 +190,12 @@ export interface GeneratedKey {
   publicKey: string;
   fingerprint: string;
 }
+
+/** Machine trouvée par un scan réseau ou dans Active Directory. */
+export interface Found {
+  host: string;
+  name?: string | null;
+  ports: number[];
+  os?: string | null;
+  description?: string | null;
+}
