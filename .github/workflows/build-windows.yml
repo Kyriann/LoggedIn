@@ -21,7 +21,7 @@ jobs:
         run: |
           git clone --depth 1 --branch "$BRANCH" \
             "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -35,7 +35,7 @@ jobs:
         run: cargo test
       - name: Build installeur
         run: npx tauri build --bundles nsis
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: LoggedIn-windows
           path: |
