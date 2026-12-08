@@ -52,6 +52,8 @@ pub fn run() {
             commands::vnc_open,
             commands::list_credentials,
             commands::list_snippets,
+            commands::list_history,
+            commands::clear_history,
             commands::save_snippet,
             commands::delete_snippet,
             commands::check_hosts,

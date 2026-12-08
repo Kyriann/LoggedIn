@@ -1,6 +1,6 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type { Snippet, TunnelStatus, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, RdpOptions, Settings, SshEvent, VaultStatus } from "./types";
+import type { LogEntry, Snippet, TunnelStatus, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, RdpOptions, Settings, SshEvent, VaultStatus } from "./types";
 import { mock } from "./mock";
 
 /**
@@ -113,6 +113,8 @@ export const api = {
     isTauri() ? invoke("rdp_input", { sessionId, ops }) : Promise.resolve(),
   rdpClose: (sessionId: string): Promise<void> => (isTauri() ? invoke("rdp_close", { sessionId }) : Promise.resolve()),
 
+  listHistory: (): Promise<LogEntry[]> => (isTauri() ? invoke("list_history") : mock.listHistory()),
+  clearHistory: (): Promise<void> => (isTauri() ? invoke("clear_history") : mock.clearHistory()),
   listSnippets: (): Promise<Snippet[]> => (isTauri() ? invoke("list_snippets") : mock.listSnippets()),
   saveSnippet: (id: string | undefined, name: string, command: string): Promise<void> =>
     isTauri() ? invoke("save_snippet", { id: id ?? null, name, command }) : mock.saveSnippet(id, name, command),

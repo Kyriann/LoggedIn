@@ -1,4 +1,4 @@
-import { Columns2, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
+import { Columns2, History, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage, loadSettings, storeSettings } from "./api";
 import type { Connection, Folder, Settings, VaultStatus } from "./types";
@@ -13,6 +13,7 @@ import { FolderDialog } from "./components/FolderDialog";
 import { VaultPanel } from "./components/VaultPanel";
 import { CredentialsDialog } from "./components/CredentialsDialog";
 import { SnippetsDialog } from "./components/SnippetsDialog";
+import { HistoryDialog } from "./components/HistoryDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Logo } from "./components/Logo";
 
@@ -25,6 +26,7 @@ type Dialog =
   | { kind: "vault" }
   | { kind: "credentials" }
   | { kind: "snippets" }
+  | { kind: "history" }
   | { kind: "settings" }
   | null;
 
@@ -293,6 +295,7 @@ export default function App() {
           <button className="rail-btn on" title="Connexions"><Network size={19} /></button>
           <button className="rail-btn" title="Coffre : import, export, verrouillage" onClick={() => setDialog({ kind: "vault" })}><Vault size={19} /></button>
           <button className="rail-btn" title="Identifiants partagés" onClick={() => setDialog({ kind: "credentials" })}><KeyRound size={19} /></button>
+          <button className="rail-btn" title="Journal des connexions" onClick={() => setDialog({ kind: "history" })}><History size={19} /></button>
           <button className="rail-btn" title="Verrouiller le coffre" onClick={lock}><Lock size={19} /></button>
           <button className="rail-btn bottom" title="Paramètres" onClick={() => setDialog({ kind: "settings" })}><Settings2 size={19} /></button>
         </nav>
@@ -423,6 +426,17 @@ export default function App() {
       )}
       {dialog?.kind === "vault" && (
         <VaultPanel connectionCount={all.length} onClose={() => setDialog(null)} onChanged={refresh} onLock={lock} notify={notify} />
+      )}
+      {dialog?.kind === "history" && (
+        <HistoryDialog
+          onClose={() => setDialog(null)}
+          exists={(id) => byId.has(id)}
+          onConnect={(id) => {
+            const c = byId.get(id);
+            if (c) connect(c);
+            setDialog(null);
+          }}
+        />
       )}
       {dialog?.kind === "snippets" && <SnippetsDialog onClose={() => setDialog(null)} onChanged={() => setSnippetsVersion((v) => v + 1)} />}
       {dialog?.kind === "credentials" && <CredentialsDialog onClose={() => setDialog(null)} onChanged={refresh} notify={notify} />}

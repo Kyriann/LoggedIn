@@ -9,7 +9,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use crate::{
     model::{
         Connection, ConnectionInput, ConnectionView, Credential, CredentialInput, CredentialView,
-        Folder, FolderView, Protocol, Snippet, VaultData, host_key, new_id, non_empty,
+        Folder, FolderView, LogEntry, LogEvent, Protocol, Snippet, VaultData, host_key, new_id, non_empty,
     },
     rdp, rdp_embedded, sftp, ssh, tunnel,
     transfer::{self, Format, ImportReport},
@@ -21,6 +21,8 @@ pub struct SshSession {
     input: UnboundedSender<ssh::SshInput>,
     handle: ssh::SshHandle,
     tunnels: Vec<tokio::task::JoinHandle<()>>,
+    /// Connexion d'origine (sans mot de passe), pour le journal.
+    conn: Connection,
 }
 
 impl Drop for SshSession {
@@ -69,6 +71,22 @@ fn save(v: &Vault) -> Res<()> {
     v.save().map_err(|e| e.to_string())
 }
 
+/// Ajoute une ligne au journal des connexions (erreurs ignorées : le journal ne doit pas bloquer une session).
+fn log_event(state: &State<AppState>, c: &Connection, event: LogEvent, detail: Option<String>) {
+    let _ = with_vault(state, |v| {
+        v.data.log(c, event, detail);
+        save(v)
+    });
+}
+
+/// Copie d'une connexion sans ses secrets.
+fn without_secrets(c: &Connection) -> Connection {
+    let mut c = c.clone();
+    c.password = None;
+    c.private_key = None;
+    c
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VaultStatus {
@@ -90,6 +108,7 @@ pub async fn vault_create(app: AppHandle, state: State<'_, AppState>, password: 
         known_hosts: Default::default(),
         credentials: vec![],
         snippets: vec![],
+        history: vec![],
         folders: vec![Folder {
             id: new_id(),
             name: "Mes connexions".into(),
@@ -359,9 +378,14 @@ pub async fn ssh_open(
         keepalive_secs: keepalive_secs.unwrap_or(30),
         timeout_secs: timeout_secs.unwrap_or(15),
     };
-    let connected = ssh::connect(target, cols, rows, on_event)
-        .await
-        .map_err(|e| e.to_string())?;
+    let connected = match ssh::connect(target, cols, rows, on_event).await {
+        Ok(c) => c,
+        Err(e) => {
+            let msg = e.to_string();
+            log_event(&state, &c, LogEvent::Failed, Some(msg.clone()));
+            return Err(msg);
+        }
+    };
     if known_fingerprint.is_none() && !connected.fingerprint.is_empty() {
         // Première connexion : on mémorise l'empreinte du serveur.
         with_vault(&state, |v| {
@@ -379,8 +403,11 @@ pub async fn ssh_open(
             input: connected.input,
             handle: connected.handle,
             tunnels: tasks,
+            conn: without_secrets(&c),
         },
     );
+    let detail = (!c.tunnels.is_empty()).then(|| format!("{} tunnel(s)", c.tunnels.len()));
+    log_event(&state, &c, LogEvent::Opened, detail);
     Ok(SshOpened { session_id, tunnels })
 }
 
@@ -411,6 +438,7 @@ pub async fn ssh_close(state: State<'_, AppState>, session_id: String) -> Res<()
         .remove(&session_id);
     if let Some(s) = removed {
         let _ = s.input.send(ssh::SshInput::Close);
+        log_event(&state, &s.conn, LogEvent::Closed, None);
     }
     state.sftp_sessions.lock().await.remove(&session_id);
     Ok(())
@@ -543,14 +571,19 @@ pub fn rdp_launch(
     if c.protocol != Protocol::Rdp {
         return Err("Cette connexion n'est pas une connexion RDP.".into());
     }
-    rdp::launch(rdp::RdpTarget {
+    let result = rdp::launch(rdp::RdpTarget {
         name: c.name.clone(),
         host: c.host.clone(),
         port: c.port,
         username: c.username.clone(),
         password: c.password.clone(),
         options: options.unwrap_or_default(),
-    })
+    });
+    match &result {
+        Ok(()) => log_event(&state, &c, LogEvent::Opened, Some("Client Windows".into())),
+        Err(e) => log_event(&state, &c, LogEvent::Failed, Some(e.clone())),
+    }
+    result
 }
 
 /// Événements de session RDP intégrée (hors images).
@@ -598,6 +631,8 @@ pub fn rdp_open(
         .insert(session_id.clone(), tx);
     let key = host_key(&c.host, c.port);
     let sid = session_id.clone();
+    let conn = without_secrets(&c);
+    let opened = std::sync::atomic::AtomicBool::new(false);
     rdp_embedded::spawn(params, rx, move |e| match e {
         rdp_embedded::Event::Frame(bytes) => {
             let _ = on_frame.send(tauri::ipc::InvokeResponseBody::Raw(bytes));
@@ -615,12 +650,20 @@ pub fn rdp_open(
                     save(v)
                 });
             }
+            opened.store(true, std::sync::atomic::Ordering::Relaxed);
+            log_event(&app.state::<AppState>(), &conn, LogEvent::Opened, None);
             let _ = on_event.send(RdpUiEvent::Connected { width, height });
         }
         rdp_embedded::Event::Closed(reason) => {
             if let Ok(mut s) = app.state::<AppState>().rdp_sessions.lock() {
                 s.remove(&sid);
             }
+            let event = if opened.load(std::sync::atomic::Ordering::Relaxed) {
+                LogEvent::Closed
+            } else {
+                LogEvent::Failed
+            };
+            log_event(&app.state::<AppState>(), &conn, event, reason.clone());
             let _ = on_event.send(RdpUiEvent::Closed { reason });
         }
     });
@@ -664,7 +707,14 @@ pub async fn vnc_open(state: State<'_, AppState>, connection_id: String) -> Res<
     if c.protocol != Protocol::Vnc {
         return Err("Cette connexion n'est pas une connexion VNC.".into());
     }
-    let bridge = vnc::start(c.host.clone(), c.port, c.password.clone()).await?;
+    let bridge = match vnc::start(c.host.clone(), c.port, c.password.clone()).await {
+        Ok(b) => b,
+        Err(e) => {
+            log_event(&state, &c, LogEvent::Failed, Some(e.clone()));
+            return Err(e);
+        }
+    };
+    log_event(&state, &c, LogEvent::Opened, None);
     Ok(VncBridge {
         url: format!("ws://127.0.0.1:{}/{}", bridge.port, bridge.token),
     })
@@ -774,6 +824,19 @@ pub fn delete_credential(state: State<AppState>, id: String) -> Res<()> {
             }
         }
         v.data.credentials.retain(|k| k.id != id);
+        save(v)
+    })
+}
+
+#[tauri::command]
+pub fn list_history(state: State<AppState>) -> Res<Vec<LogEntry>> {
+    with_vault(&state, |v| Ok(v.data.history.iter().rev().cloned().collect()))
+}
+
+#[tauri::command]
+pub fn clear_history(state: State<AppState>) -> Res<()> {
+    with_vault(&state, |v| {
+        v.data.history.clear();
         save(v)
     })
 }

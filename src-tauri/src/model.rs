@@ -148,6 +148,61 @@ pub struct VaultData {
     pub credentials: Vec<Credential>,
     #[serde(default)]
     pub snippets: Vec<Snippet>,
+    /// Journal des connexions (les plus récentes à la fin), chiffré avec le reste du coffre.
+    #[serde(default)]
+    pub history: Vec<LogEntry>,
+}
+
+/// Nombre maximal d'entrées gardées dans le journal.
+pub const HISTORY_MAX: usize = 1000;
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum LogEvent {
+    Opened,
+    Failed,
+    Closed,
+}
+
+/// Une ligne du journal des connexions.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LogEntry {
+    /// Secondes depuis le 1er janvier 1970 (UTC).
+    pub at: u64,
+    pub connection_id: String,
+    pub name: String,
+    pub protocol: Protocol,
+    pub host: String,
+    pub port: u16,
+    pub username: Option<String>,
+    pub event: LogEvent,
+    pub detail: Option<String>,
+}
+
+impl VaultData {
+    /// Ajoute une entrée au journal, en ne gardant que les `HISTORY_MAX` dernières.
+    pub fn log(&mut self, c: &Connection, event: LogEvent, detail: Option<String>) {
+        let at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        self.history.push(LogEntry {
+            at,
+            connection_id: c.id.clone(),
+            name: c.name.clone(),
+            protocol: c.protocol,
+            host: c.host.clone(),
+            port: c.port,
+            username: c.username.clone(),
+            event,
+            detail,
+        });
+        if self.history.len() > HISTORY_MAX {
+            let extra = self.history.len() - HISTORY_MAX;
+            self.history.drain(..extra);
+        }
+    }
 }
 
 /// Commande enregistrée, envoyée au terminal d'un clic.
@@ -323,5 +378,22 @@ mod tests {
         assert!(v.has_password);
         assert_eq!(v.credential_name.as_deref(), Some("Admin domaine"));
         assert_eq!(d.credentials_view()[0].used_by, 1);
+    }
+
+    #[test]
+    fn history_is_capped_and_keeps_latest() {
+        let mut d = VaultData::default();
+        let c = Connection {
+            favorite: false,
+            tunnels: Vec::new(),
+            id: "c".into(), name: "srv".into(), protocol: Protocol::Ssh, host: "h".into(), port: 22,
+            username: None, password: Some("secret".into()), private_key: None, description: None, credential_id: None,
+        };
+        for i in 0..HISTORY_MAX + 5 {
+            d.log(&c, LogEvent::Opened, Some(i.to_string()));
+        }
+        assert_eq!(d.history.len(), HISTORY_MAX);
+        assert_eq!(d.history.last().unwrap().detail.as_deref(), Some((HISTORY_MAX + 4).to_string().as_str()));
+        assert_eq!(d.history[0].detail.as_deref(), Some("5"));
     }
 }

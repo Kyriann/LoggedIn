@@ -193,6 +193,7 @@ mod tests {
             known_hosts: Default::default(),
             credentials: vec![],
             snippets: vec![],
+            history: vec![],
             folders: vec![Folder {
                 id: "f".into(),
                 name: "Prod".into(),

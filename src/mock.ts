@@ -1,5 +1,5 @@
 // Données de démonstration pour l'aperçu dans un navigateur (sans Tauri).
-import type { Snippet, Connection, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, SshEvent, VaultStatus } from "./types";
+import type { LogEntry, Snippet, Connection, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, SshEvent, VaultStatus } from "./types";
 import { DEFAULT_PORTS } from "./types";
 
 let unlocked = false;
@@ -25,6 +25,7 @@ let folders: Folder[] = [
 ];
 
 let credentials: Credential[] = [];
+let history: LogEntry[] = [];
 let snippets: Snippet[] = [
   { id: "s1", name: "Espace disque", command: "df -h" },
   { id: "s2", name: "Redémarrer Nginx", command: "sudo systemctl restart nginx" },
@@ -215,6 +216,22 @@ export const mock = {
       }
     onFrame(buf);
     return "mock-rdp";
+  },
+  async listHistory(): Promise<LogEntry[]> {
+    guard();
+    const now = Math.floor(Date.now() / 1000);
+    const all = folders.flatMap((f) => f.connections);
+    if (history.length === 0)
+      all.forEach((c, i) =>
+        history.push(
+          { at: now - 7200 + i * 600, connectionId: c.id, name: c.name, protocol: c.protocol, host: c.host, port: c.port, username: c.username ?? null, event: "opened", detail: null },
+          { at: now - 6000 + i * 600, connectionId: c.id, name: c.name, protocol: c.protocol, host: c.host, port: c.port, username: c.username ?? null, event: i % 3 === 2 ? "failed" : "closed", detail: i % 3 === 2 ? "Délai de connexion dépassé" : null },
+        ),
+      );
+    return [...history].sort((a, b) => b.at - a.at);
+  },
+  async clearHistory() {
+    history = [];
   },
   async listSnippets() {
     guard();

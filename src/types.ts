@@ -155,3 +155,18 @@ export interface Snippet {
   name: string;
   command: string;
 }
+
+export type LogEvent = "opened" | "failed" | "closed";
+
+/** Ligne du journal des connexions (stocké dans le coffre chiffré). */
+export interface LogEntry {
+  at: number;
+  connectionId: string;
+  name: string;
+  protocol: Protocol;
+  host: string;
+  port: number;
+  username: string | null;
+  event: LogEvent;
+  detail: string | null;
+}
