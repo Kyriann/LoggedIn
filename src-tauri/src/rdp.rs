@@ -39,9 +39,23 @@ impl Default for RdpOptions {
     }
 }
 
+/// Refuse les caractères de contrôle : un saut de ligne dans l'hôte ou
+/// l'utilisateur (fichier importé piégé) ajouterait des lignes au fichier .rdp,
+/// par exemple pour partager les disques ou lancer un programme.
+fn clean(s: &str, what: &str) -> Result<(), String> {
+    if s.chars().any(|c| c.is_control()) {
+        return Err(format!("{what} contient des caractères interdits."));
+    }
+    Ok(())
+}
+
 /// Contenu du fichier .rdp (aucun secret dedans).
 #[cfg_attr(not(windows), allow(dead_code))]
-pub fn rdp_file(t: &RdpTarget) -> String {
+pub fn rdp_file(t: &RdpTarget) -> Result<String, String> {
+    clean(&t.host, "L'hôte")?;
+    if let Some(u) = &t.username {
+        clean(u, "Le nom d'utilisateur")?;
+    }
     let o = &t.options;
     let flag = |b: bool| if b { 1 } else { 0 };
     let mut lines = vec![
@@ -67,7 +81,7 @@ pub fn rdp_file(t: &RdpTarget) -> String {
     if let Some(u) = &t.username {
         lines.push(format!("username:s:{u}"));
     }
-    lines.join("\r\n") + "\r\n"
+    Ok(lines.join("\r\n") + "\r\n")
 }
 
 #[cfg(windows)]
@@ -76,7 +90,7 @@ pub fn launch(t: RdpTarget) -> Result<(), String> {
 
     let safe: String = t.name.chars().map(|c| if c.is_alphanumeric() || c == '-' { c } else { '_' }).collect();
     let path = std::env::temp_dir().join(format!("loggedin-{safe}.rdp"));
-    std::fs::write(&path, rdp_file(&t)).map_err(|e| e.to_string())?;
+    std::fs::write(&path, rdp_file(&t)?).map_err(|e| e.to_string())?;
 
     let target = format!("TERMSRV/{}", t.host);
     let stored = match (&t.username, &t.password) {
@@ -157,6 +171,10 @@ pub fn launch(t: RdpTarget) -> Result<(), String> {
         .into_iter()
         .find(|b| Command::new(b).arg("--version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok())
         .ok_or("Client RDP introuvable : installez FreeRDP (xfreerdp) pour ouvrir les connexions RDP sous Linux.")?;
+    clean(&t.host, "L'hôte")?;
+    if let Some(u) = &t.username {
+        clean(u, "Le nom d'utilisateur")?;
+    }
     let mut cmd = Command::new(bin);
     let o = &t.options;
     cmd.arg(format!("/v:{}:{}", t.host, t.port)).arg("/cert:tofu");
@@ -205,6 +223,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn rdp_file_rejects_injected_lines() {
+        let t = |host: &str, user: &str| RdpTarget {
+            name: "x".into(),
+            host: host.into(),
+            port: 3389,
+            username: Some(user.into()),
+            password: None,
+            options: RdpOptions::default(),
+        };
+        assert!(rdp_file(&t("srv\r\ndrivestoredirect:s:*", "u")).is_err());
+        assert!(rdp_file(&t("srv", "u\nalternate shell:s:cmd.exe")).is_err());
+        assert!(rdp_file(&t("srv.corp.local", "CORP\\admin")).is_ok());
+    }
+
+    #[test]
     fn rdp_file_has_no_password() {
         let f = rdp_file(&RdpTarget {
             name: "srv".into(),
@@ -213,7 +246,8 @@ mod tests {
             username: Some("CORP\\admin".into()),
             password: Some("secret".into()),
             options: RdpOptions { width: 1600, height: 900, drives: true, admin: true, audio: "off".into(), ..Default::default() },
-        });
+        })
+        .unwrap();
         assert!(f.contains("full address:s:10.0.0.1:3390"));
         assert!(f.contains("username:s:CORP\\admin"));
         assert!(!f.contains("secret"));

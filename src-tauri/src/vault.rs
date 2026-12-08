@@ -25,8 +25,11 @@ struct KdfParams {
 
 impl KdfParams {
     fn recommended() -> Self {
-        // Recommandation OWASP pour Argon2id : 19 Mio, 2 itérations, 1 fil.
-        Self { m_cost: 19 * 1024, t_cost: 2, p_cost: 1 }
+        // Au-dessus du minimum OWASP (19 Mio, 2 itérations) : 64 Mio, 3 itérations,
+        // pour ralentir davantage une attaque hors ligne sur le fichier du coffre.
+        // Les coffres existants gardent leurs paramètres jusqu'au prochain
+        // changement de mot de passe (ils sont enregistrés dans le fichier).
+        Self { m_cost: 64 * 1024, t_cost: 3, p_cost: 1 }
     }
 }
 

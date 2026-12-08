@@ -5,6 +5,9 @@ name: Build Windows
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -13,8 +16,10 @@ jobs:
       # alors on clone directement, git détecte le format tout seul.
       - name: Checkout
         shell: bash
+        env:
+          BRANCH: ${{ github.ref_name }}
         run: |
-          git clone --depth 1 --branch "${{ github.head_ref || github.ref_name }}" \
+          git clone --depth 1 --branch "$BRANCH" \
             "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
       - uses: actions/setup-node@v4
         with:
