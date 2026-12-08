@@ -38,11 +38,50 @@ export interface ConnectionInput {
 
 export type SshEvent = { type: "data"; data: string } | { type: "closed"; reason?: string | null };
 
+export interface RdpOptions {
+  fullscreen: boolean;
+  /** 0 × 0 = automatique */
+  width: number;
+  height: number;
+  multimon: boolean;
+  clipboard: boolean;
+  drives: boolean;
+  printers: boolean;
+  audio: "local" | "remote" | "off";
+  admin: boolean;
+}
+
 export interface Settings {
+  // Général
+  restoreTabs: boolean;
+  confirmCloseSession: boolean;
+  showInfoPanel: boolean;
+  // Apparence
+  theme: "dark" | "light" | "system";
+  accent: string;
+  uiScale: number;
+  // Terminal / SSH
+  terminalFontFamily: string;
+  terminalFontSize: number;
+  cursorStyle: "block" | "bar" | "underline";
+  cursorBlink: boolean;
+  scrollback: number;
+  copyOnSelect: boolean;
+  rightClickPaste: boolean;
+  sshKeepalive: number;
+  sshTimeout: number;
+  // RDP
+  rdp: RdpOptions;
+  // VNC
+  vncScale: boolean;
+  vncViewOnly: boolean;
+  vncQuality: number;
+  vncCompression: number;
+  vncShared: boolean;
+  // Sécurité
   /** Minutes d'inactivité avant verrouillage, 0 = jamais */
   autoLockMinutes: number;
-  terminalFontSize: number;
-  confirmCloseSession: boolean;
+  lockOnMinimize: boolean;
 }
 
 export interface VaultStatus {

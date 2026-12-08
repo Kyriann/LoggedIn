@@ -37,6 +37,6 @@ npm run tauri build   # produit l'installeur
 - [x] Terminal SSH intégré (xterm.js + russh) : mot de passe, clé privée, keyboard-interactive, empreinte serveur mémorisée et vérifiée
 - [x] RDP via le client Windows (mstsc), identifiants passés par le gestionnaire d'identifiants Windows puis effacés (FreeRDP sous Linux)
 - [x] VNC intégré (noVNC) via un pont local qui gère lui-même le mot de passe VNC
-- [x] Verrouillage automatique, paramètres, raccourcis clavier
+- [x] Paramètres complets : général, apparence (thème clair/sombre, accent, taille), terminal et SSH, RDP (résolution, redirections, son, /admin), VNC, sécurité (verrouillage auto ou à la réduction, changement du mot de passe maître)
 - [x] Import du confCons.xml de mRemoteNG (dossiers et mots de passe déchiffrés)
 - [ ] RDP affiché directement dans l'onglet

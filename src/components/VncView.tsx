@@ -1,12 +1,14 @@
 import { useEffect, useRef } from "react";
 import RFB from "@novnc/novnc";
 import { api, errorMessage } from "../api";
+import type { Settings } from "../types";
 import type { SessionStatus } from "./Terminal";
 
 /** Visionneuse VNC intégrée (noVNC), reliée au serveur par le pont Rust. */
-export function VncView({ connectionId, onStatus }: { connectionId: string; onStatus: (s: SessionStatus, msg?: string) => void }) {
+export function VncView({ connectionId, settings, onStatus }: { connectionId: string; settings: Settings; onStatus: (s: SessionStatus, msg?: string) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const statusRef = useRef(onStatus);
+  const rfbRef = useRef<RFB>(null);
   useEffect(() => {
     statusRef.current = onStatus;
   });
@@ -19,8 +21,9 @@ export function VncView({ connectionId, onStatus }: { connectionId: string; onSt
       .vncOpen(connectionId)
       .then(({ url }) => {
         if (disposed) return;
-        rfb = new RFB(host.current!, url, { shared: true });
-        rfb.scaleViewport = true;
+        rfb = new RFB(host.current!, url, { shared: settings.vncShared });
+        rfbRef.current = rfb;
+        apply(rfb, settings);
         rfb.background = "#0a0c10";
         rfb.addEventListener("connect", () => statusRef.current("connected"));
         rfb.addEventListener("disconnect", (e) => {
@@ -38,7 +41,19 @@ export function VncView({ connectionId, onStatus }: { connectionId: string; onSt
       disposed = true;
       rfb?.disconnect();
     };
-  }, [connectionId]);
+  }, [connectionId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (rfbRef.current) apply(rfbRef.current, settings);
+  }, [settings]);
 
   return <div className="vnc" ref={host} />;
+}
+
+function apply(rfb: RFB, s: Settings) {
+  rfb.scaleViewport = s.vncScale;
+  rfb.clipViewport = !s.vncScale;
+  rfb.viewOnly = s.vncViewOnly;
+  rfb.qualityLevel = s.vncQuality;
+  rfb.compressionLevel = s.vncCompression;
 }

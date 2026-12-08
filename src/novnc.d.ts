@@ -5,6 +5,9 @@ declare module "@novnc/novnc" {
     resizeSession: boolean;
     clipViewport: boolean;
     background: string;
+    viewOnly: boolean;
+    qualityLevel: number;
+    compressionLevel: number;
     disconnect(): void;
     sendCtrlAltDel(): void;
     focus(): void;

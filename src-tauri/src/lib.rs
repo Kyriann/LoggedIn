@@ -27,6 +27,7 @@ pub fn run() {
             commands::vault_create,
             commands::vault_unlock,
             commands::vault_lock,
+            commands::vault_change_password,
             commands::list_connections,
             commands::save_connection,
             commands::delete_connection,

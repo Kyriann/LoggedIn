@@ -135,6 +135,28 @@ impl Vault {
         Ok(Vault { path: path.to_path_buf(), kdf: file.kdf, salt, key, data: data? })
     }
 
+    /// Change le mot de passe maître : nouveau sel, nouvelle clé, ré-écriture du fichier.
+    pub fn change_password(&mut self, current: &str, new: &str) -> Result<(), VaultError> {
+        let check = derive_key(current, &self.salt, &self.kdf)?;
+        if check.as_ref() != self.key.as_ref() {
+            return Err(VaultError::WrongPassword);
+        }
+        if new.chars().count() < MIN_PASSWORD_LEN {
+            return Err(VaultError::PasswordTooShort);
+        }
+        let mut salt = vec![0u8; 16];
+        OsRng.fill_bytes(&mut salt);
+        let kdf = KdfParams::recommended();
+        let key = derive_key(new, &salt, &kdf)?;
+        let (old_salt, old_kdf, old_key) = (std::mem::replace(&mut self.salt, salt), std::mem::replace(&mut self.kdf, kdf), std::mem::replace(&mut self.key, key));
+        if let Err(e) = self.save() {
+            // En cas d'échec d'écriture, on garde l'ancien mot de passe.
+            (self.salt, self.kdf, self.key) = (old_salt, old_kdf, old_key);
+            return Err(e);
+        }
+        Ok(())
+    }
+
     /// Chiffre et écrit le coffre (écriture atomique via un fichier temporaire).
     pub fn save(&self) -> Result<(), VaultError> {
         let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(self.key.as_ref()));
@@ -217,6 +239,17 @@ mod tests {
         f.ciphertext = B64.encode(ct);
         fs::write(&path, serde_json::to_string(&f).unwrap()).unwrap();
         assert!(Vault::unlock(&path, "motdepasse-maitre").is_err());
+    }
+
+    #[test]
+    fn change_master_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("vault.lgv");
+        let mut v = Vault::create(&path, "ancien-mot-de-passe", sample()).unwrap();
+        assert_eq!(v.change_password("faux-mot-de-passe", "nouveau-mdp-123").err(), Some(VaultError::WrongPassword));
+        v.change_password("ancien-mot-de-passe", "nouveau-mdp-123").unwrap();
+        assert_eq!(Vault::unlock(&path, "ancien-mot-de-passe").err(), Some(VaultError::WrongPassword));
+        assert_eq!(Vault::unlock(&path, "nouveau-mdp-123").unwrap().data, sample());
     }
 
     #[test]

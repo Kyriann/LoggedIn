@@ -82,6 +82,11 @@ pub fn vault_lock(state: State<AppState>) -> Res<()> {
 }
 
 #[tauri::command]
+pub async fn vault_change_password(state: State<'_, AppState>, current: String, new: String) -> Res<()> {
+    with_vault(&state, |v| v.change_password(&current, &new).map_err(|e| e.to_string()))
+}
+
+#[tauri::command]
 pub fn list_connections(state: State<AppState>) -> Res<Vec<FolderView>> {
     with_vault(&state, |v| Ok(v.data.view()))
 }
@@ -206,6 +211,8 @@ pub async fn ssh_open(
     connection_id: String,
     cols: u32,
     rows: u32,
+    keepalive_secs: Option<u64>,
+    timeout_secs: Option<u64>,
     on_event: Channel<ssh::SshEvent>,
 ) -> Res<String> {
     let (c, known_fingerprint) = connection(&state, &connection_id)?;
@@ -220,6 +227,8 @@ pub async fn ssh_open(
         password: c.password.clone(),
         private_key: c.private_key.clone(),
         known_fingerprint: known_fingerprint.clone(),
+        keepalive_secs: keepalive_secs.unwrap_or(30),
+        timeout_secs: timeout_secs.unwrap_or(15),
     };
     let connected = ssh::connect(target, cols, rows, on_event).await.map_err(|e| e.to_string())?;
     if known_fingerprint.is_none() && !connected.fingerprint.is_empty() {
@@ -269,7 +278,7 @@ pub fn forget_fingerprint(state: State<AppState>, connection_id: String) -> Res<
 }
 
 #[tauri::command]
-pub fn rdp_launch(state: State<AppState>, connection_id: String) -> Res<()> {
+pub fn rdp_launch(state: State<AppState>, connection_id: String, options: Option<rdp::RdpOptions>) -> Res<()> {
     let (c, _) = connection(&state, &connection_id)?;
     if c.protocol != Protocol::Rdp {
         return Err("Cette connexion n'est pas une connexion RDP.".into());
@@ -280,6 +289,7 @@ pub fn rdp_launch(state: State<AppState>, connection_id: String) -> Res<()> {
         port: c.port,
         username: c.username.clone(),
         password: c.password.clone(),
+        options: options.unwrap_or_default(),
     })
 }
 

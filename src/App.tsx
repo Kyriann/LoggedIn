@@ -13,6 +13,8 @@ import { VaultPanel } from "./components/VaultPanel";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Logo } from "./components/Logo";
 
+const TABS_KEY = "loggedin.tabs";
+
 type Dialog =
   | { kind: "connection"; connection?: Connection; folderId?: string }
   | { kind: "folder"; folder?: Folder }
@@ -29,7 +31,7 @@ export default function App() {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [toast, setToast] = useState<string>();
   const [settings, setSettings] = useState<Settings>(loadSettings);
-  const [showInfo, setShowInfo] = useState(true);
+  const [showInfo, setShowInfo] = useState(() => loadSettings().showInfoPanel);
   /** Demandes de connexion par onglet (double-clic, connexion rapide). */
   const [startSignals, setStartSignals] = useState<Record<string, number>>({});
   /** État des sessions, pour confirmer la fermeture d'un onglet connecté. */
@@ -53,8 +55,35 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (status?.unlocked) refresh();
+    if (!status?.unlocked) return;
+    refresh().then(() => {
+      // Rouvre les onglets de la dernière fois (sans se reconnecter).
+      if (!loadSettings().restoreTabs) return;
+      const saved: string[] = JSON.parse(localStorage.getItem(TABS_KEY) ?? "[]");
+      setTabIds((current) => (current.length ? current : saved));
+      setActiveId((a) => a ?? saved[0]);
+    });
   }, [status?.unlocked, refresh]);
+
+  // Mémorise les onglets ouverts (uniquement leurs identifiants).
+  useEffect(() => {
+    if (status?.unlocked && folders.length) localStorage.setItem(TABS_KEY, JSON.stringify(tabIds.filter((id) => folders.some((f) => f.connections.some((c) => c.id === id)))));
+  }, [tabIds, folders, status?.unlocked]);
+
+  // Thème, couleur d'accent et taille de l'interface.
+  useEffect(() => {
+    const root = document.documentElement;
+    const media = window.matchMedia("(prefers-color-scheme: light)");
+    const apply = () => {
+      const light = settings.theme === "light" || (settings.theme === "system" && media.matches);
+      root.dataset.theme = light ? "light" : "dark";
+    };
+    apply();
+    media.addEventListener("change", apply);
+    root.style.setProperty("--accent", settings.accent);
+    root.style.setProperty("zoom", String(settings.uiScale / 100));
+    return () => media.removeEventListener("change", apply);
+  }, [settings.theme, settings.accent, settings.uiScale]);
 
 
   const all = useMemo(() => folders.flatMap((f) => f.connections), [folders]);
@@ -115,6 +144,14 @@ export default function App() {
       events.forEach((e) => window.removeEventListener(e, touch));
     };
   }, [status?.unlocked, settings.autoLockMinutes, lock, notify]);
+
+  // Verrouillage quand la fenêtre est réduite.
+  useEffect(() => {
+    if (!status?.unlocked || !settings.lockOnMinimize) return;
+    const onHide = () => document.visibilityState === "hidden" && lock();
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
+  }, [status?.unlocked, settings.lockOnMinimize, lock]);
 
   // Raccourcis clavier.
   useEffect(() => {
@@ -234,7 +271,7 @@ export default function App() {
                 connection={t}
                 active={t.id === activeId}
                 startSignal={startSignals[t.id] ?? 0}
-                fontSize={settings.terminalFontSize}
+                settings={settings}
                 onStatus={(st) => (live.current[t.id] = st)}
                 onConnected={() => !t.fingerprint && t.protocol === "ssh" && refresh()}
               />
@@ -263,7 +300,7 @@ export default function App() {
         </button>
         <span>{tabs.length} onglet{tabs.length > 1 ? "s" : ""} ouvert{tabs.length > 1 ? "s" : ""}</span>
         <span>{all.length} connexion{all.length > 1 ? "s" : ""}</span>
-        <span className="right">LoggedIn v0.3.0</span>
+        <span className="right">LoggedIn v0.4.0</span>
       </footer>
 
       {paletteOpen && <QuickConnect connections={all} onPick={open} onClose={() => setPaletteOpen(false)} />}
@@ -282,7 +319,7 @@ export default function App() {
       {dialog?.kind === "vault" && (
         <VaultPanel connectionCount={all.length} onClose={() => setDialog(null)} onChanged={refresh} onLock={lock} notify={notify} />
       )}
-      {dialog?.kind === "settings" && <SettingsDialog settings={settings} onChange={updateSettings} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "settings" && <SettingsDialog settings={settings} onChange={updateSettings} onClose={() => setDialog(null)} notify={notify} />}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );

@@ -41,6 +41,10 @@ pub struct SshTarget {
     pub private_key: Option<String>,
     /// Empreinte connue du serveur, si on s'y est déjà connecté.
     pub known_fingerprint: Option<String>,
+    /// Intervalle de keepalive en secondes (0 = désactivé).
+    pub keepalive_secs: u64,
+    /// Délai maximal de connexion en secondes.
+    pub timeout_secs: u64,
 }
 
 #[derive(Debug)]
@@ -94,12 +98,12 @@ pub async fn connect(target: SshTarget, cols: u32, rows: u32, events: Channel<Ss
     let handler = Handler { expected: target.known_fingerprint.clone(), seen: seen.clone() };
     let config = Arc::new(client::Config {
         inactivity_timeout: None,
-        keepalive_interval: Some(Duration::from_secs(30)),
+        keepalive_interval: (target.keepalive_secs > 0).then(|| Duration::from_secs(target.keepalive_secs)),
         ..Default::default()
     });
 
     let addr = (target.host.as_str(), target.port);
-    let connecting = tokio::time::timeout(Duration::from_secs(15), client::connect(config, addr, handler));
+    let connecting = tokio::time::timeout(Duration::from_secs(target.timeout_secs.clamp(3, 120)), client::connect(config, addr, handler));
     let mut session = match connecting.await {
         Err(_) => return Err(ConnectError::Other(format!("Délai dépassé en se connectant à {}:{}.", target.host, target.port))),
         Ok(Ok(s)) => s,
@@ -213,6 +217,8 @@ mod live_tests {
             password: password.map(Into::into),
             private_key: key,
             known_fingerprint: fp,
+            keepalive_secs: 30,
+            timeout_secs: 10,
         }
     }
 

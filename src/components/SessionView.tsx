@@ -1,7 +1,7 @@
 import { Logo } from "./Logo";
 import { useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "../api";
-import type { Connection } from "../types";
+import type { Connection, Settings } from "../types";
 import { ProtocolBadge } from "./ProtocolBadge";
 import { Terminal, type SessionStatus } from "./Terminal";
 import { VncView } from "./VncView";
@@ -11,14 +11,14 @@ interface Props {
   active: boolean;
   /** S'incrémente à chaque demande de connexion (double-clic, Ctrl+K). */
   startSignal: number;
-  fontSize: number;
+  settings: Settings;
   onStatus: (s: SessionStatus | "idle") => void;
   /** Appelé une fois connecté (l'empreinte SSH a pu être mémorisée). */
   onConnected: () => void;
 }
 
 /** Contenu d'un onglet : carte de connexion, puis terminal / visionneuse. */
-export function SessionView({ connection, active, startSignal, fontSize, onStatus, onConnected }: Props) {
+export function SessionView({ connection, active, startSignal, settings, onStatus, onConnected }: Props) {
   // `run` change à chaque (re)connexion pour recréer la session.
   const [run, setRun] = useState(0);
   const [status, setStatus] = useState<SessionStatus | "idle">("idle");
@@ -59,9 +59,9 @@ export function SessionView({ connection, active, startSignal, fontSize, onStatu
   return (
     <section className="session" style={{ display: active ? undefined : "none" }}>
       {live && connection.protocol === "ssh" && (
-        <Terminal key={run} connectionId={connection.id} active={active} fontSize={fontSize} onStatus={update} />
+        <Terminal key={run} connectionId={connection.id} active={active} settings={settings} onStatus={update} />
       )}
-      {live && connection.protocol === "vnc" && <VncView key={run} connectionId={connection.id} onStatus={update} />}
+      {live && connection.protocol === "vnc" && <VncView key={run} connectionId={connection.id} settings={settings} onStatus={update} />}
 
       {live && (status === "closed" || status === "error") && (
         <div className="session-banner">

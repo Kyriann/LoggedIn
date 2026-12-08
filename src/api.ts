@@ -1,6 +1,6 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type { ConnectionInput, Folder, ImportReport, Settings, SshEvent, VaultStatus } from "./types";
+import type { ConnectionInput, Folder, ImportReport, RdpOptions, Settings, SshEvent, VaultStatus } from "./types";
 import { mock } from "./mock";
 
 /**
@@ -12,6 +12,8 @@ export const api = {
   create: (password: string): Promise<void> => (isTauri() ? invoke("vault_create", { password }) : mock.create(password)),
   unlock: (password: string): Promise<void> => (isTauri() ? invoke("vault_unlock", { password }) : mock.unlock(password)),
   lock: (): Promise<void> => (isTauri() ? invoke("vault_lock") : mock.lock()),
+  changePassword: (current: string, next: string): Promise<void> =>
+    isTauri() ? invoke("vault_change_password", { current, new: next }) : mock.unlock(current),
   list: (): Promise<Folder[]> => (isTauri() ? invoke("list_connections") : mock.list()),
   saveConnection: (input: ConnectionInput): Promise<void> =>
     isTauri() ? invoke("save_connection", { input }) : mock.saveConnection(input),
@@ -46,7 +48,8 @@ export const api = {
     if (!isTauri()) return mock.sshOpen(connectionId, onEvent);
     const channel = new Channel<SshEvent>();
     channel.onmessage = onEvent;
-    return invoke("ssh_open", { connectionId, cols, rows, onEvent: channel });
+    const { sshKeepalive, sshTimeout } = loadSettings();
+    return invoke("ssh_open", { connectionId, cols, rows, keepaliveSecs: sshKeepalive, timeoutSecs: sshTimeout, onEvent: channel });
   },
   sshWrite: (sessionId: string, data: string): Promise<void> =>
     isTauri() ? invoke("ssh_write", { sessionId, data }) : mock.sshWrite(sessionId, data),
@@ -56,17 +59,43 @@ export const api = {
   forgetFingerprint: (connectionId: string): Promise<void> =>
     isTauri() ? invoke("forget_fingerprint", { connectionId }) : Promise.resolve(),
 
-  rdpLaunch: (connectionId: string): Promise<void> => (isTauri() ? invoke("rdp_launch", { connectionId }) : mock.rdpLaunch()),
+  rdpLaunch: (connectionId: string, options: RdpOptions = loadSettings().rdp): Promise<void> =>
+    isTauri() ? invoke("rdp_launch", { connectionId, options }) : mock.rdpLaunch(),
   vncOpen: (connectionId: string): Promise<{ url: string }> =>
     isTauri() ? invoke("vnc_open", { connectionId }) : mock.vncOpen(),
 };
 
 const SETTINGS_KEY = "loggedin.settings";
-export const defaultSettings: Settings = { autoLockMinutes: 15, terminalFontSize: 14, confirmCloseSession: true };
+export const defaultSettings: Settings = {
+  restoreTabs: true,
+  confirmCloseSession: true,
+  showInfoPanel: true,
+  theme: "dark",
+  accent: "#7c5cff",
+  uiScale: 100,
+  terminalFontFamily: '"Cascadia Code", "JetBrains Mono", Consolas, monospace',
+  terminalFontSize: 14,
+  cursorStyle: "block",
+  cursorBlink: true,
+  scrollback: 10000,
+  copyOnSelect: false,
+  rightClickPaste: true,
+  sshKeepalive: 30,
+  sshTimeout: 15,
+  rdp: { fullscreen: true, width: 0, height: 0, multimon: false, clipboard: true, drives: false, printers: false, audio: "local", admin: false },
+  vncScale: true,
+  vncViewOnly: false,
+  vncQuality: 6,
+  vncCompression: 2,
+  vncShared: true,
+  autoLockMinutes: 15,
+  lockOnMinimize: false,
+};
 
 export function loadSettings(): Settings {
   try {
-    return { ...defaultSettings, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") };
+    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}");
+    return { ...defaultSettings, ...saved, rdp: { ...defaultSettings.rdp, ...saved.rdp } };
   } catch {
     return defaultSettings;
   }

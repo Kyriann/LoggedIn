@@ -3,13 +3,14 @@ import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { api, errorMessage } from "../api";
+import type { Settings } from "../types";
 
 export type SessionStatus = "connecting" | "connected" | "closed" | "error";
 
 interface Props {
   connectionId: string;
   active: boolean;
-  fontSize: number;
+  settings: Settings;
   onStatus: (status: SessionStatus, message?: string) => void;
 }
 
@@ -30,22 +31,24 @@ function decode(b64: string): Uint8Array {
 }
 
 /** Terminal SSH : xterm.js côté interface, russh côté Rust. */
-export function Terminal({ connectionId, active, fontSize, onStatus }: Props) {
+export function Terminal({ connectionId, active, settings, onStatus }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const term = useRef<XTerm>(null);
   const fit = useRef<FitAddon>(null);
   const statusRef = useRef(onStatus);
+  const opts = useRef(settings);
   useEffect(() => {
     statusRef.current = onStatus;
   });
 
   useEffect(() => {
     const t = new XTerm({
-      fontFamily: '"Cascadia Code", "JetBrains Mono", Consolas, monospace',
-      fontSize,
-      cursorBlink: true,
+      fontFamily: settings.terminalFontFamily,
+      fontSize: settings.terminalFontSize,
+      cursorBlink: settings.cursorBlink,
+      cursorStyle: settings.cursorStyle,
       theme,
-      scrollback: 10000,
+      scrollback: settings.scrollback,
       allowProposedApi: false,
     });
     const f = new FitAddon();
@@ -80,6 +83,28 @@ export function Terminal({ connectionId, active, fontSize, onStatus }: Props) {
       });
 
     const input = t.onData((d) => sessionId && api.sshWrite(sessionId, d));
+    const selection = t.onSelectionChange(() => {
+      const text = t.getSelection();
+      if (opts.current.copyOnSelect && text) navigator.clipboard.writeText(text).catch(() => {});
+    });
+    const onContextMenu = (e: MouseEvent) => {
+      if (!opts.current.rightClickPaste) return;
+      e.preventDefault();
+      const sel = t.getSelection();
+      if (sel && !opts.current.copyOnSelect) {
+        navigator.clipboard.writeText(sel).catch(() => {});
+        t.clearSelection();
+        return;
+      }
+      navigator.clipboard
+        .readText()
+        .then((text) => {
+          if (sessionId && text) api.sshWrite(sessionId, text);
+        })
+        .catch(() => {});
+    };
+    const el = host.current!;
+    el.addEventListener("contextmenu", onContextMenu);
     const resize = t.onResize(({ cols, rows }) => sessionId && api.sshResize(sessionId, cols, rows));
     const observer = new ResizeObserver(() => {
       if (host.current?.offsetParent) f.fit();
@@ -90,18 +115,26 @@ export function Terminal({ connectionId, active, fontSize, onStatus }: Props) {
       disposed = true;
       observer.disconnect();
       input.dispose();
+      selection.dispose();
+      el.removeEventListener("contextmenu", onContextMenu);
       resize.dispose();
       if (sessionId) api.sshClose(sessionId);
       t.dispose();
     };
   }, [connectionId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Les réglages s'appliquent aux terminaux déjà ouverts.
   useEffect(() => {
-    if (term.current) {
-      term.current.options.fontSize = fontSize;
-      fit.current?.fit();
-    }
-  }, [fontSize]);
+    opts.current = settings;
+    const t = term.current;
+    if (!t) return;
+    t.options.fontFamily = settings.terminalFontFamily;
+    t.options.fontSize = settings.terminalFontSize;
+    t.options.cursorStyle = settings.cursorStyle;
+    t.options.cursorBlink = settings.cursorBlink;
+    t.options.scrollback = settings.scrollback;
+    fit.current?.fit();
+  }, [settings]);
 
   useEffect(() => {
     if (active) {
