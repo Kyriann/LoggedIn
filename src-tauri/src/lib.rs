@@ -23,13 +23,15 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .manage(commands::AppState::default())
         .setup(|app| {
-            if cfg!(debug_assertions) {
-                app.handle().plugin(
-                    tauri_plugin_log::Builder::default()
-                        .level(log::LevelFilter::Info)
-                        .build(),
-                )?;
-            }
+            // Journal technique dans %LOCALAPPDATA%\<app>\logs (aucun secret n'y est écrit),
+            // pour diagnostiquer une connexion ou un presse-papiers qui ne marche pas.
+            app.handle().plugin(
+                tauri_plugin_log::Builder::default()
+                    .level(log::LevelFilter::Warn)
+                    .level_for("loggedin_lib", log::LevelFilter::Info)
+                    .max_file_size(1_000_000)
+                    .build(),
+            )?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
