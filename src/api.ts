@@ -1,5 +1,6 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
+import { listen } from "@tauri-apps/api/event";
 import type { Found, GeneratedKey, HelloStatus, LogEntry, Snippet, TunnelStatus, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, RdpOptions, Settings, SshEvent, VaultStatus } from "./types";
 import { mock } from "./mock";
 
@@ -54,6 +55,14 @@ export const api = {
     channel.onmessage = onEvent;
     const { sshKeepalive, sshTimeout, sshAgent } = loadSettings();
     return invoke("ssh_open", { connectionId, cols, rows, keepaliveSecs: sshKeepalive, timeoutSecs: sshTimeout, useAgent: sshAgent, onEvent: channel });
+  },
+  detachTab: (connectionId: string): Promise<void> =>
+    isTauri() ? invoke("detach_tab", { connectionId }) : Promise.resolve(void window.open(`?detached=${encodeURIComponent(connectionId)}`, "_blank", "width=1100,height=720")),
+  /** Appelé quand le coffre est verrouillé depuis n'importe quelle fenêtre. */
+  onVaultLocked(cb: () => void): () => void {
+    if (!isTauri()) return () => {};
+    const off = listen("vault-locked", cb);
+    return () => void off.then((f) => f());
   },
   wakeOnLan: (connectionId: string): Promise<void> =>
     isTauri() ? invoke("wake_on_lan", { connectionId }) : new Promise((r) => setTimeout(r, 300)),

@@ -39,6 +39,7 @@ mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal p
 - **Saisie simultanée** : un bouton de la barre d'onglets envoie ce que vous tapez (et les snippets) à tous les terminaux SSH ouverts. Les terminaux concernés sont encadrés en orange, et chacun peut être exclu d'un clic. Elle repart désactivée à chaque lancement.
 - **Découverte de machines** : scan d'une plage d'adresses (ports SSH, RDP, VNC, 1024 adresses au plus, simple ouverture de connexion TCP) ou lecture des ordinateurs actifs d'Active Directory avec la session Windows, sans mot de passe. Les machines déjà présentes sont signalées, les autres s'ajoutent en un clic dans le dossier choisi.
 - **Wake-on-LAN** : renseignez l'adresse MAC d'une machine (reprise aussi depuis mRemoteNG) et réveillez-la d'un clic depuis le panneau d'informations.
+- **Onglets glissables et détachables** : réorganisez les onglets à la souris, fermez-les d'un clic molette, et glissez-en un hors de la fenêtre (ou cliquez sur le bouton fenêtre) pour l'ouvrir dans sa propre fenêtre. Verrouiller le coffre verrouille aussi les fenêtres détachées.
 - **Snippets** : commandes enregistrées, à coller ou exécuter en un clic.
 - **RDP affiché dans l'onglet** (IronRDP) : TLS + NLA, ouverture de session automatique, clavier AZERTY, Ctrl+Alt+Suppr, **copier-coller de texte** dans les deux sens (désactivable). Ou, au choix, le client Windows (mstsc).
 - **VNC** intégré (noVNC).
@@ -72,7 +73,7 @@ mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal p
 | ![Nouvelle connexion](docs/screenshots/fr-connection.png) Fiche de connexion (tunnels, générateur) | ![Vue partagée](docs/screenshots/split-real.png) Vue partagée SSH + RDP |
 | ![Bastion](docs/screenshots/fr-jump.png) Rebond SSH par un bastion | ![Clé SSH](docs/screenshots/fr-cle.png) Génération d'une clé SSH |
 | ![Saisie simultanée](docs/screenshots/fr-broadcast.png) Saisie simultanée dans plusieurs terminaux | ![Découverte](docs/screenshots/fr-discover-ad.png) Découverte : Active Directory et scan réseau |
-| ![Wake-on-LAN](docs/screenshots/fr-wol.png) Réveil d'une machine (Wake-on-LAN) | |
+| ![Wake-on-LAN](docs/screenshots/fr-wol.png) Réveil d'une machine (Wake-on-LAN) | ![Fenêtre détachée](docs/screenshots/detached-window.png) Onglet détaché dans sa fenêtre |
 
 ### Installation
 1. Téléchargez `LoggedIn_x.y.z_x64-setup.exe` depuis les [Releases](https://github.com/Kyriann/LoggedIn/releases/latest).
@@ -128,6 +129,7 @@ mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn kee
 - **Simultaneous input**: a tab bar button sends what you type (and snippets) to every open SSH terminal. Terminals that receive it get an orange frame, and each one can be excluded in one click. It is always off at startup.
 - **Machine discovery**: scan an address range (SSH, RDP, VNC ports, 1024 addresses at most, plain TCP connection attempt) or read enabled computers from Active Directory with your Windows session, no password needed. Machines already in the vault are flagged, the others are added in one click to the chosen folder.
 - **Wake-on-LAN**: enter a machine's MAC address (also imported from mRemoteNG) and wake it up in one click from the info panel.
+- **Draggable, detachable tabs**: reorder tabs with the mouse, close them with a middle click, and drag one out of the window (or click the window button) to open it in its own window. Locking the vault also locks detached windows.
 - **Snippets**: saved commands, pasted or run in one click.
 - **RDP inside the tab** (IronRDP): TLS + NLA, automatic logon, physical keyboard layout, Ctrl+Alt+Del, two-way **text copy-paste** (can be turned off). Or the Windows client (mstsc) if you prefer.
 - Built-in **VNC** (noVNC).
@@ -161,7 +163,7 @@ mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn kee
 | ![New connection](docs/screenshots/en-connection.png) Connection form (tunnels, generator) | ![Split view](docs/screenshots/split-real.png) SSH + RDP split view (French UI) |
 | ![Jump host](docs/screenshots/en-jump.png) SSH through a jump host | ![SSH key](docs/screenshots/en-cle.png) SSH key generation |
 | ![Simultaneous input](docs/screenshots/en-broadcast.png) Simultaneous input to several terminals | ![Discovery](docs/screenshots/en-discover-scan.png) Discovery: network scan and Active Directory |
-| ![Wake-on-LAN](docs/screenshots/en-wol.png) Waking a machine up (Wake-on-LAN) | |
+| ![Wake-on-LAN](docs/screenshots/en-wol.png) Waking a machine up (Wake-on-LAN) | ![Detached window](docs/screenshots/detached-window.png) Tab detached into its own window |
 
 ### Install
 1. Download `LoggedIn_x.y.z_x64-setup.exe` from the [Releases](https://github.com/Kyriann/LoggedIn/releases/latest).

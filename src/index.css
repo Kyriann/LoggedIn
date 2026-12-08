@@ -459,3 +459,9 @@ div.node { cursor: default; user-select: none; position: relative; }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .discover-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 18px 16px; }
+
+.tab { touch-action: none; user-select: none; }
+.tab.dragging { opacity: .6; outline: 1px dashed var(--accent); }
+.detach-toggle { margin-left: auto; }
+.detach-toggle + .broadcast-toggle { margin-left: 0; }
+.app.detached .rail, .app.detached .sidebar { display: none; }

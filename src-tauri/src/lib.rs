@@ -49,6 +49,7 @@ pub fn run() {
             commands::ssh_generate_key,
             commands::discover_scan,
             commands::wake_on_lan,
+            commands::detach_tab,
             commands::discover_ad,
             commands::ssh_public_key,
             commands::ssh_write,

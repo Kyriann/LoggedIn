@@ -131,7 +131,7 @@ pub async fn vault_unlock(app: AppHandle, state: State<'_, AppState>, password: 
 }
 
 #[tauri::command]
-pub fn vault_lock(state: State<AppState>) -> Res<()> {
+pub fn vault_lock(app: AppHandle, state: State<AppState>) -> Res<()> {
     // Le `Drop` du coffre efface la clé et les mots de passe de la mémoire.
     *state.vault.lock().map_err(|e| e.to_string())? = None;
     // Verrouiller ferme aussi toutes les sessions SSH ouvertes.
@@ -154,6 +154,8 @@ pub fn vault_lock(state: State<AppState>) -> Res<()> {
     {
         let _ = s.send(rdp_embedded::Command::Close);
     }
+    // Les fenêtres détachées se verrouillent aussi.
+    let _ = tauri::Emitter::emit(&app, "vault-locked", ());
     Ok(())
 }
 
@@ -1006,4 +1008,23 @@ pub fn wake_on_lan(state: State<'_, AppState>, connection_id: String) -> Res<()>
     let (c, _) = connection(&state, &connection_id)?;
     let mac = c.mac.as_deref().ok_or("Indiquez l'adresse MAC dans la fiche de la connexion.")?;
     crate::wol::wake(mac, &c.host)
+}
+
+/// Ouvre une connexion dans une nouvelle fenêtre (onglet détaché).
+#[tauri::command]
+pub async fn detach_tab(app: AppHandle, state: State<'_, AppState>, connection_id: String) -> Res<()> {
+    let (c, _) = connection(&state, &connection_id)?;
+    // L'identifiant part dans l'URL : uniquement lettres, chiffres et tirets.
+    if !connection_id.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-') {
+        return Err("Identifiant de connexion invalide.".into());
+    }
+    let label = format!("tab-{}", uuid::Uuid::new_v4().simple());
+    let url = tauri::WebviewUrl::App(format!("index.html?detached={connection_id}").into());
+    tauri::WebviewWindowBuilder::new(&app, label, url)
+        .title(format!("{} · LoggedIn", c.name))
+        .inner_size(1100.0, 720.0)
+        .min_inner_size(640.0, 400.0)
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
 }

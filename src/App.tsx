@@ -1,4 +1,4 @@
-import { Columns2, Radar, RadioTower, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
+import { AppWindow, Columns2, Radar, RadioTower, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage, loadSettings, storeSettings } from "./api";
 import type { Connection, Folder, Settings, VaultStatus } from "./types";
@@ -22,6 +22,8 @@ import { tr } from "./i18n";
 import { broadcast, useBroadcast } from "./broadcast";
 
 const TABS_KEY = "loggedin.tabs";
+/** Fenêtre détachée : une seule connexion, sans barre latérale. */
+const DETACHED = new URLSearchParams(window.location.search).get("detached");
 const RECENTS_KEY = "loggedin.recents";
 
 type Dialog =
@@ -69,7 +71,7 @@ export default function App() {
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const [updating, setUpdating] = useState<number | null | undefined>(undefined);
   useEffect(() => {
-    if (!settings.autoUpdate) return;
+    if (!settings.autoUpdate || DETACHED) return;
     // Vérification discrète quelques secondes après le lancement.
     const t = setTimeout(() => checkForUpdate().then(setUpdate).catch(() => {}), 4000);
     return () => clearTimeout(t);
@@ -94,6 +96,12 @@ export default function App() {
   useEffect(() => {
     if (!status?.unlocked) return;
     refresh().then(() => {
+      if (DETACHED) {
+        setTabIds((t) => (t.length ? t : [DETACHED]));
+        setActiveId((a) => a ?? DETACHED);
+        setStartSignals((s) => (s[DETACHED] ? s : { ...s, [DETACHED]: 1 }));
+        return;
+      }
       // Rouvre les onglets de la dernière fois (sans se reconnecter).
       if (!loadSettings().restoreTabs) return;
       const saved: string[] = JSON.parse(localStorage.getItem(TABS_KEY) ?? "[]");
@@ -104,7 +112,7 @@ export default function App() {
 
   // Mémorise les onglets ouverts (uniquement leurs identifiants).
   useEffect(() => {
-    if (status?.unlocked && folders.length) localStorage.setItem(TABS_KEY, JSON.stringify(tabIds.filter((id) => folders.some((f) => f.connections.some((c) => c.id === id)))));
+    if (status?.unlocked && folders.length && !DETACHED) localStorage.setItem(TABS_KEY, JSON.stringify(tabIds.filter((id) => folders.some((f) => f.connections.some((c) => c.id === id)))));
   }, [tabIds, folders, status?.unlocked]);
 
   // Thème, couleur d'accent et taille de l'interface.
@@ -197,6 +205,62 @@ export default function App() {
         setSplitId(undefined);
       } else setActiveId(next[Math.max(0, i - 1)]);
     }
+  };
+
+  const lockedLocally = useCallback(() => {
+    setDialog(null);
+    setFolders([]);
+    setTabIds([]);
+    setActiveId(undefined);
+    live.current = {};
+    setStatus({ exists: true, unlocked: false });
+  }, []);
+  // Verrouillé depuis une autre fenêtre : celle-ci se verrouille aussi.
+  useEffect(() => api.onVaultLocked(lockedLocally), [lockedLocally]);
+
+  /** Déplace un onglet (glisser-déposer) avant l'onglet `beforeId`. */
+  const moveTab = (id: string, beforeId: string) =>
+    setTabIds((t) => {
+      if (id === beforeId) return t;
+      const rest = t.filter((x) => x !== id);
+      const i = rest.indexOf(beforeId);
+      const at = t.indexOf(id) < t.indexOf(beforeId) ? i + 1 : i;
+      rest.splice(at, 0, id);
+      return rest;
+    });
+  /** Ouvre l'onglet dans sa propre fenêtre et le ferme ici. */
+  const detach = async (id: string) => {
+    try {
+      await api.detachTab(id);
+      close(id, true);
+    } catch (e) {
+      notify(errorMessage(e));
+    }
+  };
+  const tabDrag = useRef<{ id: string; x: number; y: number; moved: boolean }>(null);
+  const [draggingTab, setDraggingTab] = useState<string>();
+  const onTabPointerDown = (e: React.PointerEvent, id: string) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest(".tab-close")) return;
+    tabDrag.current = { id, x: e.clientX, y: e.clientY, moved: false };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const onTabPointerMove = (e: React.PointerEvent) => {
+    const d = tabDrag.current;
+    if (!d) return;
+    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
+    d.moved = true;
+    setDraggingTab(d.id);
+    const over = document.elementsFromPoint(e.clientX, e.clientY).find((el) => (el as HTMLElement).dataset?.tabId) as HTMLElement | undefined;
+    if (over?.dataset.tabId && over.dataset.tabId !== d.id) moveTab(d.id, over.dataset.tabId);
+  };
+  const onTabPointerUp = (e: React.PointerEvent) => {
+    const d = tabDrag.current;
+    tabDrag.current = null;
+    setDraggingTab(undefined);
+    if (!d?.moved) return;
+    // Relâché hors de la fenêtre : l'onglet part dans une nouvelle fenêtre.
+    const outside = e.clientX < 0 || e.clientY < 0 || e.clientX > window.innerWidth || e.clientY > window.innerHeight;
+    if (outside && !DETACHED) detach(d.id);
   };
 
   const lock = useCallback(async () => {
@@ -304,7 +368,7 @@ export default function App() {
   }
 
   return (
-    <div className="app">
+    <div className={`app${DETACHED ? " detached" : ""}`}>
       <header className="titlebar">
         <div className="brand">
           <Logo size={22} />LoggedIn
@@ -348,8 +412,15 @@ export default function App() {
             {tabs.map((t) => (
               <div
                 key={t.id}
-                className={`tab${t.id === activeId ? " active" : ""}${t.id === splitId ? " active split" : ""}`}
+                data-tab-id={t.id}
+                className={`tab${t.id === activeId ? " active" : ""}${t.id === splitId ? " active split" : ""}${t.id === draggingTab ? " dragging" : ""}`}
+                onPointerDown={(e) => onTabPointerDown(e, t.id)}
+                onPointerMove={onTabPointerMove}
+                onPointerUp={onTabPointerUp}
+                onPointerCancel={onTabPointerUp}
+                onAuxClick={(e) => e.button === 1 && close(t.id)}
                 onClick={() => {
+                  if (draggingTab) return;
                   if (splitId && focusedPane === "split" && t.id !== activeId) setSplitId(t.id);
                   else if (t.id !== splitId) setActiveId(t.id);
                 }}
@@ -369,6 +440,11 @@ export default function App() {
               </div>
             ))}
             <button className="tab add" title={tr("Connexion rapide")} onClick={() => setPaletteOpen(true)}><Plus size={15} /></button>
+            {active && !DETACHED && (
+              <button className="info-toggle detach-toggle" title={tr("Détacher l'onglet dans une nouvelle fenêtre (ou glissez-le hors de la fenêtre)")} onClick={() => detach(active.id)}>
+                <AppWindow size={16} />
+              </button>
+            )}
             {active && (
               <button
                 className={`info-toggle broadcast-toggle${bc.enabled ? " on" : ""}`}

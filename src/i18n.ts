@@ -287,6 +287,7 @@ const EN: Record<string, string> = {
   "Charger un fichier…": "Load a file…",
   "Redirections de ports (tunnels)": "Port forwarding (tunnels)",
   "Bastion (rebond)": "Jump host",
+  "Détacher l'onglet dans une nouvelle fenêtre (ou glissez-le hors de la fenêtre)": "Detach the tab into a new window (or drag it out of the window)",
   "Adresse MAC": "MAC address",
   "Adresse MAC (Wake-on-LAN)": "MAC address (Wake-on-LAN)",
   "Facultatif, pour réveiller la machine": "Optional, to wake the machine up",
