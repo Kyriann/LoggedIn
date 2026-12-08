@@ -34,9 +34,7 @@ let snippets: Snippet[] = [
   { id: "s3", name: "Derniers journaux", command: "journalctl -n 50 --no-pager" },
 ];
 
-let mockEmit: ((e: SshEvent) => void) | undefined;
-let mockPrompt = "";
-let mockLine = "";
+const mockSessions = new Map<string, { emit: (e: SshEvent) => void; prompt: string; line: string }>();
 
 const delay = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 150));
 const guard = () => {
@@ -153,26 +151,28 @@ export const mock = {
     const c = folders.flatMap((f) => f.connections).find((x) => x.id === connectionId);
     const enc = (t: string) => btoa(unescape(encodeURIComponent(t)));
     const prompt = `\x1b[32m${c?.username ?? "admin"}@${c?.name}\x1b[0m:\x1b[34m~\x1b[0m$ `;
-    mockPrompt = prompt;
-    mockEmit = onEvent;
+    const sessionId = crypto.randomUUID();
+    mockSessions.set(sessionId, { emit: onEvent, prompt, line: "" });
     const tunnels = (c?.tunnels ?? []).map((t) => ({ ...t, error: null }));
     onEvent({ type: "data", data: enc(`Linux ${c?.name} 6.8.0-49-generic x86_64\r\n\r\nLast login: Tue Dec  8 09:41:02 2026 from 10.0.0.5\r\n` + prompt) });
-    return { sessionId: "mock-session", tunnels };
+    return { sessionId, tunnels };
   },
-  async sshWrite(_id: string, data: string) {
+  async sshWrite(id: string, data: string) {
+    const m = mockSessions.get(id);
+    if (!m) return;
     const enc = (t: string) => btoa(unescape(encodeURIComponent(t)));
     if (data === "\r") {
-      const cmd = mockLine.trim();
-      mockLine = "";
+      const cmd = m.line.trim();
+      m.line = "";
       const out: Record<string, string> = {
         "uptime": " 10:21:44 up 12 days,  3:07,  1 user,  load average: 0.08, 0.05, 0.01",
         "df -h /": "Filesystem      Size  Used Avail Use% Mounted on\r\n/dev/sda1        80G   31G   46G  41% /",
         "systemctl is-active nginx": "\x1b[32mactive\x1b[0m",
       };
-      mockEmit?.({ type: "data", data: enc("\r\n" + (cmd ? (out[cmd] ?? `${cmd}: commande simulée`) + "\r\n" : "") + mockPrompt) });
+      m.emit({ type: "data", data: enc("\r\n" + (cmd ? (out[cmd] ?? `${cmd}: commande simulée`) + "\r\n" : "") + m.prompt) });
     } else {
-      mockLine += data;
-      mockEmit?.({ type: "data", data: enc(data) });
+      m.line += data;
+      m.emit({ type: "data", data: enc(data) });
     }
   },
   async listCredentials() {

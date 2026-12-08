@@ -1,3 +1,4 @@
+import { broadcast } from "../broadcast";
 import { FileUp, FolderOpen, Plus } from "lucide-react";
 import { Logo } from "./Logo";
 import { ExternalLink } from "lucide-react";
@@ -84,7 +85,7 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
           <Terminal key={run} connectionId={connection.id} active={active} settings={settings} onStatus={update} onSession={setSshSession} />
           {sshSession && (
             <div className="session-tools" style={showFiles ? { right: 398 } : undefined}>
-              <SnippetsMenu onSend={(text) => api.sshWrite(sshSession, text)} onManage={onManageSnippets} version={snippetsVersion} />
+              <SnippetsMenu onSend={(text) => broadcast.send(sshSession, text)} onManage={onManageSnippets} version={snippetsVersion} />
               {!showFiles && (
                 <button className="files-toggle static" title={tr("Parcourir les fichiers du serveur (SFTP)")} onClick={() => setShowFiles(true)}>
                   <FolderOpen size={14} /> {tr("Fichiers")}

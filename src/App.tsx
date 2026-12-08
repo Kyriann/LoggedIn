@@ -1,4 +1,4 @@
-import { Columns2, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
+import { Columns2, RadioTower, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage, loadSettings, storeSettings } from "./api";
 import type { Connection, Folder, Settings, VaultStatus } from "./types";
@@ -18,6 +18,7 @@ import { APP_VERSION, checkForUpdate, type UpdateInfo } from "./updater";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Logo } from "./components/Logo";
 import { tr } from "./i18n";
+import { broadcast, useBroadcast } from "./broadcast";
 
 const TABS_KEY = "loggedin.tabs";
 const RECENTS_KEY = "loggedin.recents";
@@ -46,6 +47,7 @@ export default function App() {
   const [snippetsVersion, setSnippetsVersion] = useState(0);
   const [availability, setAvailability] = useState<Record<string, number | null>>({});
   const [splitId, setSplitId] = useState<string>();
+  const bc = useBroadcast();
   const [focusedPane, setFocusedPane] = useState<"main" | "split">("main");
   const [startSignals, setStartSignals] = useState<Record<string, number>>({});
   /** État des sessions, pour confirmer la fermeture d'un onglet connecté. */
@@ -364,6 +366,16 @@ export default function App() {
               </div>
             ))}
             <button className="tab add" title={tr("Connexion rapide")} onClick={() => setPaletteOpen(true)}><Plus size={15} /></button>
+            {active && (
+              <button
+                className={`info-toggle broadcast-toggle${bc.enabled ? " on" : ""}`}
+                title={bc.enabled ? tr("Saisie simultanée active : envoyée à {n} terminaux", { n: bc.targets }) : tr("Saisie simultanée dans tous les terminaux SSH")}
+                onClick={() => broadcast.setEnabled(!bc.enabled)}
+              >
+                <RadioTower size={16} />
+                {bc.enabled && <span className="count">{bc.targets}</span>}
+              </button>
+            )}
             {active && (
               <button
                 className={`info-toggle split-toggle${splitId ? " on" : ""}`}
