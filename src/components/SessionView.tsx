@@ -24,14 +24,25 @@ export function SessionView({ connection }: { connection: Connection }) {
   );
 }
 
-export function EmptyState() {
+export function EmptyState({ empty, onAdd, onImport }: { empty: boolean; onAdd: () => void; onImport: () => void }) {
   return (
     <section className="session">
       <div className="session-card">
         <div className="logo-big">L</div>
-        <h2>Bienvenue dans LoggedIn</h2>
-        <p className="muted">Choisissez une connexion à gauche ou ouvrez la connexion rapide.</p>
-        <p className="hint"><kbd>Ctrl</kbd> + <kbd>K</kbd> pour chercher et se connecter</p>
+        <h2>{empty ? "Votre coffre est prêt" : "Bienvenue dans LoggedIn"}</h2>
+        <p className="muted">
+          {empty
+            ? "Ajoutez votre première connexion ou importez un fichier JSON / CSV (mRemoteNG compris)."
+            : "Choisissez une connexion à gauche ou ouvrez la connexion rapide."}
+        </p>
+        {empty ? (
+          <div className="row">
+            <button className="primary" onClick={onAdd}>＋ Nouvelle connexion</button>
+            <button className="secondary" onClick={onImport}>📥 Importer</button>
+          </div>
+        ) : (
+          <p className="hint"><kbd>Ctrl</kbd> + <kbd>K</kbd> pour chercher et se connecter</p>
+        )}
       </div>
     </section>
   );

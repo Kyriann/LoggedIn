@@ -7,9 +7,13 @@ interface Props {
   selectedId?: string;
   openIds: Set<string>;
   onOpen: (c: Connection) => void;
+  onNewConnection: (folderId?: string) => void;
+  onNewFolder: () => void;
+  onRenameFolder: (f: Folder) => void;
+  onDeleteFolder: (f: Folder) => void;
 }
 
-export function Sidebar({ folders, selectedId, openIds, onOpen }: Props) {
+export function Sidebar({ folders, selectedId, openIds, onOpen, onNewConnection, onNewFolder, onRenameFolder, onDeleteFolder }: Props) {
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
@@ -20,7 +24,7 @@ export function Sidebar({ folders, selectedId, openIds, onOpen }: Props) {
       .map((f) => ({
         ...f,
         connections: f.connections.filter((c) =>
-          [c.name, c.host, c.protocol, c.description ?? ""].some((v) => v.toLowerCase().includes(q)),
+          [c.name, c.host, c.protocol, c.description ?? "", f.name].some((v) => v.toLowerCase().includes(q)),
         ),
       }))
       .filter((f) => f.connections.length > 0);
@@ -38,42 +42,44 @@ export function Sidebar({ folders, selectedId, openIds, onOpen }: Props) {
     <aside className="sidebar">
       <header className="sidebar-head">
         <span>CONNEXIONS</span>
-        <button className="icon-btn" title="Nouvelle connexion">＋</button>
+        <span>
+          <button className="icon-btn" title="Nouveau dossier" onClick={onNewFolder}>🗀</button>
+          <button className="icon-btn" title="Nouvelle connexion" onClick={() => onNewConnection()}>＋</button>
+        </span>
       </header>
-      <input
-        className="search"
-        placeholder="Rechercher un hôte, un dossier…"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
+      <input className="search" placeholder="Rechercher un hôte, un dossier…" value={query} onChange={(e) => setQuery(e.target.value)} />
       <nav className="tree">
         {filtered.map((f) => {
           const isCollapsed = collapsed.has(f.id) && !query;
           return (
             <div key={f.id}>
-              <button className="folder" onClick={() => toggle(f.id)}>
-                <span className="chevron">{isCollapsed ? "▸" : "▾"}</span>
-                {f.name}
+              <div className="folder">
+                <button className="folder-toggle" onClick={() => toggle(f.id)}>
+                  <span className="chevron">{isCollapsed ? "▸" : "▾"}</span>
+                  {f.name}
+                </button>
+                <span className="folder-tools">
+                  <button title="Ajouter une connexion ici" onClick={() => onNewConnection(f.id)}>＋</button>
+                  <button title="Renommer" onClick={() => onRenameFolder(f)}>✎</button>
+                  <button title="Supprimer le dossier" onClick={() => onDeleteFolder(f)}>🗑</button>
+                </span>
                 <span className="count">{f.connections.length}</span>
-              </button>
+              </div>
               {!isCollapsed &&
                 f.connections.map((c) => (
-                  <button
-                    key={c.id}
-                    className={`node${c.id === selectedId ? " selected" : ""}`}
-                    onDoubleClick={() => onOpen(c)}
-                    onClick={() => onOpen(c)}
-                    title={`${c.host}:${c.port}`}
-                  >
+                  <button key={c.id} className={`node${c.id === selectedId ? " selected" : ""}`} onClick={() => onOpen(c)} title={`${c.host}:${c.port}`}>
                     <ProtocolBadge protocol={c.protocol} />
                     <span className="node-name">{c.name}</span>
                     {openIds.has(c.id) && <span className="dot" title="Session ouverte" />}
                   </button>
                 ))}
+              {!isCollapsed && f.connections.length === 0 && !query && (
+                <button className="node empty-node" onClick={() => onNewConnection(f.id)}>Dossier vide · ajouter une connexion</button>
+              )}
             </div>
           );
         })}
-        {filtered.length === 0 && <p className="empty">Aucune connexion ne correspond.</p>}
+        {filtered.length === 0 && query && <p className="empty">Aucune connexion ne correspond.</p>}
       </nav>
     </aside>
   );

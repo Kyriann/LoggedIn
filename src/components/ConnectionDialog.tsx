@@ -1,0 +1,96 @@
+import { useState } from "react";
+import { api, errorMessage } from "../api";
+import { DEFAULT_PORTS, type Connection, type Folder, type Protocol } from "../types";
+import { Modal } from "./Modal";
+
+interface Props {
+  folders: Folder[];
+  /** Connexion à modifier, ou absente pour une création. */
+  connection?: Connection;
+  folderId?: string;
+  onClose: () => void;
+  onSaved: () => void;
+}
+
+export function ConnectionDialog({ folders, connection, folderId, onClose, onSaved }: Props) {
+  const [form, setForm] = useState({
+    folderId: folderId ?? folders[0]?.id ?? "",
+    name: connection?.name ?? "",
+    protocol: connection?.protocol ?? ("ssh" as Protocol),
+    host: connection?.host ?? "",
+    port: connection?.port ? String(connection.port) : "",
+    username: connection?.username ?? "",
+    description: connection?.description ?? "",
+  });
+  const [password, setPassword] = useState("");
+  const [clearPassword, setClearPassword] = useState(false);
+  const [error, setError] = useState<string>();
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+    setForm({ ...form, [k]: e.target.value });
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.saveConnection({
+        id: connection?.id,
+        ...form,
+        port: form.port ? Number(form.port) : undefined,
+        password: clearPassword ? "" : password || (connection ? undefined : ""),
+      });
+      onSaved();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+
+  return (
+    <Modal title={connection ? `Modifier ${connection.name}` : "Nouvelle connexion"} onClose={onClose}>
+      <form className="form" onSubmit={submit}>
+        <div className="protocols">
+          {(["ssh", "rdp", "vnc"] as Protocol[]).map((p) => (
+            <button type="button" key={p} className={`proto badge-${p}${form.protocol === p ? " on" : ""}`} onClick={() => setForm({ ...form, protocol: p })}>
+              {p.toUpperCase()}
+            </button>
+          ))}
+        </div>
+        <label>Nom<input autoFocus required value={form.name} onChange={set("name")} placeholder="web-prod-01" /></label>
+        <div className="row">
+          <label className="grow">Hôte<input required value={form.host} onChange={set("host")} placeholder="10.0.1.21 ou serveur.domaine.fr" /></label>
+          <label className="port">Port<input inputMode="numeric" value={form.port} onChange={set("port")} placeholder={String(DEFAULT_PORTS[form.protocol])} /></label>
+        </div>
+        <div className="row">
+          <label className="grow">Utilisateur<input value={form.username} onChange={set("username")} placeholder={form.protocol === "rdp" ? "DOMAINE\\utilisateur" : "admin"} /></label>
+          <label className="grow">
+            Mot de passe
+            <input
+              type="password"
+              value={password}
+              disabled={clearPassword}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder={connection?.hasPassword ? "•••••• (inchangé)" : "Facultatif"}
+              autoComplete="new-password"
+            />
+          </label>
+        </div>
+        {connection?.hasPassword && (
+          <label className="check">
+            <input type="checkbox" checked={clearPassword} onChange={(e) => setClearPassword(e.target.checked)} />
+            Supprimer le mot de passe enregistré
+          </label>
+        )}
+        <label>
+          Dossier
+          <select value={form.folderId} onChange={set("folderId")}>
+            {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+          </select>
+        </label>
+        <label>Description<input value={form.description} onChange={set("description")} placeholder="Facultatif" /></label>
+        {error && <p className="error">{error}</p>}
+        <footer>
+          <button type="button" className="ghost" onClick={onClose}>Annuler</button>
+          <button className="primary">{connection ? "Enregistrer" : "Ajouter"}</button>
+        </footer>
+      </form>
+    </Modal>
+  );
+}

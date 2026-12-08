@@ -1,8 +1,13 @@
-mod connections;
+mod commands;
+mod model;
+mod transfer;
+mod vault;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(commands::AppState::default())
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -13,7 +18,19 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![connections::list_connections])
+        .invoke_handler(tauri::generate_handler![
+            commands::vault_status,
+            commands::vault_create,
+            commands::vault_unlock,
+            commands::vault_lock,
+            commands::list_connections,
+            commands::save_connection,
+            commands::delete_connection,
+            commands::save_folder,
+            commands::delete_folder,
+            commands::export_vault,
+            commands::import_vault,
+        ])
         .run(tauri::generate_context!())
         .expect("erreur au démarrage de LoggedIn");
 }

@@ -1,0 +1,56 @@
+import { useState } from "react";
+import { api, errorMessage } from "../api";
+
+/** Écran de création ou de déverrouillage du coffre. */
+export function VaultGate({ exists, onUnlocked }: { exists: boolean; onUnlocked: () => void }) {
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(undefined);
+    if (!exists && password !== confirm) return setError("Les deux mots de passe ne correspondent pas.");
+    setBusy(true);
+    try {
+      await (exists ? api.unlock(password) : api.create(password));
+      onUnlocked();
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  };
+
+  const strength = Math.min(4, Math.floor(password.length / 4) + (/[^a-zA-Z0-9]/.test(password) ? 1 : 0));
+
+  return (
+    <div className="gate">
+      <form className="gate-card" onSubmit={submit}>
+        <div className="logo-big">L</div>
+        <h1>{exists ? "Déverrouiller le coffre" : "Créer votre coffre"}</h1>
+        <p className="muted">
+          {exists
+            ? "Saisissez votre mot de passe maître pour accéder à vos connexions."
+            : "Vos connexions et mots de passe seront chiffrés avec ce mot de passe maître. Il ne peut pas être récupéré : notez-le en lieu sûr."}
+        </p>
+        <input type="password" autoFocus placeholder="Mot de passe maître" value={password} onChange={(e) => setPassword(e.target.value)} />
+        {!exists && (
+          <>
+            <div className="strength">
+              {[0, 1, 2, 3].map((i) => (
+                <span key={i} className={i < strength ? `on s${strength}` : ""} />
+              ))}
+            </div>
+            <input type="password" placeholder="Confirmer le mot de passe" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+          </>
+        )}
+        {error && <p className="error">{error}</p>}
+        <button className="primary wide" disabled={busy || password.length === 0}>
+          {busy ? "Chiffrement…" : exists ? "Déverrouiller" : "Créer le coffre"}
+        </button>
+        <p className="hint">🔒 AES-256-GCM · clé dérivée par Argon2id · rien n'est stocké en clair</p>
+      </form>
+    </div>
+  );
+}

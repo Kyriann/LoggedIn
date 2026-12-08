@@ -1,0 +1,228 @@
+//! Coffre chiffré : toutes les connexions et leurs mots de passe sont stockés
+//! dans un seul fichier, chiffré en AES-256-GCM avec une clé dérivée du mot
+//! de passe maître par Argon2id. Le mot de passe maître n'est jamais écrit.
+
+use std::{fs, path::{Path, PathBuf}};
+
+use aes_gcm::{aead::{Aead, AeadCore, KeyInit, OsRng}, Aes256Gcm, Key, Nonce};
+use argon2::{Algorithm, Argon2, Params, Version};
+use base64::{engine::general_purpose::STANDARD as B64, Engine};
+use rand::RngCore;
+use serde::{Deserialize, Serialize};
+use zeroize::{Zeroize, Zeroizing};
+
+use crate::model::VaultData;
+
+pub const MIN_PASSWORD_LEN: usize = 8;
+const FORMAT: &str = "loggedin-vault";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct KdfParams {
+    m_cost: u32,
+    t_cost: u32,
+    p_cost: u32,
+}
+
+impl KdfParams {
+    fn recommended() -> Self {
+        // Recommandation OWASP pour Argon2id : 19 Mio, 2 itérations, 1 fil.
+        Self { m_cost: 19 * 1024, t_cost: 2, p_cost: 1 }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct VaultFile {
+    format: String,
+    version: u32,
+    kdf: KdfParams,
+    salt: String,
+    nonce: String,
+    ciphertext: String,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum VaultError {
+    WrongPassword,
+    PasswordTooShort,
+    AlreadyExists,
+    NotFound,
+    Corrupted(String),
+    Io(String),
+}
+
+impl std::fmt::Display for VaultError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            VaultError::WrongPassword => write!(f, "Mot de passe maître incorrect."),
+            VaultError::PasswordTooShort => write!(f, "Le mot de passe maître doit faire au moins {MIN_PASSWORD_LEN} caractères."),
+            VaultError::AlreadyExists => write!(f, "Un coffre existe déjà."),
+            VaultError::NotFound => write!(f, "Aucun coffre n'a encore été créé."),
+            VaultError::Corrupted(e) => write!(f, "Fichier du coffre illisible : {e}"),
+            VaultError::Io(e) => write!(f, "Erreur d'accès au fichier : {e}"),
+        }
+    }
+}
+
+fn io(e: std::io::Error) -> VaultError {
+    VaultError::Io(e.to_string())
+}
+
+/// Coffre déverrouillé, gardé en mémoire tant que l'application est ouverte.
+pub struct Vault {
+    path: PathBuf,
+    kdf: KdfParams,
+    salt: Vec<u8>,
+    key: Zeroizing<[u8; 32]>,
+    pub data: VaultData,
+}
+
+fn derive_key(password: &str, salt: &[u8], kdf: &KdfParams) -> Result<Zeroizing<[u8; 32]>, VaultError> {
+    let params = Params::new(kdf.m_cost, kdf.t_cost, kdf.p_cost, Some(32))
+        .map_err(|e| VaultError::Corrupted(e.to_string()))?;
+    let mut key = Zeroizing::new([0u8; 32]);
+    Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
+        .hash_password_into(password.as_bytes(), salt, key.as_mut())
+        .map_err(|e| VaultError::Corrupted(e.to_string()))?;
+    Ok(key)
+}
+
+impl Vault {
+    pub fn exists(path: &Path) -> bool {
+        path.is_file()
+    }
+
+    pub fn create(path: &Path, password: &str, data: VaultData) -> Result<Self, VaultError> {
+        if Self::exists(path) {
+            return Err(VaultError::AlreadyExists);
+        }
+        if password.chars().count() < MIN_PASSWORD_LEN {
+            return Err(VaultError::PasswordTooShort);
+        }
+        let kdf = KdfParams::recommended();
+        let mut salt = vec![0u8; 16];
+        OsRng.fill_bytes(&mut salt);
+        let key = derive_key(password, &salt, &kdf)?;
+        let vault = Vault { path: path.to_path_buf(), kdf, salt, key, data };
+        vault.save()?;
+        Ok(vault)
+    }
+
+    pub fn unlock(path: &Path, password: &str) -> Result<Self, VaultError> {
+        if !Self::exists(path) {
+            return Err(VaultError::NotFound);
+        }
+        let raw = fs::read_to_string(path).map_err(io)?;
+        let file: VaultFile = serde_json::from_str(&raw).map_err(|e| VaultError::Corrupted(e.to_string()))?;
+        if file.format != FORMAT {
+            return Err(VaultError::Corrupted("format inconnu".into()));
+        }
+        let decode = |s: &str| B64.decode(s).map_err(|e| VaultError::Corrupted(e.to_string()));
+        let salt = decode(&file.salt)?;
+        let nonce = decode(&file.nonce)?;
+        let ciphertext = decode(&file.ciphertext)?;
+        if nonce.len() != 12 {
+            return Err(VaultError::Corrupted("nonce invalide".into()));
+        }
+        let key = derive_key(password, &salt, &file.kdf)?;
+        let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key.as_ref()));
+        // AES-GCM authentifie les données : un mauvais mot de passe ou un fichier
+        // modifié donnent tous les deux une erreur de déchiffrement.
+        let mut plain = cipher
+            .decrypt(Nonce::from_slice(&nonce), ciphertext.as_ref())
+            .map_err(|_| VaultError::WrongPassword)?;
+        let data = serde_json::from_slice(&plain).map_err(|e| VaultError::Corrupted(e.to_string()));
+        plain.zeroize();
+        Ok(Vault { path: path.to_path_buf(), kdf: file.kdf, salt, key, data: data? })
+    }
+
+    /// Chiffre et écrit le coffre (écriture atomique via un fichier temporaire).
+    pub fn save(&self) -> Result<(), VaultError> {
+        let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(self.key.as_ref()));
+        let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
+        let plain = Zeroizing::new(serde_json::to_vec(&self.data).map_err(|e| VaultError::Corrupted(e.to_string()))?);
+        let ciphertext = cipher
+            .encrypt(&nonce, plain.as_ref())
+            .map_err(|e| VaultError::Corrupted(e.to_string()))?;
+        let file = VaultFile {
+            format: FORMAT.into(),
+            version: 1,
+            kdf: self.kdf.clone(),
+            salt: B64.encode(&self.salt),
+            nonce: B64.encode(nonce),
+            ciphertext: B64.encode(ciphertext),
+        };
+        if let Some(dir) = self.path.parent() {
+            fs::create_dir_all(dir).map_err(io)?;
+        }
+        let tmp = self.path.with_extension("tmp");
+        fs::write(&tmp, serde_json::to_vec_pretty(&file).unwrap()).map_err(io)?;
+        fs::rename(&tmp, &self.path).map_err(io)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Connection, Folder, Protocol};
+
+    fn sample() -> VaultData {
+        VaultData {
+            folders: vec![Folder {
+                id: "f".into(),
+                name: "Prod".into(),
+                connections: vec![Connection {
+                    id: "c".into(),
+                    name: "srv".into(),
+                    protocol: Protocol::Ssh,
+                    host: "10.0.0.1".into(),
+                    port: 22,
+                    username: Some("root".into()),
+                    password: Some("S3cr3t!".into()),
+                    description: None,
+                }],
+            }],
+        }
+    }
+
+    #[test]
+    fn roundtrip_and_file_is_encrypted() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("vault.lgv");
+        Vault::create(&path, "motdepasse-maitre", sample()).unwrap();
+        let raw = fs::read_to_string(&path).unwrap();
+        assert!(!raw.contains("S3cr3t!") && !raw.contains("10.0.0.1"), "le fichier ne doit rien contenir en clair");
+        let v = Vault::unlock(&path, "motdepasse-maitre").unwrap();
+        assert_eq!(v.data, sample());
+    }
+
+    #[test]
+    fn wrong_password_is_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("vault.lgv");
+        Vault::create(&path, "motdepasse-maitre", sample()).unwrap();
+        assert_eq!(Vault::unlock(&path, "mauvais-mdp").err(), Some(VaultError::WrongPassword));
+    }
+
+    #[test]
+    fn tampered_file_is_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("vault.lgv");
+        Vault::create(&path, "motdepasse-maitre", sample()).unwrap();
+        let mut f: VaultFile = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        let mut ct = B64.decode(&f.ciphertext).unwrap();
+        ct[0] ^= 1;
+        f.ciphertext = B64.encode(ct);
+        fs::write(&path, serde_json::to_string(&f).unwrap()).unwrap();
+        assert!(Vault::unlock(&path, "motdepasse-maitre").is_err());
+    }
+
+    #[test]
+    fn short_password_and_existing_vault_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("vault.lgv");
+        assert_eq!(Vault::create(&path, "court", VaultData::default()).err(), Some(VaultError::PasswordTooShort));
+        Vault::create(&path, "motdepasse-maitre", VaultData::default()).unwrap();
+        assert_eq!(Vault::create(&path, "motdepasse-maitre", VaultData::default()).err(), Some(VaultError::AlreadyExists));
+    }
+}

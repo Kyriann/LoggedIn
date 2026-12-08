@@ -1,6 +1,6 @@
 [package]
 name = "loggedin"
-version = "0.1.0"
+version = "0.2.0"
 description = "Gestionnaire de connexions à distance moderne et sécurisé"
 authors = ["Kyrian"]
 license = ""
@@ -23,3 +23,20 @@ serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
 tauri = { version = "2.13.0" }
 tauri-plugin-log = "2"
+argon2 = "0.5"
+aes-gcm = "0.10"
+rand = "0.8"
+zeroize = { version = "1.9.2", features = ["derive"] }
+uuid = { version = "1.29.3", features = ["v4"] }
+base64 = "0.23.1"
+tauri-plugin-dialog = "2"
+csv = "1.4.0"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+# Argon2 est très lent sans optimisation : on l'optimise même en mode dev.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

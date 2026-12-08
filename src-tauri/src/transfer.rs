@@ -1,0 +1,222 @@
+//! Import / export du coffre en JSON et CSV.
+//! L'import CSV reconnaît aussi les exports CSV de mRemoteNG.
+
+use serde::{Deserialize, Serialize};
+
+use crate::model::{new_id, non_empty, Connection, Folder, Protocol, VaultData};
+
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Format {
+    Json,
+    Csv,
+}
+
+impl Format {
+    pub fn from_path(path: &str) -> Option<Self> {
+        let lower = path.to_ascii_lowercase();
+        if lower.ends_with(".json") {
+            Some(Format::Json)
+        } else if lower.ends_with(".csv") {
+            Some(Format::Csv)
+        } else {
+            None
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct JsonExport {
+    format: String,
+    version: u32,
+    includes_passwords: bool,
+    folders: Vec<Folder>,
+}
+
+#[derive(Debug, Default, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportReport {
+    pub imported: usize,
+    pub skipped: usize,
+}
+
+fn without_passwords(data: &VaultData) -> Vec<Folder> {
+    let mut folders = data.folders.clone();
+    for c in folders.iter_mut().flat_map(|f| f.connections.iter_mut()) {
+        c.password = None;
+    }
+    folders
+}
+
+pub fn export(data: &VaultData, format: Format, include_passwords: bool) -> Result<String, String> {
+    let folders = if include_passwords { data.folders.clone() } else { without_passwords(data) };
+    match format {
+        Format::Json => serde_json::to_string_pretty(&JsonExport {
+            format: "loggedin-export".into(),
+            version: 1,
+            includes_passwords: include_passwords,
+            folders,
+        })
+        .map_err(|e| e.to_string()),
+        Format::Csv => {
+            let mut w = csv::WriterBuilder::new().delimiter(b';').from_writer(vec![]);
+            w.write_record(["Folder", "Name", "Protocol", "Hostname", "Port", "Username", "Password", "Description"])
+                .map_err(|e| e.to_string())?;
+            for f in &folders {
+                for c in &f.connections {
+                    w.write_record([
+                        f.name.as_str(),
+                        &c.name,
+                        &format!("{:?}", c.protocol).to_uppercase(),
+                        &c.host,
+                        &c.port.to_string(),
+                        c.username.as_deref().unwrap_or(""),
+                        c.password.as_deref().unwrap_or(""),
+                        c.description.as_deref().unwrap_or(""),
+                    ])
+                    .map_err(|e| e.to_string())?;
+                }
+            }
+            let bytes = w.into_inner().map_err(|e| e.to_string())?;
+            String::from_utf8(bytes).map_err(|e| e.to_string())
+        }
+    }
+}
+
+/// Ajoute au coffre les connexions du contenu importé (fusion par nom de dossier).
+pub fn import(data: &mut VaultData, format: Format, content: &str) -> Result<ImportReport, String> {
+    let content = content.trim_start_matches('\u{feff}');
+    match format {
+        Format::Json => import_json(data, content),
+        Format::Csv => import_csv(data, content),
+    }
+}
+
+fn import_json(data: &mut VaultData, content: &str) -> Result<ImportReport, String> {
+    #[derive(Deserialize)]
+    struct Any {
+        folders: Vec<Folder>,
+    }
+    let parsed: Any = serde_json::from_str(content).map_err(|e| format!("JSON invalide : {e}"))?;
+    let mut report = ImportReport::default();
+    for f in parsed.folders {
+        let target = data.folder_mut_by_name(&f.name);
+        for c in &f.connections {
+            let mut c = c.clone();
+            c.id = new_id();
+            target.connections.push(c);
+            report.imported += 1;
+        }
+    }
+    Ok(report)
+}
+
+fn import_csv(data: &mut VaultData, content: &str) -> Result<ImportReport, String> {
+    let first = content.lines().next().unwrap_or_default();
+    let delimiter = if first.matches(';').count() >= first.matches(',').count() { b';' } else { b',' };
+    let mut r = csv::ReaderBuilder::new().delimiter(delimiter).flexible(true).from_reader(content.as_bytes());
+    let headers: Vec<String> = r.headers().map_err(|e| e.to_string())?.iter().map(|h| h.trim().to_ascii_lowercase()).collect();
+    let col = |names: &[&str]| names.iter().find_map(|n| headers.iter().position(|h| h == n));
+    let c_name = col(&["name", "nom"]);
+    let c_folder = col(&["folder", "dossier", "panel"]);
+    let c_proto = col(&["protocol", "protocole"]);
+    let c_host = col(&["hostname", "host", "hôte", "hote", "address"]).ok_or("Colonne « Hostname » introuvable dans le CSV.")?;
+    let c_port = col(&["port"]);
+    let c_user = col(&["username", "user", "utilisateur"]);
+    let c_domain = col(&["domain", "domaine"]);
+    let c_pass = col(&["password", "mot de passe"]);
+    let c_desc = col(&["description"]);
+
+    let mut report = ImportReport::default();
+    for rec in r.records() {
+        let rec = rec.map_err(|e| e.to_string())?;
+        let get = |i: Option<usize>| non_empty(i.and_then(|i| rec.get(i)).map(str::to_string));
+        let (Some(host), Some(protocol)) = (get(Some(c_host)), get(c_proto).and_then(|p| Protocol::parse(&p))) else {
+            report.skipped += 1;
+            continue;
+        };
+        let username = match (get(c_domain), get(c_user)) {
+            (Some(d), Some(u)) if protocol == Protocol::Rdp && !u.contains('\\') => Some(format!("{d}\\{u}")),
+            (_, u) => u,
+        };
+        let conn = Connection {
+            id: new_id(),
+            name: get(c_name).unwrap_or_else(|| host.clone()),
+            protocol,
+            port: get(c_port).and_then(|p| p.parse().ok()).filter(|p| *p != 0).unwrap_or(protocol.default_port()),
+            host,
+            username,
+            password: get(c_pass),
+            description: get(c_desc),
+        };
+        data.folder_mut_by_name(&get(c_folder).unwrap_or_default()).connections.push(conn);
+        report.imported += 1;
+    }
+    Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> VaultData {
+        let mut d = VaultData::default();
+        d.folder_mut_by_name("Prod").connections.push(Connection {
+            id: "1".into(),
+            name: "web".into(),
+            protocol: Protocol::Ssh,
+            host: "10.0.0.2".into(),
+            port: 2222,
+            username: Some("admin".into()),
+            password: Some("pw;\"x".into()),
+            description: Some("Nginx".into()),
+        });
+        d
+    }
+
+    #[test]
+    fn json_roundtrip_with_and_without_passwords() {
+        let src = sample();
+        let mut dst = VaultData::default();
+        let r = import(&mut dst, Format::Json, &export(&src, Format::Json, true).unwrap()).unwrap();
+        assert_eq!(r, ImportReport { imported: 1, skipped: 0 });
+        assert_eq!(dst.folders[0].connections[0].password.as_deref(), Some("pw;\"x"));
+
+        let without = export(&src, Format::Json, false).unwrap();
+        assert!(!without.contains("pw;"));
+    }
+
+    #[test]
+    fn csv_roundtrip() {
+        let src = sample();
+        let mut dst = VaultData::default();
+        import(&mut dst, Format::Csv, &export(&src, Format::Csv, true).unwrap()).unwrap();
+        let c = &dst.folders[0].connections[0];
+        assert_eq!((c.name.as_str(), c.port, c.password.as_deref()), ("web", 2222, Some("pw;\"x")));
+        assert_eq!(dst.folders[0].name, "Prod");
+    }
+
+    #[test]
+    fn imports_mremoteng_csv() {
+        let csv = "\u{feff}Name;Id;Parent;NodeType;Description;Icon;Panel;Username;Password;Domain;Hostname;Port;Protocol\n\
+                   SRV-AD01;a1;;Connection;DC;mRemoteNG;Production;admin;;CORP;10.0.0.10;3389;RDP\n\
+                   web;a2;;Connection;;mRemoteNG;Production;root;;;10.0.1.21;22;SSH2\n\
+                   telnet-box;a3;;Connection;;mRemoteNG;Labo;;;;10.9.9.9;23;Telnet\n";
+        let mut d = VaultData::default();
+        let r = import(&mut d, Format::Csv, csv).unwrap();
+        assert_eq!(r, ImportReport { imported: 2, skipped: 1 });
+        let prod = &d.folders[0];
+        assert_eq!(prod.name, "Production");
+        assert_eq!(prod.connections[0].username.as_deref(), Some("CORP\\admin"));
+        assert_eq!(prod.connections[1].protocol, Protocol::Ssh);
+    }
+
+    #[test]
+    fn comma_csv_without_port_uses_default() {
+        let mut d = VaultData::default();
+        import(&mut d, Format::Csv, "name,host,protocol\nbox,1.2.3.4,vnc\n").unwrap();
+        assert_eq!(d.folders[0].name, "Importé");
+        assert_eq!(d.folders[0].connections[0].port, 5900);
+    }
+}
