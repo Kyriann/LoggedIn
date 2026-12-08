@@ -93,11 +93,11 @@ mod platform {
         std::thread::spawn(|| {
             for _ in 0..40 {
                 std::thread::sleep(std::time::Duration::from_millis(75));
-                if let Ok(hwnd) = unsafe { FindWindowW(w!("Credential Dialog Xaml Host"), None) } {
-                    if !hwnd.is_invalid() {
-                        let _ = unsafe { SetForegroundWindow(hwnd) };
-                        break;
-                    }
+                if let Ok(hwnd) = unsafe { FindWindowW(w!("Credential Dialog Xaml Host"), None) }
+                    && !hwnd.is_invalid()
+                {
+                    let _ = unsafe { SetForegroundWindow(hwnd) };
+                    break;
                 }
             }
         });

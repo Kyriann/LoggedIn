@@ -110,7 +110,7 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
       )}
       {live && connection.protocol === "rdp" && (
         <>
-          <RdpView key={run} connectionId={connection.id} clipboard={settings.rdp.clipboard} active={active} onStatus={onRdpStatus} onReady={setRdpCtl} />
+          <RdpView key={run} connectionId={connection.id} clipboard={settings.rdp.clipboard} redirect={{ audio: settings.rdp.audio === "local", drives: settings.rdp.drives, printers: settings.rdp.printers }} active={active} onStatus={onRdpStatus} onReady={setRdpCtl} />
           {rdpCtl && status === "connected" && (
             <div className="rdp-tools">
               <button title={tr("Envoyer Ctrl+Alt+Suppr au serveur")} onClick={rdpCtl.ctrlAltDel}>{tr("Ctrl+Alt+Suppr")}</button>

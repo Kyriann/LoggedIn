@@ -203,6 +203,15 @@ export function SettingsDialog({ settings, onChange, onClose, notify }: Props) {
                 </div>
               </Row>
               <Row label={tr("Partager le presse-papiers")} hint={tr("Copier-coller de texte entre ce PC et le serveur, dans l'onglet comme dans la fenêtre Windows. À désactiver pour un serveur non fiable.")}><Toggle value={settings.rdp.clipboard} onChange={(v) => setRdp("clipboard", v)} /></Row>
+              <Row label={tr("Son")} hint={tr("Le son du serveur est joué sur ce PC, dans l'onglet comme dans la fenêtre Windows.")}>
+                <div className="segmented">
+                  {([["local", tr("Sur ce PC")], ["remote", tr("Sur le serveur")], ["off", tr("Coupé")]] as const).map(([v, l]) => (
+                    <button key={v} className={settings.rdp.audio === v ? "on" : ""} onClick={() => setRdp("audio", v)}>{l}</button>
+                  ))}
+                </div>
+              </Row>
+              <Row label={tr("Partager les lecteurs locaux")} hint={tr("Le serveur peut lire et modifier les fichiers de vos lecteurs (C:, D:, clés USB…). À réserver aux serveurs de confiance.")}><Toggle value={settings.rdp.drives} onChange={(v) => setRdp("drives", v)} /></Row>
+              <Row label={tr("Partager les imprimantes")} hint={tr("Dans l'onglet, l'imprimante par défaut de ce PC ; dans la fenêtre Windows, toutes.")}><Toggle value={settings.rdp.printers} onChange={(v) => setRdp("printers", v)} /></Row>
               <p className="settings-sub">{tr("Options de la fenêtre Windows")}</p>
               <Row label={tr("Plein écran")}><Toggle value={settings.rdp.fullscreen} onChange={(v) => setRdp("fullscreen", v)} /></Row>
               <Row label={tr("Résolution")}>
@@ -217,15 +226,6 @@ export function SettingsDialog({ settings, onChange, onClose, notify }: Props) {
                 </select>
               </Row>
               <Row label={tr("Utiliser tous les écrans")}><Toggle value={settings.rdp.multimon} onChange={(v) => setRdp("multimon", v)} /></Row>
-              <Row label={tr("Partager les lecteurs locaux")}><Toggle value={settings.rdp.drives} onChange={(v) => setRdp("drives", v)} /></Row>
-              <Row label={tr("Partager les imprimantes")}><Toggle value={settings.rdp.printers} onChange={(v) => setRdp("printers", v)} /></Row>
-              <Row label={tr("Son")}>
-                <div className="segmented">
-                  {([["local", tr("Sur ce PC")], ["remote", tr("Sur le serveur")], ["off", tr("Coupé")]] as const).map(([v, l]) => (
-                    <button key={v} className={settings.rdp.audio === v ? "on" : ""} onClick={() => setRdp("audio", v)}>{l}</button>
-                  ))}
-                </div>
-              </Row>
               <Row label={tr("Session d'administration")} hint={tr("Équivalent de mstsc /admin.")}>
                 <Toggle value={settings.rdp.admin} onChange={(v) => setRdp("admin", v)} />
               </Row>
