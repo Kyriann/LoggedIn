@@ -44,6 +44,8 @@ mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal p
 - **Telnet et port série** : pour les vieux switchs, onduleurs et consoles d'équipements, dans le même terminal que SSH (snippets et saisie simultanée compris). Port série en 8N1, vitesse au choix, ports détectés automatiquement. Telnet n'étant pas chiffré, LoggedIn le rappelle à chaque ouverture.
 - **Snippets** : commandes enregistrées, à coller ou exécuter en un clic.
 - **RDP affiché dans l'onglet** (IronRDP) : TLS + NLA, ouverture de session automatique, clavier AZERTY, Ctrl+Alt+Suppr, **copier-coller de texte** dans les deux sens (désactivable). Ou, au choix, le client Windows (mstsc).
+  - Comptes de domaine en **Kerberos** (contrôleur trouvé automatiquement), NTLM sinon. TLS de Windows (Schannel) : compatible avec les vieux serveurs comme 2012 R2.
+  - Si le client intégré n'arrive pas à se connecter, LoggedIn bascule seul sur le client Windows avec les mêmes identifiants. Sauf si le certificat du serveur a changé : là, il s'arrête et prévient.
 - **VNC** intégré (noVNC).
 - **Vue partagée** : deux sessions côte à côte.
 
@@ -138,6 +140,8 @@ mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn kee
 - **Telnet and serial port**: for old switches, UPSes and device consoles, in the same terminal as SSH (snippets and simultaneous input included). Serial port in 8N1, selectable speed, ports detected automatically. Since Telnet is not encrypted, LoggedIn reminds you each time it opens.
 - **Snippets**: saved commands, pasted or run in one click.
 - **RDP inside the tab** (IronRDP): TLS + NLA, automatic logon, physical keyboard layout, Ctrl+Alt+Del, two-way **text copy-paste** (can be turned off). Or the Windows client (mstsc) if you prefer.
+  - Domain accounts use **Kerberos** (domain controller found automatically), NTLM otherwise. Windows TLS (Schannel): works with older servers such as 2012 R2.
+  - If the built-in client cannot connect, LoggedIn switches to the Windows client with the same credentials. Except when the server certificate changed: then it stops and warns you.
 - Built-in **VNC** (noVNC).
 - **Split view**: two sessions side by side.
 

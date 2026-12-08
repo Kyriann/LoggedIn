@@ -81,6 +81,22 @@ pub fn split_user(user: &str) -> (String, Option<String>) {
     (user.to_string(), None)
 }
 
+/// Message lisible pour un échec de connexion, avec la cause précise de CredSSP.
+fn auth_error(report: &str) -> String {
+    // Le rapport commence par « [CredSSP @ chemin:ligne] » : on garde la cause.
+    let detail = match report.split_once(", caused by: ") {
+        Some((_, causes)) => causes.replace(", caused by: ", " : "),
+        None => report.rsplit("] ").next().unwrap_or(report).to_string(),
+    };
+    let detail = detail.trim().trim_end_matches('.');
+    let lower = report.to_lowercase();
+    if lower.contains("credssp") || lower.contains("logon") {
+        format!("Authentification refusée par le serveur. {detail}. Vérifiez l'utilisateur (DOMAINE\\utilisateur, utilisateur@domaine ou MicrosoftAccount\\adresse@mail) et le mot de passe du compte, pas le code PIN.")
+    } else {
+        err("Connexion RDP", detail)
+    }
+}
+
 fn config(p: &RdpParams) -> Result<ironrdp_connector::Config, String> {
     use ironrdp_pdu::rdp::capability_sets::{MajorPlatformType, client_codecs_capabilities};
     use ironrdp_pdu::rdp::client_info::{CompressionType, PerformanceFlags, TimezoneInfo};
@@ -158,21 +174,99 @@ fn keyboard_layout() -> u32 {
 }
 
 /// Kerberos n'est pas pris en charge : NTLM suffit pour CredSSP.
-struct NoNetwork;
-impl ironrdp_tokio::NetworkClient for NoNetwork {
+/// Client réseau pour Kerberos : parle directement au contrôleur de domaine (KDC).
+struct KdcClient;
+impl ironrdp_tokio::NetworkClient for KdcClient {
     async fn send(
         &mut self,
-        _: &ironrdp_connector::sspi::generator::NetworkRequest,
+        req: &ironrdp_connector::sspi::generator::NetworkRequest,
     ) -> ironrdp_connector::ConnectorResult<Vec<u8>> {
-        Err(ironrdp_connector::general_err!(
-            "Kerberos n'est pas pris en charge"
-        ))
+        use ironrdp_connector::sspi::network_client::NetworkProtocol;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let fail = |what: &str, e: &dyn std::fmt::Display| {
+            ironrdp_connector::general_err!("KDC").with_source(std::io::Error::other(format!("{what} : {e}")))
+        };
+        let host = req.url.host_str().unwrap_or_default().to_string();
+        let addr = (host.as_str(), req.url.port().unwrap_or(88));
+        let limit = Duration::from_secs(10);
+        match req.protocol {
+            NetworkProtocol::Tcp => {
+                let mut s = tokio::time::timeout(limit, TcpStream::connect(addr))
+                    .await
+                    .map_err(|e| fail(&host, &e))?
+                    .map_err(|e| fail(&host, &e))?;
+                s.write_all(&req.data).await.map_err(|e| fail(&host, &e))?;
+                let len = tokio::time::timeout(limit, s.read_u32()).await.map_err(|e| fail(&host, &e))?.map_err(|e| fail(&host, &e))?;
+                if len > 1 << 20 {
+                    return Err(fail(&host, &"réponse trop grande"));
+                }
+                let mut buf = len.to_be_bytes().to_vec();
+                buf.resize(4 + len as usize, 0);
+                s.read_exact(&mut buf[4..]).await.map_err(|e| fail(&host, &e))?;
+                Ok(buf)
+            }
+            NetworkProtocol::Udp => {
+                let sock = tokio::net::UdpSocket::bind("0.0.0.0:0").await.map_err(|e| fail(&host, &e))?;
+                sock.send_to(&req.data, addr).await.map_err(|e| fail(&host, &e))?;
+                let mut buf = vec![0u8; 0xbb80];
+                let n = tokio::time::timeout(limit, sock.recv(&mut buf)).await.map_err(|e| fail(&host, &e))?.map_err(|e| fail(&host, &e))?;
+                let mut out = (n as u32).to_be_bytes().to_vec();
+                out.extend_from_slice(&buf[..n]);
+                Ok(out)
+            }
+            _ => Err(fail(&host, &"proxy KDC non pris en charge")),
+        }
     }
 }
 
+/// Domaine Kerberos (realm) d'un compte, s'il est connu : `corp.local\\user`,
+/// `user@corp.local`, ou un nom NetBIOS qui correspond au domaine de la session Windows.
+fn kerberos_realm(username: &str) -> Option<String> {
+    let domain = match (username.split_once('\\'), username.split_once('@')) {
+        (Some((d, _)), _) => d.to_string(),
+        (None, Some((_, d))) => d.to_string(),
+        _ => return None,
+    };
+    if domain.contains('.') {
+        return Some(domain);
+    }
+    let same_domain = std::env::var("USERDOMAIN").is_ok_and(|d| d.eq_ignore_ascii_case(&domain));
+    std::env::var("USERDNSDOMAIN").ok().filter(|_| same_domain)
+}
+
+/// Kerberos si un contrôleur de domaine est joignable pour ce compte, sinon NTLM.
+async fn kerberos_for(username: &str) -> Option<ironrdp_connector::credssp::KerberosConfig> {
+    let realm = kerberos_realm(username)?;
+    // Contrôleur trouvé par la configuration Windows ou les enregistrements DNS SRV du domaine.
+    tokio::task::spawn_blocking(move || ironrdp_connector::sspi::detect_kdc_url(&realm))
+        .await
+        .ok()
+        .flatten()?;
+    let computer = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "LoggedIn".into());
+    ironrdp_connector::credssp::KerberosConfig::new(None, computer).ok()
+}
+
+/// Connexion avec Kerberos quand c'est possible, puis NTLM si Kerberos échoue
+/// (comptes locaux, serveurs hors domaine).
 async fn connect(
     p: &RdpParams,
     clip_tx: mpsc::UnboundedSender<ClipEvent>,
+) -> Result<(ConnectionResult, Upgraded, String), String> {
+    let Some(krb) = kerberos_for(&p.username).await else {
+        return connect_once(p, clip_tx, None).await;
+    };
+    match connect_once(p, clip_tx.clone(), Some(krb)).await {
+        Err(e) if e.starts_with("Authentification refusée") => connect_once(p, clip_tx, None)
+            .await
+            .map_err(|ntlm| format!("{ntlm} (Kerberos : {e})")),
+        other => other,
+    }
+}
+
+async fn connect_once(
+    p: &RdpParams,
+    clip_tx: mpsc::UnboundedSender<ClipEvent>,
+    kerberos: Option<ironrdp_connector::credssp::KerberosConfig>,
 ) -> Result<(ConnectionResult, Upgraded, String), String> {
     let addr = format!("{}:{}", p.host, p.port);
     let stream = tokio::time::timeout(Duration::from_secs(15), TcpStream::connect(&addr))
@@ -219,20 +313,13 @@ async fn connect(
         upgraded,
         connector,
         &mut framed,
-        &mut NoNetwork,
+        &mut KdcClient,
         p.host.as_str().into(),
         key,
-        None,
+        kerberos,
     )
     .await
-    .map_err(|e| {
-        let s = e.to_string();
-        if s.to_lowercase().contains("logon") || s.contains("CredSSP") || s.contains("credssp") {
-            format!("Authentification refusée : vérifiez l'utilisateur et le mot de passe ({s}).")
-        } else {
-            err("Connexion RDP", s)
-        }
-    })?;
+    .map_err(|e| auth_error(&e.report().to_string()))?;
     let result = outcome
         .into_connected()
         .map_err(|e| err("Connexion RDP", e))?;
@@ -612,6 +699,22 @@ mod tests {
             ("admin".into(), Some("CORP".into()))
         );
         assert_eq!(split_user("admin"), ("admin".into(), None));
+    }
+
+    #[test]
+    fn realms() {
+        assert_eq!(kerberos_realm("adcgroupe.local\\adm-k.villette").as_deref(), Some("adcgroupe.local"));
+        assert_eq!(kerberos_realm("adm@corp.example").as_deref(), Some("corp.example"));
+        assert_eq!(kerberos_realm("admin"), None);
+    }
+
+    #[test]
+    fn auth_error_keeps_cause() {
+        let m = auth_error("[CredSSP @ connector.rs:210] CredSSP, caused by: LogonDenied: the logon attempt failed");
+        assert!(m.starts_with("Authentification refusée"), "{m}");
+        assert!(m.contains("LogonDenied: the logon attempt failed"), "{m}");
+        assert!(!m.contains("connector.rs"), "{m}");
+        assert!(auth_error("[TLS] handshake failed").starts_with("Connexion RDP"));
     }
 
     /// Nécessite un serveur xrdp local : `cargo test -- --ignored rdp_live`

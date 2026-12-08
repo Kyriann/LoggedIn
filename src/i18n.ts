@@ -287,6 +287,8 @@ const EN: Record<string, string> = {
   "Charger un fichier…": "Load a file…",
   "Redirections de ports (tunnels)": "Port forwarding (tunnels)",
   "Bastion (rebond)": "Jump host",
+  "Le client intégré n'a pas pu se connecter ({msg}). Ouverture dans le client Bureau à distance de Windows…": "The built-in client could not connect ({msg}). Opening in the Windows Remote Desktop client…",
+  "Ouvert dans le client Bureau à distance de Windows, car le client intégré n'a pas pu se connecter : {msg}": "Opened in the Windows Remote Desktop client, because the built-in client could not connect: {msg}",
   "SÉRIE": "SERIAL",
   "Port série": "Serial port",
   "Vitesse": "Speed",
