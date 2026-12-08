@@ -83,7 +83,7 @@ mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal p
 | ![Console web](docs/screenshots/fr-web.png) Console web dans un onglet | ![Port série](docs/screenshots/fr-serial.png) Console sur port série |
 
 ### Installation
-1. Téléchargez `LoggedIn_x.y.z_x64-setup.exe` depuis les [Releases](https://github.com/Kyriann/LoggedIn/releases/latest).
+1. Téléchargez `LoggedIn_x.y.z_x64-setup.exe` depuis les [Releases](https://github.com/Kyriann/LoggedIn/releases/latest). Ce projet utilise la [SignPath Foundation](https://signpath.org/) pour la signature du code (candidature en cours, voir la [politique de signature](CODE_SIGNING_POLICY.md)).
 2. Lancez-le. L'exe n'est pas encore signé : si Windows SmartScreen s'affiche, cliquez sur **Informations complémentaires** puis **Exécuter quand même**.
 3. Au premier lancement, créez votre **mot de passe maître**. Il ne peut pas être récupéré : notez-le en lieu sûr.
 
@@ -181,7 +181,7 @@ mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn kee
 | ![Web console](docs/screenshots/en-web.png) Web console in a tab | ![Serial port](docs/screenshots/en-serial.png) Serial port console |
 
 ### Install
-1. Download `LoggedIn_x.y.z_x64-setup.exe` from the [Releases](https://github.com/Kyriann/LoggedIn/releases/latest).
+1. Download `LoggedIn_x.y.z_x64-setup.exe` from the [Releases](https://github.com/Kyriann/LoggedIn/releases/latest). This project uses the [SignPath Foundation](https://signpath.org/) for code signing (application pending, see the [code signing policy](CODE_SIGNING_POLICY.md)).
 2. Run it. The .exe is not code-signed yet: if Windows SmartScreen shows up, click **More info** then **Run anyway**.
 3. On first launch, create your **master password**. It cannot be recovered: keep it somewhere safe.
 
