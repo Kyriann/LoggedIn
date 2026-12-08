@@ -181,6 +181,9 @@ export function SettingsDialog({ settings, onChange, onClose, notify }: Props) {
                   {[15, 30, 60, 120].map((n) => <option key={n} value={n}>{tr("Toutes les {n} s", { n })}</option>)}
                 </select>
               </Row>
+              <Row label={tr("Agent SSH")} hint={tr("Essaie les clés de l'agent OpenSSH de Windows ou de Pageant. Les clés restent dans l'agent, il n'est jamais transmis au serveur.")}>
+                <Toggle value={settings.sshAgent} onChange={(v) => set("sshAgent", v)} />
+              </Row>
               <Row label={tr("Délai de connexion")}>
                 <select value={settings.sshTimeout} onChange={(e) => set("sshTimeout", Number(e.target.value))}>
                   {[5, 10, 15, 30, 60].map((n) => <option key={n} value={n}>{tr("{n} secondes", { n })}</option>)}
@@ -199,6 +202,7 @@ export function SettingsDialog({ settings, onChange, onClose, notify }: Props) {
                   ))}
                 </div>
               </Row>
+              <Row label={tr("Partager le presse-papiers")} hint={tr("Copier-coller de texte entre ce PC et le serveur, dans l'onglet comme dans la fenêtre Windows. À désactiver pour un serveur non fiable.")}><Toggle value={settings.rdp.clipboard} onChange={(v) => setRdp("clipboard", v)} /></Row>
               <p className="settings-sub">{tr("Options de la fenêtre Windows")}</p>
               <Row label={tr("Plein écran")}><Toggle value={settings.rdp.fullscreen} onChange={(v) => setRdp("fullscreen", v)} /></Row>
               <Row label={tr("Résolution")}>
@@ -213,7 +217,6 @@ export function SettingsDialog({ settings, onChange, onClose, notify }: Props) {
                 </select>
               </Row>
               <Row label={tr("Utiliser tous les écrans")}><Toggle value={settings.rdp.multimon} onChange={(v) => setRdp("multimon", v)} /></Row>
-              <Row label={tr("Partager le presse-papiers")}><Toggle value={settings.rdp.clipboard} onChange={(v) => setRdp("clipboard", v)} /></Row>
               <Row label={tr("Partager les lecteurs locaux")}><Toggle value={settings.rdp.drives} onChange={(v) => setRdp("drives", v)} /></Row>
               <Row label={tr("Partager les imprimantes")}><Toggle value={settings.rdp.printers} onChange={(v) => setRdp("printers", v)} /></Row>
               <Row label={tr("Son")}>

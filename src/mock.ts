@@ -9,9 +9,10 @@ let folders: Folder[] = [
     id: "prod",
     name: "Production",
     connections: [
-      { id: "srv-ad01", name: "SRV-AD01", protocol: "rdp", host: "10.0.0.10", port: 3389, username: "CORP\\admin", description: "Contrôleur de domaine", hasPassword: true, hasPrivateKey: false },
+      { id: "srv-ad01", name: "SRV-AD01", protocol: "rdp", host: "10.0.0.10", port: 3389, username: "CORP\\admin", description: "Contrôleur de domaine", hasPassword: true, hasPrivateKey: false, mac: "00:1A:2B:3C:4D:5E" },
       { id: "web-prod-01", name: "web-prod-01", protocol: "ssh", host: "10.0.1.21", port: 22, username: "admin", description: "Serveur web Nginx", hasPassword: false, hasPrivateKey: true, fingerprint: "SHA256:q1Y8m0bVd3cJx9kE2t4Pz7wR5nH6uL0aG3fS8vB1iKo" },
-      { id: "db-prod-01", name: "db-prod-01", protocol: "ssh", host: "10.0.1.30", port: 22, username: "admin", description: "PostgreSQL 17", hasPassword: false, hasPrivateKey: false },
+      { id: "db-prod-01", name: "db-prod-01", protocol: "ssh", host: "10.0.1.30", port: 22, username: "admin", description: "PostgreSQL 17", hasPassword: false, hasPrivateKey: false, jumpId: "bastion", jumpName: "bastion" },
+      { id: "bastion", name: "bastion", protocol: "ssh", host: "203.0.113.10", port: 22, username: "admin", description: "Point d'entrée SSH", hasPassword: false, hasPrivateKey: true },
     ],
   },
   {
@@ -19,6 +20,9 @@ let folders: Folder[] = [
     name: "Recette",
     connections: [
       { id: "srv-app-rec", name: "SRV-APP-REC", protocol: "rdp", host: "10.10.0.15", port: 3389, username: "REC\\admin", description: "Serveur applicatif", hasPassword: true, hasPrivateKey: false },
+      { id: "ilo-srv01", name: "ilo-srv01", protocol: "web", host: "https://ilo-srv01.corp.local", port: 443, username: "Administrator", description: "Console de gestion du serveur", hasPassword: true, hasPrivateKey: false },
+      { id: "sw-core", name: "sw-core-01", protocol: "telnet", host: "10.10.0.2", port: 23, username: null, description: "Switch de cœur (ancien)", hasPassword: false, hasPrivateKey: false },
+      { id: "console-com3", name: "console-onduleur", protocol: "serial", host: "COM3", port: 0, baud: 9600, username: null, description: "Port console de l'onduleur", hasPassword: false, hasPrivateKey: false },
       { id: "kiosk", name: "kiosk-accueil", protocol: "vnc", host: "10.10.2.40", port: 5900, username: null, description: "Borne d'accueil", hasPassword: false, hasPrivateKey: false },
     ],
   },
@@ -33,9 +37,7 @@ let snippets: Snippet[] = [
   { id: "s3", name: "Derniers journaux", command: "journalctl -n 50 --no-pager" },
 ];
 
-let mockEmit: ((e: SshEvent) => void) | undefined;
-let mockPrompt = "";
-let mockLine = "";
+const mockSessions = new Map<string, { emit: (e: SshEvent) => void; prompt: string; line: string }>();
 
 const delay = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 150));
 const guard = () => {
@@ -86,6 +88,10 @@ export const mock = {
       hasPrivateKey: false,
       favorite,
       tunnels: input.tunnels ?? [],
+      jumpId: input.jumpId ?? null,
+      baud: input.baud ?? null,
+      mac: input.mac?.trim().toUpperCase().replace(/-/g, ":") || null,
+      jumpName: folders.flatMap((f) => f.connections).find((j) => j.id === input.jumpId)?.name ?? null,
     };
     folders.find((f) => f.id === input.folderId)?.connections.push(c);
   },
@@ -132,31 +138,74 @@ export const mock = {
     return { imported: 0, skipped: 0 };
   },
   // Session SSH simulée : uniquement pour l'aperçu dans un navigateur.
+  async discoverScan(range: string, ports: number[]) {
+    guard();
+    await new Promise((r) => setTimeout(r, 600));
+    const prefix = range.split("/")[0].split(".").slice(0, 3).join(".");
+    const all = [
+      { host: `${prefix}.10`, ports: [3389] },
+      { host: `${prefix}.21`, ports: [22] },
+      { host: `${prefix}.30`, ports: [22] },
+      { host: `${prefix}.42`, ports: [22, 5900] },
+      { host: `${prefix}.57`, ports: [3389, 5900] },
+    ];
+    return all.map((f) => ({ ...f, ports: f.ports.filter((p) => ports.includes(p)) })).filter((f) => f.ports.length);
+  },
+  async discoverAd() {
+    guard();
+    await new Promise((r) => setTimeout(r, 600));
+    return [
+      { host: "srv-ad01.corp.local", name: "SRV-AD01", ports: [3389], os: "Windows Server 2022 Standard", description: "Contrôleur de domaine" },
+      { host: "srv-files.corp.local", name: "SRV-FILES", ports: [3389], os: "Windows Server 2019 Standard", description: "Serveur de fichiers" },
+      { host: "srv-sql01.corp.local", name: "SRV-SQL01", ports: [3389], os: "Windows Server 2022 Datacenter", description: null },
+      { host: "lnx-web02.corp.local", name: "LNX-WEB02", ports: [22], os: "Ubuntu 24.04", description: "Samba joint au domaine" },
+    ];
+  },
+  async sshGenerateKey(comment: string) {
+    guard();
+    const rnd = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(51)))).slice(0, 68);
+    return {
+      privateKey: `-----BEGIN OPENSSH PRIVATE KEY-----\n(démo)\n-----END OPENSSH PRIVATE KEY-----\n`,
+      publicKey: `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI${rnd} ${comment}`,
+      fingerprint: "SHA256:" + rnd.slice(0, 43),
+    };
+  },
+  async sshPublicKey() {
+    guard();
+    return "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDemoDemoDemoDemoDemoDemoDemoDemoDemoDemo loggedin";
+  },
   async sshOpen(connectionId: string, onEvent: (e: SshEvent) => void) {
     await delay(null);
     const c = folders.flatMap((f) => f.connections).find((x) => x.id === connectionId);
     const enc = (t: string) => btoa(unescape(encodeURIComponent(t)));
-    const prompt = `\x1b[32m${c?.username ?? "admin"}@${c?.name}\x1b[0m:\x1b[34m~\x1b[0m$ `;
-    mockPrompt = prompt;
-    mockEmit = onEvent;
+    const prompt = c?.protocol === "serial" ? "UPS> " : c?.protocol === "telnet" ? `${c.name}# ` : `\x1b[32m${c?.username ?? "admin"}@${c?.name}\x1b[0m:\x1b[34m~\x1b[0m$ `;
+    const sessionId = crypto.randomUUID();
+    mockSessions.set(sessionId, { emit: onEvent, prompt, line: "" });
     const tunnels = (c?.tunnels ?? []).map((t) => ({ ...t, error: null }));
+    if (c?.protocol === "serial" || c?.protocol === "telnet") {
+      const banner = c.protocol === "serial" ? "\r\nConsole série prête (9600 8N1)\r\n" : "\x1b[33mTelnet n'est pas chiffré : n'y tapez pas de mot de passe sensible sur un réseau non maîtrisé.\x1b[0m\r\n\r\nUser Access Verification\r\n\r\n";
+      onEvent({ type: "data", data: enc(banner + prompt) });
+      return { sessionId, tunnels };
+    }
     onEvent({ type: "data", data: enc(`Linux ${c?.name} 6.8.0-49-generic x86_64\r\n\r\nLast login: Tue Dec  8 09:41:02 2026 from 10.0.0.5\r\n` + prompt) });
-    return { sessionId: "mock-session", tunnels };
+    return { sessionId, tunnels };
   },
-  async sshWrite(_id: string, data: string) {
+  async sshWrite(id: string, data: string) {
+    const m = mockSessions.get(id);
+    if (!m) return;
     const enc = (t: string) => btoa(unescape(encodeURIComponent(t)));
     if (data === "\r") {
-      const cmd = mockLine.trim();
-      mockLine = "";
+      const cmd = m.line.trim();
+      m.line = "";
       const out: Record<string, string> = {
         "uptime": " 10:21:44 up 12 days,  3:07,  1 user,  load average: 0.08, 0.05, 0.01",
         "df -h /": "Filesystem      Size  Used Avail Use% Mounted on\r\n/dev/sda1        80G   31G   46G  41% /",
         "systemctl is-active nginx": "\x1b[32mactive\x1b[0m",
       };
-      mockEmit?.({ type: "data", data: enc("\r\n" + (cmd ? (out[cmd] ?? `${cmd}: commande simulée`) + "\r\n" : "") + mockPrompt) });
+      m.emit({ type: "data", data: enc("\r\n" + (cmd ? (out[cmd] ?? `${cmd}: commande simulée`) + "\r\n" : "") + m.prompt) });
     } else {
-      mockLine += data;
-      mockEmit?.({ type: "data", data: enc(data) });
+      m.line += data;
+      m.emit({ type: "data", data: enc(data) });
     }
   },
   async listCredentials() {
@@ -255,7 +304,7 @@ export const mock = {
   },
   async checkHosts() {
     await delay(null);
-    return Object.fromEntries(folders.flatMap((f) => f.connections).map((c, i) => [c.id, i % 4 === 3 ? null : 2 + i * 3]));
+    return Object.fromEntries(folders.flatMap((f) => f.connections).filter((c) => c.protocol !== "serial").map((c, i) => [c.id, i % 4 === 3 ? null : 2 + i * 3]));
   },
   async rdpLaunch() {
     await delay(null);

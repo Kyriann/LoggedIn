@@ -1,15 +1,19 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { RadioTower } from "lucide-react";
+import { broadcast, useBroadcast } from "../broadcast";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { api, errorMessage } from "../api";
-import type { Settings } from "../types";
+import type { Settings, SshEvent } from "../types";
 import { tr } from "../i18n";
 
 export type SessionStatus = "connecting" | "connected" | "closed" | "error";
 
 interface Props {
   connectionId: string;
+  /** SSH par défaut ; Telnet et série utilisent le même terminal. */
+  protocol?: "ssh" | "telnet" | "serial";
   active: boolean;
   settings: Settings;
   onStatus: (status: SessionStatus, message?: string) => void;
@@ -34,13 +38,15 @@ function decode(b64: string): Uint8Array {
 }
 
 /** Terminal SSH : xterm.js côté interface, russh côté Rust. */
-export function Terminal({ connectionId, active, settings, onStatus, onSession }: Props) {
+export function Terminal({ connectionId, protocol = "ssh", active, settings, onStatus, onSession }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const term = useRef<XTerm>(null);
   const fit = useRef<FitAddon>(null);
   const statusRef = useRef(onStatus);
   const sessionRef = useRef(onSession);
   const opts = useRef(settings);
+  const [liveId, setLiveId] = useState<string>();
+  const bc = useBroadcast();
   useEffect(() => {
     statusRef.current = onStatus;
     sessionRef.current = onSession;
@@ -68,19 +74,27 @@ export function Terminal({ connectionId, active, settings, onStatus, onSession }
     t.writeln(`\x1b[90m${tr("Connexion en cours…")}\x1b[0m`);
     statusRef.current("connecting");
 
-    api
-      .sshOpen(connectionId, t.cols, t.rows, (e) => {
+    const onEvent = (e: SshEvent) => {
         if (disposed) return;
         if (e.type === "data") t.write(decode(e.data));
         else {
           t.writeln(`\r\n\x1b[90m— ${e.reason ?? tr("Connexion fermée")} —\x1b[0m`);
+          if (sessionId) broadcast.unregister(sessionId);
+          setLiveId(undefined);
           statusRef.current("closed", e.reason ?? undefined);
           sessionRef.current?.(undefined);
         }
-      })
+      };
+    const opening =
+      protocol === "ssh"
+        ? api.sshOpen(connectionId, t.cols, t.rows, onEvent)
+        : api.termOpen(connectionId, t.cols, t.rows, onEvent).then((id) => ({ sessionId: id, tunnels: [] }));
+    opening
       .then(({ sessionId: id, tunnels }) => {
         if (disposed) return void api.sshClose(id);
         sessionId = id;
+        setLiveId(id);
+        broadcast.register(id);
         // La taille a pu changer pendant la connexion : on la renvoie au serveur.
         f.fit();
         api.sshResize(id, t.cols, t.rows);
@@ -97,7 +111,7 @@ export function Terminal({ connectionId, active, settings, onStatus, onSession }
         statusRef.current("error", errorMessage(err));
       });
 
-    const input = t.onData((d) => sessionId && api.sshWrite(sessionId, d));
+    const input = t.onData((d) => sessionId && broadcast.send(sessionId, d));
     const selection = t.onSelectionChange(() => {
       const text = t.getSelection();
       if (opts.current.copyOnSelect && text) navigator.clipboard.writeText(text).catch(() => {});
@@ -114,7 +128,7 @@ export function Terminal({ connectionId, active, settings, onStatus, onSession }
       navigator.clipboard
         .readText()
         .then((text) => {
-          if (sessionId && text) api.sshWrite(sessionId, text);
+          if (sessionId && text) broadcast.send(sessionId, text);
         })
         .catch(() => {});
     };
@@ -133,7 +147,10 @@ export function Terminal({ connectionId, active, settings, onStatus, onSession }
       selection.dispose();
       el.removeEventListener("contextmenu", onContextMenu);
       resize.dispose();
-      if (sessionId) api.sshClose(sessionId);
+      if (sessionId) {
+        broadcast.unregister(sessionId);
+        api.sshClose(sessionId);
+      }
       sessionRef.current?.(undefined);
       t.dispose();
     };
@@ -161,5 +178,18 @@ export function Terminal({ connectionId, active, settings, onStatus, onSession }
     }
   }, [active]);
 
-  return <div className="terminal" ref={host} />;
+  const sharing = bc.enabled && !!liveId && !broadcast.isExcluded(liveId);
+  return (
+    <div className={`terminal${sharing ? " broadcasting" : ""}`} ref={host}>
+      {bc.enabled && liveId && (
+        <button
+          className={`broadcast-chip${sharing ? " on" : ""}`}
+          title={sharing ? tr("Exclure ce terminal de la saisie simultanée") : tr("Inclure ce terminal dans la saisie simultanée")}
+          onClick={() => broadcast.toggleExcluded(liveId)}
+        >
+          <RadioTower size={12} /> {sharing ? tr("Saisie simultanée") : tr("Exclu")}
+        </button>
+      )}
+    </div>
+  );
 }

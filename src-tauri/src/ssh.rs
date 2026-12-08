@@ -45,6 +45,8 @@ pub struct SshTarget {
     pub keepalive_secs: u64,
     /// Délai maximal de connexion en secondes.
     pub timeout_secs: u64,
+    /// Essayer les clés de l'agent SSH du système (OpenSSH, Pageant).
+    pub use_agent: bool,
 }
 
 #[derive(Debug)]
@@ -92,38 +94,86 @@ pub type SshHandle = Arc<AsyncMutex<client::Handle<Handler>>>;
 
 pub struct Connected {
     pub fingerprint: String,
+    /// Empreinte du bastion, s'il y en a un.
+    pub jump_fingerprint: Option<String>,
+    /// Session vers le bastion, gardée ouverte tant que la session passe par lui.
+    pub jump: Option<Arc<client::Handle<Handler>>>,
     pub input: mpsc::UnboundedSender<SshInput>,
     /// Connexion SSH, réutilisée pour ouvrir des canaux SFTP.
     pub handle: SshHandle,
 }
 
-pub async fn connect(target: SshTarget, cols: u32, rows: u32, events: Channel<SshEvent>) -> Result<Connected, ConnectError> {
-    let seen = Arc::new(std::sync::Mutex::new(None));
-    let handler = Handler { expected: target.known_fingerprint.clone(), seen: seen.clone() };
-    let config = Arc::new(client::Config {
+fn client_config(t: &SshTarget) -> Arc<client::Config> {
+    Arc::new(client::Config {
         inactivity_timeout: None,
-        keepalive_interval: (target.keepalive_secs > 0).then(|| Duration::from_secs(target.keepalive_secs)),
+        keepalive_interval: (t.keepalive_secs > 0).then(|| Duration::from_secs(t.keepalive_secs)),
         ..Default::default()
-    });
+    })
+}
 
-    let addr = (target.host.as_str(), target.port);
-    let connecting = tokio::time::timeout(Duration::from_secs(target.timeout_secs.clamp(3, 120)), client::connect(config, addr, handler));
-    let mut session = match connecting.await {
-        Err(_) => return Err(ConnectError::Other(format!("Délai dépassé en se connectant à {}:{}.", target.host, target.port))),
+/// Établit une session authentifiée vers `t`, directement ou à travers `via` (bastion).
+/// Renvoie la session et l'empreinte du serveur.
+async fn establish(t: &SshTarget, via: Option<&client::Handle<Handler>>) -> Result<(client::Handle<Handler>, String), ConnectError> {
+    let seen = Arc::new(std::sync::Mutex::new(None));
+    let handler = Handler { expected: t.known_fingerprint.clone(), seen: seen.clone() };
+    let config = client_config(t);
+    let timeout = Duration::from_secs(t.timeout_secs.clamp(3, 120));
+    let timed_out = || ConnectError::Other(format!("Délai dépassé en se connectant à {}:{}.", t.host, t.port));
+    let connecting = async {
+        match via {
+            None => client::connect(config, (t.host.as_str(), t.port), handler).await,
+            Some(jump) => {
+                // Canal « direct-tcpip » ouvert par le bastion vers la cible : le
+                // chiffrement SSH reste de bout en bout entre ce PC et la cible.
+                let channel = jump
+                    .channel_open_direct_tcpip(t.host.clone(), u32::from(t.port), "127.0.0.1", 0)
+                    .await?;
+                client::connect_stream(config, channel.into_stream(), handler).await
+            }
+        }
+    };
+    let mut session = match tokio::time::timeout(timeout, connecting).await {
+        Err(_) => return Err(timed_out()),
         Ok(Ok(s)) => s,
         Ok(Err(e)) => {
             let got = seen.lock().unwrap().clone();
-            return Err(match (target.known_fingerprint, got) {
+            return Err(match (t.known_fingerprint.clone(), got) {
                 (Some(expected), Some(got)) if expected != got => ConnectError::HostKeyMismatch { expected, got },
-                _ => ConnectError::Other(format!("Connexion impossible à {}:{} : {e}", target.host, target.port)),
+                _ => ConnectError::Other(format!("Connexion impossible à {}:{} : {e}", t.host, t.port)),
             });
         }
     };
     let fingerprint = seen.lock().unwrap().clone().unwrap_or_default();
-
-    if !authenticate(&mut session, &target).await? {
+    if !authenticate(&mut session, t).await? {
         return Err(ConnectError::Auth);
     }
+    Ok((session, fingerprint))
+}
+
+/// Préfixe les erreurs du bastion pour qu'on sache quel saut a échoué.
+fn on_jump(e: ConnectError) -> ConnectError {
+    match e {
+        ConnectError::HostKeyMismatch { .. } => ConnectError::Other(format!("Bastion : {e}")),
+        ConnectError::Auth => ConnectError::Other("Bastion : authentification refusée, vérifiez sa fiche.".into()),
+        ConnectError::Other(m) => ConnectError::Other(format!("Bastion : {m}")),
+    }
+}
+
+pub async fn connect(
+    target: SshTarget,
+    jump: Option<SshTarget>,
+    cols: u32,
+    rows: u32,
+    events: Channel<SshEvent>,
+) -> Result<Connected, ConnectError> {
+    let (jump_session, jump_fingerprint) = match &jump {
+        Some(j) => {
+            let (s, fp) = establish(j, None).await.map_err(on_jump)?;
+            (Some(Arc::new(s)), Some(fp))
+        }
+        None => (None, None),
+    };
+    let (session, fingerprint) = establish(&target, jump_session.as_deref()).await?;
 
     let channel = session.channel_open_session().await.map_err(|e| ConnectError::Other(e.to_string()))?;
     channel
@@ -158,7 +208,7 @@ pub async fn connect(target: SshTarget, cols: u32, rows: u32, events: Channel<Ss
         let _ = events.send(SshEvent::Closed { reason });
     });
 
-    Ok(Connected { fingerprint, input: tx, handle })
+    Ok(Connected { fingerprint, jump_fingerprint, jump: jump_session, input: tx, handle })
 }
 
 async fn authenticate(session: &mut client::Handle<Handler>, t: &SshTarget) -> Result<bool, ConnectError> {
@@ -178,16 +228,21 @@ async fn authenticate(session: &mut client::Handle<Handler>, t: &SshTarget) -> R
         }
     }
 
+    // 2. Agent SSH du système (sans transfert d'agent vers le serveur).
+    if t.use_agent && agent_auth(session, &t.username).await {
+        return Ok(true);
+    }
+
     let Some(password) = t.password.as_deref().filter(|p| !p.is_empty()) else {
         return Ok(false);
     };
 
-    // 2. Mot de passe.
+    // 3. Mot de passe.
     if session.authenticate_password(&t.username, password).await.map_err(err)?.success() {
         return Ok(true);
     }
 
-    // 3. Keyboard-interactive (certains serveurs n'acceptent que cette méthode).
+    // 4. Keyboard-interactive (certains serveurs n'acceptent que cette méthode).
     let mut res = session
         .authenticate_keyboard_interactive_start(&t.username, None)
         .await
@@ -203,6 +258,90 @@ async fn authenticate(session: &mut client::Handle<Handler>, t: &SshTarget) -> R
         }
     }
     Ok(false)
+}
+
+/// Nombre maximal de clés de l'agent proposées : les serveurs coupent souvent
+/// après 6 essais (MaxAuthTries), il faut garder une place pour le mot de passe.
+const AGENT_MAX_KEYS: usize = 4;
+
+/// Authentification par l'agent SSH du système : l'agent OpenSSH (tube nommé
+/// sous Windows, `SSH_AUTH_SOCK` ailleurs), puis Pageant sous Windows.
+/// Les clés privées restent dans l'agent : seules des signatures sont demandées.
+async fn agent_auth(session: &mut client::Handle<Handler>, user: &str) -> bool {
+    use russh::keys::agent::client::AgentClient;
+    #[cfg(windows)]
+    {
+        if let Ok(mut a) = AgentClient::connect_named_pipe(r"\\.\pipe\openssh-ssh-agent").await
+            && try_agent(session, user, &mut a).await
+        {
+            return true;
+        }
+        if let Ok(mut a) = AgentClient::connect_pageant().await
+            && try_agent(session, user, &mut a).await
+        {
+            return true;
+        }
+    }
+    #[cfg(unix)]
+    if let Ok(mut a) = AgentClient::connect_env().await
+        && try_agent(session, user, &mut a).await
+    {
+        return true;
+    }
+    false
+}
+
+async fn try_agent<S>(session: &mut client::Handle<Handler>, user: &str, agent: &mut russh::keys::agent::client::AgentClient<S>) -> bool
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send,
+{
+    use russh::keys::agent::AgentIdentity;
+    let Ok(Ok(ids)) = tokio::time::timeout(Duration::from_secs(5), agent.request_identities()).await else {
+        return false;
+    };
+    let hash = session.best_supported_rsa_hash().await.ok().flatten().flatten();
+    let keys = ids.into_iter().filter_map(|id| match id {
+        AgentIdentity::PublicKey { key, .. } => Some(key),
+        _ => None,
+    });
+    for key in keys.take(AGENT_MAX_KEYS) {
+        match session.authenticate_publickey_with(user, key, hash, agent).await {
+            Ok(r) if r.success() => return true,
+            Ok(_) => {}
+            Err(_) => return false,
+        }
+    }
+    false
+}
+
+/// Clé générée : privée au format OpenSSH, publique sur une ligne (authorized_keys).
+pub struct GeneratedKey {
+    pub private_key: zeroize::Zeroizing<String>,
+    pub public_key: String,
+    pub fingerprint: String,
+}
+
+/// Génère une paire de clés Ed25519 à partir de l'aléa du système.
+pub fn generate_key(comment: &str) -> Result<GeneratedKey, String> {
+    use rand::RngCore;
+    use russh::keys::ssh_key::{private::Ed25519Keypair, LineEnding, PrivateKey};
+    let comment: String = comment.chars().filter(|c| !c.is_control()).take(100).collect();
+    let mut seed = zeroize::Zeroizing::new([0u8; 32]);
+    rand::rngs::OsRng.fill_bytes(&mut *seed);
+    let mut key = PrivateKey::from(Ed25519Keypair::from_seed(&seed));
+    key.set_comment(comment.trim());
+    let private_key = key.to_openssh(LineEnding::LF).map_err(|e| e.to_string())?;
+    Ok(GeneratedKey {
+        private_key: zeroize::Zeroizing::new(private_key.to_string()),
+        public_key: key.public_key().to_openssh().map_err(|e| e.to_string())?,
+        fingerprint: key.fingerprint(HashAlg::Sha256).to_string(),
+    })
+}
+
+/// Clé publique (ligne authorized_keys) d'une clé privée enregistrée.
+pub fn public_key_of(pem: &str, passphrase: Option<&str>) -> Result<String, String> {
+    let key = decode_secret_key(pem, passphrase).map_err(|e| format!("Clé privée illisible : {e}"))?;
+    key.public_key().to_openssh().map_err(|e| e.to_string())
 }
 
 /// Tests contre un vrai serveur SSH (lancés à la main) :
@@ -224,6 +363,7 @@ mod live_tests {
             known_fingerprint: fp,
             keepalive_secs: 30,
             timeout_secs: 10,
+            use_agent: false,
         }
     }
 
@@ -239,7 +379,7 @@ mod live_tests {
             }
             Ok(())
         });
-        let c = connect(t, 80, 24, channel).await?;
+        let c = connect(t, None, 80, 24, channel).await?;
         c.input.send(SshInput::Data(b"echo resultat-$((40+2))\n".to_vec())).unwrap();
         for _ in 0..50 {
             tokio::time::sleep(Duration::from_millis(100)).await;
@@ -271,5 +411,75 @@ mod live_tests {
         let key = std::fs::read_to_string("/tmp/sshtest/userkey").unwrap();
         let (_, text) = run_echo(target(Some("phrase123"), Some(key), None)).await.unwrap();
         assert!(text.contains("resultat-42"), "{text}");
+    }
+
+    /// Rebond : la cible est jointe à travers le bastion (ici le même serveur).
+    #[tokio::test]
+    #[ignore]
+    async fn ssh_live_agent_and_generated_key() {
+        // Clé générée, autorisée chez tester, chargée dans un ssh-agent de test.
+        let k = generate_key("test agent").unwrap();
+        assert_eq!(public_key_of(&k.private_key, None).unwrap(), k.public_key);
+        let dir = tempfile::tempdir().unwrap();
+        let key_path = dir.path().join("id");
+        std::fs::write(&key_path, k.private_key.as_bytes()).unwrap();
+        std::fs::set_permissions(&key_path, std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
+        let auth = "/home/tester/.ssh/authorized_keys";
+        let before = std::fs::read_to_string(auth).unwrap_or_default();
+        std::fs::write(auth, format!("{before}{}\n", k.public_key)).unwrap();
+        let sock = dir.path().join("agent.sock");
+        let mut agent = std::process::Command::new("ssh-agent").arg("-D").arg("-a").arg(&sock).spawn().unwrap();
+        std::thread::sleep(Duration::from_millis(500));
+        let added = std::process::Command::new("ssh-add").arg(&key_path).env("SSH_AUTH_SOCK", &sock).status().unwrap();
+        assert!(added.success());
+        unsafe { std::env::set_var("SSH_AUTH_SOCK", &sock) };
+
+        let mut t = target(None, None, None);
+        t.use_agent = true;
+        let res = run_echo(t).await;
+        let mut t = target(None, None, None);
+        t.use_agent = false;
+        let without = run_echo(t).await;
+
+        let _ = agent.kill();
+        let _ = agent.wait();
+        std::fs::write(auth, before).unwrap();
+        assert!(res.unwrap().1.contains("resultat-42"), "l'agent doit authentifier");
+        assert!(matches!(without, Err(ConnectError::Auth)));
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn ssh_live_through_jump_host() {
+        let out = Arc::new(Mutex::new(Vec::<u8>::new()));
+        let sink = out.clone();
+        let channel = Channel::new(move |body| {
+            if let tauri::ipc::InvokeResponseBody::Json(j) = body {
+                let v: serde_json::Value = serde_json::from_str(&j).unwrap();
+                if let Some(d) = v["data"].as_str() {
+                    sink.lock().unwrap().extend(B64.decode(d).unwrap());
+                }
+            }
+            Ok(())
+        });
+        let jump = target(Some("Test1234!"), None, None);
+        let c = connect(target(Some("Test1234!"), None, None), Some(jump), 80, 24, channel).await.unwrap();
+        assert!(c.jump_fingerprint.as_deref().is_some_and(|f| f.starts_with("SHA256:")));
+        c.input.send(SshInput::Data(b"echo via-bastion-$((6*7)) $SSH_CLIENT\n".to_vec())).unwrap();
+        for _ in 0..50 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            if String::from_utf8_lossy(&out.lock().unwrap()).contains("via-bastion-42") {
+                break;
+            }
+        }
+        let text = String::from_utf8_lossy(&out.lock().unwrap()).to_string();
+        assert!(text.contains("via-bastion-42"), "{text}");
+        // Mauvais mot de passe sur le bastion : erreur explicite.
+        let channel = Channel::new(|_| Ok(()));
+        let err = connect(target(Some("Test1234!"), None, None), Some(target(Some("mauvais"), None, None)), 80, 24, channel)
+            .await
+            .err()
+            .unwrap();
+        assert!(err.to_string().starts_with("Bastion"), "{err}");
     }
 }

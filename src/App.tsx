@@ -1,4 +1,4 @@
-import { Columns2, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
+import { AppWindow, Columns2, Radar, RadioTower, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage, loadSettings, storeSettings } from "./api";
 import type { Connection, Folder, Settings, VaultStatus } from "./types";
@@ -14,12 +14,16 @@ import { VaultPanel } from "./components/VaultPanel";
 import { CredentialsDialog } from "./components/CredentialsDialog";
 import { SnippetsDialog } from "./components/SnippetsDialog";
 import { HistoryDialog } from "./components/HistoryDialog";
+import { DiscoverDialog } from "./components/DiscoverDialog";
 import { APP_VERSION, checkForUpdate, type UpdateInfo } from "./updater";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Logo } from "./components/Logo";
 import { tr } from "./i18n";
+import { broadcast, useBroadcast } from "./broadcast";
 
 const TABS_KEY = "loggedin.tabs";
+/** Fenêtre détachée : une seule connexion, sans barre latérale. */
+const DETACHED = new URLSearchParams(window.location.search).get("detached");
 const RECENTS_KEY = "loggedin.recents";
 
 type Dialog =
@@ -29,6 +33,7 @@ type Dialog =
   | { kind: "credentials" }
   | { kind: "snippets" }
   | { kind: "history" }
+  | { kind: "discover" }
   | { kind: "settings" }
   | null;
 
@@ -37,6 +42,8 @@ export default function App() {
   const [folders, setFolders] = useState<Folder[]>([]);
   const [tabIds, setTabIds] = useState<string[]>([]);
   const [activeId, setActiveId] = useState<string>();
+  /** Connexion sélectionnée dans l'arbre (un clic) : affichée dans le panneau, sans ouvrir d'onglet. */
+  const [selectedId, setSelectedId] = useState<string>();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [toast, setToast] = useState<string>();
@@ -46,6 +53,7 @@ export default function App() {
   const [snippetsVersion, setSnippetsVersion] = useState(0);
   const [availability, setAvailability] = useState<Record<string, number | null>>({});
   const [splitId, setSplitId] = useState<string>();
+  const bc = useBroadcast();
   const [focusedPane, setFocusedPane] = useState<"main" | "split">("main");
   const [startSignals, setStartSignals] = useState<Record<string, number>>({});
   /** État des sessions, pour confirmer la fermeture d'un onglet connecté. */
@@ -65,7 +73,7 @@ export default function App() {
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const [updating, setUpdating] = useState<number | null | undefined>(undefined);
   useEffect(() => {
-    if (!settings.autoUpdate) return;
+    if (!settings.autoUpdate || DETACHED) return;
     // Vérification discrète quelques secondes après le lancement.
     const t = setTimeout(() => checkForUpdate().then(setUpdate).catch(() => {}), 4000);
     return () => clearTimeout(t);
@@ -90,6 +98,12 @@ export default function App() {
   useEffect(() => {
     if (!status?.unlocked) return;
     refresh().then(() => {
+      if (DETACHED) {
+        setTabIds((t) => (t.length ? t : [DETACHED]));
+        setActiveId((a) => a ?? DETACHED);
+        setStartSignals((s) => (s[DETACHED] ? s : { ...s, [DETACHED]: 1 }));
+        return;
+      }
       // Rouvre les onglets de la dernière fois (sans se reconnecter).
       if (!loadSettings().restoreTabs) return;
       const saved: string[] = JSON.parse(localStorage.getItem(TABS_KEY) ?? "[]");
@@ -100,7 +114,7 @@ export default function App() {
 
   // Mémorise les onglets ouverts (uniquement leurs identifiants).
   useEffect(() => {
-    if (status?.unlocked && folders.length) localStorage.setItem(TABS_KEY, JSON.stringify(tabIds.filter((id) => folders.some((f) => f.connections.some((c) => c.id === id)))));
+    if (status?.unlocked && folders.length && !DETACHED) localStorage.setItem(TABS_KEY, JSON.stringify(tabIds.filter((id) => folders.some((f) => f.connections.some((c) => c.id === id)))));
   }, [tabIds, folders, status?.unlocked]);
 
   // Thème, couleur d'accent et taille de l'interface.
@@ -123,12 +137,19 @@ export default function App() {
   const byId = useMemo(() => new Map(all.map((c) => [c.id, c])), [all]);
   const tabs = tabIds.map((id) => byId.get(id)).filter((c): c is Connection => !!c);
   const active = activeId ? byId.get(activeId) : undefined;
-  const activeFolder = folders.find((f) => f.connections.some((c) => c.id === activeId));
+  const infoConn = (selectedId ? byId.get(selectedId) : undefined) ?? active;
+  const infoFolder = folders.find((f) => f.connections.some((c) => c.id === infoConn?.id));
 
   const open = (c: Connection) => {
     setTabIds((t) => (t.includes(c.id) ? t : [...t, c.id]));
     setActiveId(c.id);
+    setSelectedId(c.id);
     setPaletteOpen(false);
+  };
+  /** Un clic dans l'arbre : sélectionne (et affiche l'onglet s'il est déjà ouvert). */
+  const select = (c: Connection) => {
+    setSelectedId(c.id);
+    if (tabIds.includes(c.id)) setActiveId(c.id);
   };
 
   const [recentIds, setRecentIds] = useState<string[]>(() => {
@@ -193,6 +214,62 @@ export default function App() {
         setSplitId(undefined);
       } else setActiveId(next[Math.max(0, i - 1)]);
     }
+  };
+
+  const lockedLocally = useCallback(() => {
+    setDialog(null);
+    setFolders([]);
+    setTabIds([]);
+    setActiveId(undefined);
+    live.current = {};
+    setStatus({ exists: true, unlocked: false });
+  }, []);
+  // Verrouillé depuis une autre fenêtre : celle-ci se verrouille aussi.
+  useEffect(() => api.onVaultLocked(lockedLocally), [lockedLocally]);
+
+  /** Déplace un onglet (glisser-déposer) avant l'onglet `beforeId`. */
+  const moveTab = (id: string, beforeId: string) =>
+    setTabIds((t) => {
+      if (id === beforeId) return t;
+      const rest = t.filter((x) => x !== id);
+      const i = rest.indexOf(beforeId);
+      const at = t.indexOf(id) < t.indexOf(beforeId) ? i + 1 : i;
+      rest.splice(at, 0, id);
+      return rest;
+    });
+  /** Ouvre l'onglet dans sa propre fenêtre et le ferme ici. */
+  const detach = async (id: string) => {
+    try {
+      await api.detachTab(id);
+      close(id, true);
+    } catch (e) {
+      notify(errorMessage(e));
+    }
+  };
+  const tabDrag = useRef<{ id: string; x: number; y: number; moved: boolean }>(null);
+  const [draggingTab, setDraggingTab] = useState<string>();
+  const onTabPointerDown = (e: React.PointerEvent, id: string) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest(".tab-close")) return;
+    tabDrag.current = { id, x: e.clientX, y: e.clientY, moved: false };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const onTabPointerMove = (e: React.PointerEvent) => {
+    const d = tabDrag.current;
+    if (!d) return;
+    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
+    d.moved = true;
+    setDraggingTab(d.id);
+    const over = document.elementsFromPoint(e.clientX, e.clientY).find((el) => (el as HTMLElement).dataset?.tabId) as HTMLElement | undefined;
+    if (over?.dataset.tabId && over.dataset.tabId !== d.id) moveTab(d.id, over.dataset.tabId);
+  };
+  const onTabPointerUp = (e: React.PointerEvent) => {
+    const d = tabDrag.current;
+    tabDrag.current = null;
+    setDraggingTab(undefined);
+    if (!d?.moved) return;
+    // Relâché hors de la fenêtre : l'onglet part dans une nouvelle fenêtre.
+    const outside = e.clientX < 0 || e.clientY < 0 || e.clientX > window.innerWidth || e.clientY > window.innerHeight;
+    if (outside && !DETACHED) detach(d.id);
   };
 
   const lock = useCallback(async () => {
@@ -300,7 +377,7 @@ export default function App() {
   }
 
   return (
-    <div className="app">
+    <div className={`app${DETACHED ? " detached" : ""}`}>
       <header className="titlebar">
         <div className="brand">
           <Logo size={22} />LoggedIn
@@ -316,6 +393,7 @@ export default function App() {
           <button className="rail-btn on" title={tr("Connexions")}><Network size={19} /></button>
           <button className="rail-btn" title={tr("Coffre : import, export, verrouillage")} onClick={() => setDialog({ kind: "vault" })}><Vault size={19} /></button>
           <button className="rail-btn" title={tr("Identifiants partagés")} onClick={() => setDialog({ kind: "credentials" })}><KeyRound size={19} /></button>
+          <button className="rail-btn" title={tr("Découvrir des machines : scan du réseau, Active Directory")} onClick={() => setDialog({ kind: "discover" })}><Radar size={19} /></button>
           <button className="rail-btn" title={tr("Journal des connexions")} onClick={() => setDialog({ kind: "history" })}><History size={19} /></button>
           <button className="rail-btn" title={tr("Verrouiller le coffre")} onClick={lock}><Lock size={19} /></button>
           <button className="rail-btn bottom" title={tr("Paramètres")} onClick={() => setDialog({ kind: "settings" })}><Settings2 size={19} /></button>
@@ -323,11 +401,11 @@ export default function App() {
 
         <Sidebar
           folders={folders}
-          selectedId={activeId}
+          selectedId={selectedId ?? activeId}
           openIds={new Set(tabIds)}
           recentIds={recentIds}
           availability={availability}
-          onOpen={open}
+          onOpen={select}
           onConnect={connect}
           onConnectAll={connectAll}
           onToggleFavorite={toggleFavorite}
@@ -343,8 +421,16 @@ export default function App() {
             {tabs.map((t) => (
               <div
                 key={t.id}
-                className={`tab${t.id === activeId ? " active" : ""}${t.id === splitId ? " active split" : ""}`}
+                data-tab-id={t.id}
+                className={`tab${t.id === activeId ? " active" : ""}${t.id === splitId ? " active split" : ""}${t.id === draggingTab ? " dragging" : ""}`}
+                onPointerDown={(e) => onTabPointerDown(e, t.id)}
+                onPointerMove={onTabPointerMove}
+                onPointerUp={onTabPointerUp}
+                onPointerCancel={onTabPointerUp}
+                onAuxClick={(e) => e.button === 1 && close(t.id)}
                 onClick={() => {
+                  if (draggingTab) return;
+                  setSelectedId(t.id);
                   if (splitId && focusedPane === "split" && t.id !== activeId) setSplitId(t.id);
                   else if (t.id !== splitId) setActiveId(t.id);
                 }}
@@ -364,6 +450,21 @@ export default function App() {
               </div>
             ))}
             <button className="tab add" title={tr("Connexion rapide")} onClick={() => setPaletteOpen(true)}><Plus size={15} /></button>
+            {active && !DETACHED && (
+              <button className="info-toggle detach-toggle" title={tr("Détacher l'onglet dans une nouvelle fenêtre (ou glissez-le hors de la fenêtre)")} onClick={() => detach(active.id)}>
+                <AppWindow size={16} />
+              </button>
+            )}
+            {active && (
+              <button
+                className={`info-toggle broadcast-toggle${bc.enabled ? " on" : ""}`}
+                title={bc.enabled ? tr("Saisie simultanée active : envoyée à {n} terminaux", { n: bc.targets }) : tr("Saisie simultanée dans tous les terminaux SSH")}
+                onClick={() => broadcast.setEnabled(!bc.enabled)}
+              >
+                <RadioTower size={16} />
+                {bc.enabled && <span className="count">{bc.targets}</span>}
+              </button>
+            )}
             {active && (
               <button
                 className={`info-toggle split-toggle${splitId ? " on" : ""}`}
@@ -379,7 +480,7 @@ export default function App() {
                 <Columns2 size={16} />
               </button>
             )}
-            {active && (
+            {infoConn && (
               <button className={`info-toggle${showInfo ? " on" : ""}`} title={tr("Afficher / masquer le panneau d'informations")} onClick={() => setShowInfo((v) => !v)}>
                 ⓘ
               </button>
@@ -394,6 +495,7 @@ export default function App() {
                 pane={splitId ? (t.id === splitId ? "split" : t.id === activeId ? "main" : undefined) : undefined}
                 focused={!splitId || (t.id === splitId ? focusedPane === "split" : focusedPane === "main")}
                 onFocusPane={() => splitId && setFocusedPane(t.id === splitId ? "split" : "main")}
+                covered={!!dialog || paletteOpen}
                 startSignal={startSignals[t.id] ?? 0}
                 settings={settings}
                 onStatus={(st) => (live.current[t.id] = st)}
@@ -401,19 +503,20 @@ export default function App() {
                 snippetsVersion={snippetsVersion}
                 onConnected={() => {
                   remember([t.id]);
-                  if (!t.fingerprint && t.protocol !== "vnc") refresh();
+                  if (!t.fingerprint && (t.protocol === "ssh" || t.protocol === "rdp")) refresh();
                 }}
               />
             ))}
             {!active && <EmptyState empty={all.length === 0} onAdd={() => setDialog({ kind: "connection" })} onImport={() => setDialog({ kind: "vault" })} />}
-            {active && showInfo && (
+            {infoConn && showInfo && (
               <InfoPanel
-                connection={active}
-                folderName={activeFolder?.name}
-                onEdit={() => setDialog({ kind: "connection", connection: active, folderId: activeFolder?.id })}
-                onDelete={() => deleteConnection(active)}
+                connection={infoConn}
+                folderName={infoFolder?.name}
+                onConnect={tabIds.includes(infoConn.id) ? undefined : () => connect(infoConn)}
+                onEdit={() => setDialog({ kind: "connection", connection: infoConn, folderId: infoFolder?.id })}
+                onDelete={() => deleteConnection(infoConn)}
                 onForgetFingerprint={async () => {
-                  await api.forgetFingerprint(active.id);
+                  await api.forgetFingerprint(infoConn.id);
                   await refresh();
                   notify(tr("Empreinte oubliée : la prochaine connexion mémorisera la nouvelle."));
                 }}
@@ -431,7 +534,11 @@ export default function App() {
         <span>{tr(all.length > 1 ? "{n} connexions" : "{n} connexion", { n: all.length })}</span>
         <span className="vibe" title={tr("Ce logiciel a été entièrement écrit avec l'IA")}>
           <Star className="vibe-star" size={12} strokeWidth={2.4} />
-          {tr("Entièrement Vibecodé")}
+          <span className="vibe-text" aria-label={tr("Entièrement Vibecodé")}>
+            {[...tr("Entièrement Vibecodé")].map((ch, i) => (
+              <span key={i} aria-hidden style={{ animationDelay: `${i * 0.08}s` }}>{ch === " " ? "\u00a0" : ch}</span>
+            ))}
+          </span>
         </span>
         {update ? (
           <button className="right update-btn" disabled={updating !== undefined} onClick={installUpdate}>
@@ -467,6 +574,17 @@ export default function App() {
             const c = byId.get(id);
             if (c) connect(c);
             setDialog(null);
+          }}
+        />
+      )}
+      {dialog?.kind === "discover" && (
+        <DiscoverDialog
+          folders={folders}
+          onClose={() => setDialog(null)}
+          onAdded={(n) => {
+            setDialog(null);
+            refresh();
+            notify(tr("{n} connexions ajoutées.", { n }));
           }}
         />
       )}

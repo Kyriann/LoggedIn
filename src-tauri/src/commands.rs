@@ -24,6 +24,8 @@ pub struct SshSession {
     tunnels: Vec<tokio::task::JoinHandle<()>>,
     /// Connexion d'origine (sans mot de passe), pour le journal.
     conn: Connection,
+    /// Session vers le bastion, à garder ouverte tant que cette session vit.
+    _jump: Option<std::sync::Arc<russh::client::Handle<ssh::Handler>>>,
 }
 
 impl Drop for SshSession {
@@ -46,6 +48,8 @@ pub struct SshOpened {
 pub struct AppState {
     vault: Mutex<Option<Vault>>,
     ssh_sessions: Mutex<HashMap<String, SshSession>>,
+    /// Sessions Telnet et série (mêmes saisies que SSH).
+    term_sessions: Mutex<HashMap<String, (UnboundedSender<ssh::SshInput>, Connection)>>,
     sftp_sessions:
         tokio::sync::Mutex<HashMap<String, std::sync::Arc<russh_sftp::client::SftpSession>>>,
     rdp_sessions: Mutex<HashMap<String, UnboundedSender<rdp_embedded::Command>>>,
@@ -129,7 +133,7 @@ pub async fn vault_unlock(app: AppHandle, state: State<'_, AppState>, password: 
 }
 
 #[tauri::command]
-pub fn vault_lock(state: State<AppState>) -> Res<()> {
+pub fn vault_lock(app: AppHandle, state: State<AppState>) -> Res<()> {
     // Le `Drop` du coffre efface la clé et les mots de passe de la mémoire.
     *state.vault.lock().map_err(|e| e.to_string())? = None;
     // Verrouiller ferme aussi toutes les sessions SSH ouvertes.
@@ -140,6 +144,9 @@ pub fn vault_lock(state: State<AppState>) -> Res<()> {
         .drain()
     {
         let _ = s.input.send(ssh::SshInput::Close);
+    }
+    for (_, (tx, _)) in state.term_sessions.lock().map_err(|e| e.to_string())?.drain() {
+        let _ = tx.send(ssh::SshInput::Close);
     }
     if let Ok(mut sftp) = state.sftp_sessions.try_lock() {
         sftp.clear();
@@ -152,6 +159,8 @@ pub fn vault_lock(state: State<AppState>) -> Res<()> {
     {
         let _ = s.send(rdp_embedded::Command::Close);
     }
+    // Les fenêtres détachées se verrouillent aussi.
+    let _ = tauri::Emitter::emit(&app, "vault-locked", ());
     Ok(())
 }
 
@@ -243,6 +252,10 @@ pub fn save_connection(state: State<AppState>, input: ConnectionInput) -> Res<Co
         if name.is_empty() || host.is_empty() {
             return Err("Le nom et l'hôte sont obligatoires.".into());
         }
+        // Un hôte ne contient ni espace ni caractère de contrôle (fichiers .rdp, arguments).
+        if host.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            return Err("L'hôte ne doit pas contenir d'espace.".into());
+        }
         if !v.data.folders.iter().any(|f| f.id == input.folder_id) {
             return Err("Dossier introuvable.".into());
         }
@@ -288,6 +301,14 @@ pub fn save_connection(state: State<AppState>, input: ConnectionInput) -> Res<Co
             credential_id: input
                 .credential_id
                 .filter(|id| v.data.credentials.iter().any(|k| &k.id == id)),
+            // Bastion : une autre connexion SSH du coffre, sans rebond imbriqué.
+            mac: crate::wol::normalize_mac(input.mac.as_deref().unwrap_or(""))?,
+            baud: (input.protocol == Protocol::Serial).then(|| input.baud.filter(|b| (50..=4_000_000).contains(b)).unwrap_or(9600)),
+            jump_id: input.jump_id.filter(|id| {
+                input.protocol == Protocol::Ssh
+                    && Some(id) != input.id.as_ref()
+                    && v.data.find(id).is_some_and(|j| j.protocol == Protocol::Ssh && j.jump_id.is_none())
+            }),
         };
         let view = ConnectionView::new(&v.data.resolved(&conn), &v.data);
         let list = &mut v.data.folders.iter_mut().find(|f| f.id == input.folder_id).unwrap().connections;
@@ -416,6 +437,7 @@ fn connection(state: &State<AppState>, id: &str) -> Res<(Connection, Option<Stri
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn ssh_open(
     state: State<'_, AppState>,
     connection_id: String,
@@ -423,6 +445,7 @@ pub async fn ssh_open(
     rows: u32,
     keepalive_secs: Option<u64>,
     timeout_secs: Option<u64>,
+    use_agent: Option<bool>,
     on_event: Channel<ssh::SshEvent>,
 ) -> Res<SshOpened> {
     let (c, known_fingerprint) = connection(&state, &connection_id)?;
@@ -442,8 +465,35 @@ pub async fn ssh_open(
         known_fingerprint: known_fingerprint.clone(),
         keepalive_secs: keepalive_secs.unwrap_or(30),
         timeout_secs: timeout_secs.unwrap_or(15),
+        use_agent: use_agent.unwrap_or(true),
     };
-    let connected = match ssh::connect(target, cols, rows, on_event).await {
+    // Bastion éventuel : ses propres identifiants et sa propre empreinte.
+    let jump = match &c.jump_id {
+        None => None,
+        Some(id) => {
+            let (j, j_fp) = connection(&state, id).map_err(|_| "Bastion introuvable : modifiez la fiche de la connexion.".to_string())?;
+            Some((
+                ssh::SshTarget {
+                    username: j.username.clone().ok_or("Bastion : indiquez un nom d'utilisateur dans sa fiche.")?,
+                    host: j.host.clone(),
+                    port: j.port,
+                    password: j.password.clone(),
+                    private_key: j.private_key.clone(),
+                    known_fingerprint: j_fp,
+                    keepalive_secs: keepalive_secs.unwrap_or(30),
+                    timeout_secs: timeout_secs.unwrap_or(15),
+                    use_agent: use_agent.unwrap_or(true),
+                },
+                host_key(&j.host, j.port),
+            ))
+        }
+    };
+    let (jump_target, jump_key) = match jump {
+        Some((t, k)) => (Some(t), Some(k)),
+        None => (None, None),
+    };
+    let jump_known = jump_target.as_ref().is_some_and(|t| t.known_fingerprint.is_some());
+    let connected = match ssh::connect(target, jump_target, cols, rows, on_event).await {
         Ok(c) => c,
         Err(e) => {
             let msg = e.to_string();
@@ -460,6 +510,12 @@ pub async fn ssh_open(
             save(v)
         })?;
     }
+    if let (false, Some(key), Some(fp)) = (jump_known, jump_key, connected.jump_fingerprint.clone()) {
+        with_vault(&state, |v| {
+            v.data.known_hosts.insert(key, fp);
+            save(v)
+        })?;
+    }
     let (tunnels, tasks) = tunnel::start(connected.handle.clone(), &c.tunnels).await;
     let session_id = new_id();
     state.ssh_sessions.lock().map_err(|e| e.to_string())?.insert(
@@ -469,6 +525,7 @@ pub async fn ssh_open(
             handle: connected.handle,
             tunnels: tasks,
             conn: without_secrets(&c),
+            _jump: connected.jump,
         },
     );
     let detail = (!c.tunnels.is_empty()).then(|| format!("{} tunnel(s)", c.tunnels.len()));
@@ -478,10 +535,11 @@ pub async fn ssh_open(
 
 fn ssh_send(state: &State<AppState>, session_id: &str, input: ssh::SshInput) -> Res<()> {
     let sessions = state.ssh_sessions.lock().map_err(|e| e.to_string())?;
-    let s = sessions.get(session_id).ok_or("Session SSH fermée.")?;
-    s.input
-        .send(input)
-        .map_err(|_| "Session SSH fermée.".to_string())
+    let tx = match sessions.get(session_id) {
+        Some(s) => s.input.clone(),
+        None => state.term_sessions.lock().map_err(|e| e.to_string())?.get(session_id).map(|t| t.0.clone()).ok_or("Session fermée.")?,
+    };
+    tx.send(input).map_err(|_| "Session fermée.".to_string())
 }
 
 #[tauri::command]
@@ -504,6 +562,11 @@ pub async fn ssh_close(state: State<'_, AppState>, session_id: String) -> Res<()
     if let Some(s) = removed {
         let _ = s.input.send(ssh::SshInput::Close);
         log_event(&state, &s.conn, LogEvent::Closed, None);
+    }
+    let term = state.term_sessions.lock().map_err(|e| e.to_string())?.remove(&session_id);
+    if let Some((tx, conn)) = term {
+        let _ = tx.send(ssh::SshInput::Close);
+        log_event(&state, &conn, LogEvent::Closed, None);
     }
     state.sftp_sessions.lock().await.remove(&session_id);
     Ok(())
@@ -660,12 +723,14 @@ pub enum RdpUiEvent {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn rdp_open(
     app: AppHandle,
     state: State<AppState>,
     connection_id: String,
     width: u16,
     height: u16,
+    clipboard: Option<bool>,
     on_frame: Channel<tauri::ipc::InvokeResponseBody>,
     on_event: Channel<RdpUiEvent>,
 ) -> Res<String> {
@@ -686,6 +751,7 @@ pub fn rdp_open(
         width: (width.clamp(640, 8192) / 4) * 4,
         height: height.clamp(480, 8192),
         known_fingerprint: known_fingerprint.clone(),
+        clipboard: clipboard.unwrap_or(true),
     };
     let session_id = new_id();
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
@@ -821,7 +887,14 @@ pub fn delete_snippet(state: State<AppState>, id: String) -> Res<()> {
 #[tauri::command]
 pub async fn check_hosts(state: State<'_, AppState>) -> Res<HashMap<String, Option<u32>>> {
     let targets: Vec<(String, String, u16)> = with_vault(&state, |v| {
-        Ok(v.data.folders.iter().flat_map(|f| f.connections.iter()).map(|c| (c.id.clone(), c.host.clone(), c.port)).collect())
+        Ok(v.data.folders.iter().flat_map(|f| f.connections.iter()).filter(|c| c.protocol != Protocol::Serial).map(|c| {
+            // Console web : l'hôte peut être une adresse complète.
+            let web = (c.protocol == Protocol::Web).then(|| crate::web::url_of(c).ok()).flatten();
+            match web.as_ref().and_then(|u| Some((u.host_str()?.trim_matches(['[', ']']).to_string(), u.port_or_known_default()?))) {
+                Some((h, p)) => (c.id.clone(), h, p),
+                None => (c.id.clone(), c.host.clone(), c.port),
+            }
+        }).collect())
     })?;
     let checks = targets.into_iter().map(|(id, host, port)| async move {
         let start = std::time::Instant::now();
@@ -904,4 +977,187 @@ pub fn clear_history(state: State<AppState>) -> Res<()> {
         v.data.history.clear();
         save(v)
     })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GeneratedKeyView {
+    private_key: String,
+    public_key: String,
+    fingerprint: String,
+}
+
+/// Génère une clé SSH Ed25519. La clé privée n'est enregistrée que dans le
+/// coffre chiffré, quand la fiche de connexion est sauvegardée.
+#[tauri::command]
+pub fn ssh_generate_key(state: State<'_, AppState>, comment: Option<String>) -> Res<GeneratedKeyView> {
+    with_vault(&state, |_| Ok(()))?; // coffre déverrouillé obligatoire
+    let k = ssh::generate_key(comment.as_deref().unwrap_or("loggedin"))?;
+    Ok(GeneratedKeyView { private_key: k.private_key.to_string(), public_key: k.public_key, fingerprint: k.fingerprint })
+}
+
+/// Clé publique d'une connexion (à copier dans authorized_keys).
+#[tauri::command]
+pub fn ssh_public_key(state: State<'_, AppState>, connection_id: String) -> Res<String> {
+    let (c, _) = connection(&state, &connection_id)?;
+    let pem = c.private_key.as_deref().filter(|k| !k.trim().is_empty()).ok_or("Aucune clé privée enregistrée.")?;
+    ssh::public_key_of(pem, c.password.as_deref())
+}
+
+/// Scan TCP d'une plage (ports d'administration seulement, 1024 adresses au plus).
+#[tauri::command]
+pub async fn discover_scan(state: State<'_, AppState>, range: String, ports: Vec<u16>) -> Res<Vec<crate::discover::Found>> {
+    with_vault(&state, |_| Ok(()))?;
+    let hosts = crate::discover::parse_range(&range)?;
+    Ok(crate::discover::scan(hosts, ports, std::time::Duration::from_millis(700)).await)
+}
+
+/// Ordinateurs de l'annuaire Active Directory (compte Windows courant).
+#[tauri::command]
+pub async fn discover_ad(state: State<'_, AppState>, base: Option<String>) -> Res<Vec<crate::discover::Found>> {
+    with_vault(&state, |_| Ok(()))?;
+    tauri::async_runtime::spawn_blocking(move || crate::discover::ad_computers(base.as_deref()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Réveille la machine d'une connexion (Wake-on-LAN).
+#[tauri::command]
+pub fn wake_on_lan(state: State<'_, AppState>, connection_id: String) -> Res<()> {
+    let (c, _) = connection(&state, &connection_id)?;
+    let mac = c.mac.as_deref().ok_or("Indiquez l'adresse MAC dans la fiche de la connexion.")?;
+    crate::wol::wake(mac, &c.host)
+}
+
+/// Ouvre une connexion dans une nouvelle fenêtre (onglet détaché).
+#[tauri::command]
+pub async fn detach_tab(app: AppHandle, state: State<'_, AppState>, connection_id: String) -> Res<()> {
+    let (c, _) = connection(&state, &connection_id)?;
+    // L'identifiant part dans l'URL : uniquement lettres, chiffres et tirets.
+    if !connection_id.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-') {
+        return Err("Identifiant de connexion invalide.".into());
+    }
+    let label = format!("tab-{}", uuid::Uuid::new_v4().simple());
+    let url = tauri::WebviewUrl::App(format!("index.html?detached={connection_id}").into());
+    tauri::WebviewWindowBuilder::new(&app, label, url)
+        .title(format!("{} · LoggedIn", c.name))
+        .inner_size(1100.0, 720.0)
+        .min_inner_size(640.0, 400.0)
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Ouvre la console web d'une connexion dans une vue posée sur l'onglet
+/// (coordonnées logiques fournies par l'interface). Renvoie l'étiquette de la vue.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn web_open(window: tauri::Window, state: State<'_, AppState>, connection_id: String, x: f64, y: f64, width: f64, height: f64) -> Res<String> {
+    let (c, _) = connection(&state, &connection_id)?;
+    if c.protocol != Protocol::Web {
+        return Err("Cette connexion n'est pas une console web.".into());
+    }
+    let url = crate::web::url_of(&c)?;
+    log_event(&state, &c, crate::model::LogEvent::Opened, None);
+    let label = format!("webc-{}", uuid::Uuid::new_v4().simple());
+    window
+        .add_child(
+            tauri::webview::WebviewBuilder::new(&label, tauri::WebviewUrl::External(url)),
+            tauri::LogicalPosition::new(x, y),
+            tauri::LogicalSize::new(width.max(1.0), height.max(1.0)),
+        )
+        .map_err(|e| e.to_string())?;
+    Ok(label)
+}
+
+fn web_view(app: &AppHandle, label: &str) -> Res<tauri::Webview> {
+    if !label.starts_with("webc-") {
+        return Err("Vue web inconnue.".into());
+    }
+    app.get_webview(label).ok_or_else(|| "Vue web fermée.".into())
+}
+
+/// Place, affiche ou masque une console web.
+#[tauri::command]
+pub fn web_bounds(app: AppHandle, label: String, x: f64, y: f64, width: f64, height: f64, visible: bool) -> Res<()> {
+    let w = web_view(&app, &label)?;
+    if !visible {
+        return w.hide().map_err(|e| e.to_string());
+    }
+    w.set_position(tauri::LogicalPosition::new(x, y)).map_err(|e| e.to_string())?;
+    w.set_size(tauri::LogicalSize::new(width.max(1.0), height.max(1.0))).map_err(|e| e.to_string())?;
+    w.show().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn web_reload(app: AppHandle, label: String) -> Res<()> {
+    web_view(&app, &label)?.reload().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn web_close(app: AppHandle, label: String) -> Res<()> {
+    match web_view(&app, &label) {
+        Ok(w) => w.close().map_err(|e| e.to_string()),
+        Err(_) => Ok(()),
+    }
+}
+
+/// Copie l'identifiant ou le mot de passe d'une connexion dans le
+/// presse-papiers, sans passer par l'interface. Le mot de passe est effacé
+/// du presse-papiers après 30 secondes s'il y est encore.
+#[tauri::command]
+pub fn copy_secret(state: State<'_, AppState>, connection_id: String, what: String) -> Res<()> {
+    let (c, _) = connection(&state, &connection_id)?;
+    let (value, clear) = match what.as_str() {
+        "username" => (c.username.clone().ok_or("Aucun nom d'utilisateur.")?, false),
+        "password" => (c.password.clone().filter(|p| !p.is_empty()).ok_or("Aucun mot de passe enregistré.")?, true),
+        _ => return Err("Valeur inconnue.".into()),
+    };
+    let value = Zeroizing::new(value);
+    let mut board = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+    board.set_text(value.as_str()).map_err(|e| e.to_string())?;
+    if clear {
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(30));
+            if let Ok(mut b) = arboard::Clipboard::new()
+                && b.get_text().is_ok_and(|t| Zeroizing::new(t).as_str() == value.as_str())
+            {
+                let _ = b.clear();
+            }
+        });
+    }
+    Ok(())
+}
+
+/// Ouvre un terminal Telnet ou série. Les saisies passent ensuite par
+/// `ssh_write`, `ssh_resize` et `ssh_close`.
+#[tauri::command]
+pub async fn term_open(state: State<'_, AppState>, connection_id: String, cols: u32, rows: u32, timeout_secs: Option<u64>, on_event: Channel<ssh::SshEvent>) -> Res<String> {
+    let (c, _) = connection(&state, &connection_id)?;
+    let tx = match c.protocol {
+        Protocol::Telnet => {
+            let timeout = std::time::Duration::from_secs(timeout_secs.unwrap_or(15));
+            crate::term::telnet(&c.host, c.port, cols, rows, timeout, on_event.clone()).await
+        }
+        Protocol::Serial => crate::term::serial(c.host.trim(), c.baud.unwrap_or(9600), on_event.clone()),
+        _ => Err("Cette connexion n'est ni Telnet ni série.".into()),
+    };
+    let tx = match tx {
+        Ok(tx) => tx,
+        Err(e) => {
+            log_event(&state, &c, LogEvent::Failed, Some(e.clone()));
+            return Err(e);
+        }
+    };
+    let id = new_id();
+    let conn = without_secrets(&c);
+    log_event(&state, &conn, LogEvent::Opened, None);
+    state.term_sessions.lock().map_err(|e| e.to_string())?.insert(id.clone(), (tx, conn));
+    Ok(id)
+}
+
+/// Ports série disponibles (COM3, /dev/ttyUSB0…).
+#[tauri::command]
+pub fn serial_ports() -> Vec<String> {
+    crate::term::serial_ports()
 }

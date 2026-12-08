@@ -99,6 +99,9 @@ fn walk(node: roxmltree::Node, path: &mut Vec<String>, data: &mut VaultData, pw:
         let conn = Connection {
             favorite: false,
             tunnels: Vec::new(),
+            jump_id: None,
+            mac: attr("MacAddress").and_then(|m| crate::wol::normalize_mac(&m).ok().flatten()),
+            baud: None,
             id: new_id(),
             name,
             protocol,
@@ -133,6 +136,7 @@ mod tests {
     </Node>
   </Node>
   <Node Name="telnet" Type="Connection" Hostname="1.2.3.4" Protocol="Telnet" Port="23" />
+  <Node Name="rlogin" Type="Connection" Hostname="1.2.3.5" Protocol="Rlogin" Port="513" />
 </mrng:Connections>"#
         )
     }
@@ -147,7 +151,8 @@ mod tests {
     fn imports_tree_and_passwords() {
         let mut d = VaultData::default();
         let r = import(&mut d, &sample(DEFAULT_PASSWORD), None).unwrap();
-        assert_eq!(r, ImportReport { imported: 2, skipped: 1 });
+        assert_eq!(r, ImportReport { imported: 3, skipped: 1 });
+        assert!(d.folders.iter().flat_map(|f| &f.connections).any(|c| c.protocol == Protocol::Telnet && c.port == 23));
         let prod = d.folders.iter().find(|f| f.name == "Production").unwrap();
         assert_eq!(prod.connections[0].username.as_deref(), Some("CORP\\admin"));
         assert_eq!(prod.connections[0].password.as_deref(), Some("S3cret!"));
@@ -159,6 +164,6 @@ mod tests {
     fn custom_password_required() {
         let mut d = VaultData::default();
         assert!(import(&mut d, &sample("monmdp"), None).is_err());
-        assert_eq!(import(&mut d, &sample("monmdp"), Some("monmdp")).unwrap().imported, 2);
+        assert_eq!(import(&mut d, &sample("monmdp"), Some("monmdp")).unwrap().imported, 3);
     }
 }

@@ -1,4 +1,5 @@
 mod commands;
+mod discover;
 mod hello;
 mod model;
 mod mremoteng;
@@ -7,9 +8,12 @@ mod rdp_embedded;
 mod sftp;
 mod ssh;
 mod transfer;
+mod term;
 mod tunnel;
 mod vault;
 mod vnc;
+mod web;
+mod wol;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -44,6 +48,19 @@ pub fn run() {
             commands::export_vault,
             commands::import_vault,
             commands::ssh_open,
+            commands::ssh_generate_key,
+            commands::discover_scan,
+            commands::wake_on_lan,
+            commands::detach_tab,
+            commands::web_open,
+            commands::web_bounds,
+            commands::web_reload,
+            commands::web_close,
+            commands::copy_secret,
+            commands::term_open,
+            commands::serial_ports,
+            commands::discover_ad,
+            commands::ssh_public_key,
             commands::ssh_write,
             commands::ssh_resize,
             commands::ssh_close,

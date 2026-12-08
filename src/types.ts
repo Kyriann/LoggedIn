@@ -1,6 +1,6 @@
-export type Protocol = "rdp" | "ssh" | "vnc";
+export type Protocol = "rdp" | "ssh" | "vnc" | "web" | "telnet" | "serial";
 
-export const DEFAULT_PORTS: Record<Protocol, number> = { rdp: 3389, ssh: 22, vnc: 5900 };
+export const DEFAULT_PORTS: Record<Protocol, number> = { rdp: 3389, ssh: 22, vnc: 5900, web: 443, telnet: 23, serial: 0 };
 
 export interface Connection {
   id: string;
@@ -16,6 +16,13 @@ export interface Connection {
   /** Identifiants partagés utilisés, le cas échéant. */
   credentialId?: string | null;
   credentialName?: string | null;
+  /** Bastion SSH (rebond) utilisé pour joindre ce serveur. */
+  jumpId?: string | null;
+  jumpName?: string | null;
+  /** Adresse MAC pour le Wake-on-LAN. */
+  mac?: string | null;
+  /** Vitesse du port série (bauds). */
+  baud?: number | null;
   favorite?: boolean;
   /** Redirections de ports locales (SSH) */
   tunnels?: Tunnel[];
@@ -85,6 +92,9 @@ export interface ConnectionInput {
   privateKey?: string;
   description?: string;
   credentialId?: string | null;
+  jumpId?: string | null;
+  mac?: string;
+  baud?: number;
   tunnels?: Tunnel[];
 }
 
@@ -122,6 +132,8 @@ export interface Settings {
   rightClickPaste: boolean;
   sshKeepalive: number;
   sshTimeout: number;
+  /** Essayer les clés de l'agent SSH du système (OpenSSH, Pageant). */
+  sshAgent: boolean;
   // RDP
   /** Bureau à distance dans l'onglet, ou dans le client Windows (mstsc) */
   rdpMode: "embedded" | "external";
@@ -177,4 +189,19 @@ export interface LogEntry {
 export interface HelloStatus {
   available: boolean;
   enabled: boolean;
+}
+
+export interface GeneratedKey {
+  privateKey: string;
+  publicKey: string;
+  fingerprint: string;
+}
+
+/** Machine trouvée par un scan réseau ou dans Active Directory. */
+export interface Found {
+  host: string;
+  name?: string | null;
+  ports: number[];
+  os?: string | null;
+  description?: string | null;
 }

@@ -70,8 +70,9 @@ mod live_tests {
             known_fingerprint: None,
             keepalive_secs: 30,
             timeout_secs: 10,
+            use_agent: false,
         };
-        let c = connect(target, 80, 24, Channel::new(|_| Ok(()))).await.unwrap();
+        let c = connect(target, None, 80, 24, Channel::new(|_| Ok(()))).await.unwrap();
         // Tunnel vers le serveur SSH lui-même : on doit lire sa bannière.
         let tunnels = [Tunnel { local_port: 18022, remote_host: "127.0.0.1".into(), remote_port: 2222 }];
         let (status, tasks) = start(c.handle.clone(), &tunnels).await;

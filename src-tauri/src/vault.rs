@@ -220,6 +220,9 @@ mod tests {
                 connections: vec![Connection {
                     favorite: false,
                     tunnels: Vec::new(),
+                    jump_id: None,
+                    mac: None,
+                    baud: None,
                     id: "c".into(),
                     name: "srv".into(),
                     protocol: Protocol::Ssh,

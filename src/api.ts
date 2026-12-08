@@ -1,7 +1,10 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type { HelloStatus, LogEntry, Snippet, TunnelStatus, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, RdpOptions, Settings, SshEvent, VaultStatus } from "./types";
+import { listen } from "@tauri-apps/api/event";
+import type { Found, GeneratedKey, HelloStatus, LogEntry, Snippet, TunnelStatus, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, RdpOptions, Settings, SshEvent, VaultStatus } from "./types";
 import { mock } from "./mock";
+
+export type Rect = { x: number; y: number; width: number; height: number };
 
 /**
  * Accès au cœur Rust. Dans un simple navigateur (npm run dev), une version
@@ -52,9 +55,41 @@ export const api = {
     if (!isTauri()) return mock.sshOpen(connectionId, onEvent);
     const channel = new Channel<SshEvent>();
     channel.onmessage = onEvent;
-    const { sshKeepalive, sshTimeout } = loadSettings();
-    return invoke("ssh_open", { connectionId, cols, rows, keepaliveSecs: sshKeepalive, timeoutSecs: sshTimeout, onEvent: channel });
+    const { sshKeepalive, sshTimeout, sshAgent } = loadSettings();
+    return invoke("ssh_open", { connectionId, cols, rows, keepaliveSecs: sshKeepalive, timeoutSecs: sshTimeout, useAgent: sshAgent, onEvent: channel });
   },
+  detachTab: (connectionId: string): Promise<void> =>
+    isTauri() ? invoke("detach_tab", { connectionId }) : Promise.resolve(void window.open(`?detached=${encodeURIComponent(connectionId)}`, "_blank", "width=1100,height=720")),
+  /** Appelé quand le coffre est verrouillé depuis n'importe quelle fenêtre. */
+  onVaultLocked(cb: () => void): () => void {
+    if (!isTauri()) return () => {};
+    const off = listen("vault-locked", cb);
+    return () => void off.then((f) => f());
+  },
+  webOpen: (connectionId: string, r: Rect): Promise<string> => invoke("web_open", { connectionId, ...r }),
+  webBounds: (label: string, r: Rect, visible: boolean): Promise<void> => invoke("web_bounds", { label, ...r, visible }),
+  webReload: (label: string): Promise<void> => invoke("web_reload", { label }),
+  webClose: (label: string): Promise<void> => invoke("web_close", { label }),
+  /** Copie l'utilisateur ou le mot de passe sans le faire passer par l'interface. */
+  copySecret: (connectionId: string, what: "username" | "password"): Promise<void> =>
+    isTauri() ? invoke("copy_secret", { connectionId, what }) : Promise.resolve(),
+  /** Terminal Telnet ou série ; la suite passe par sshWrite / sshResize / sshClose. */
+  termOpen(connectionId: string, cols: number, rows: number, onEvent: (e: SshEvent) => void): Promise<string> {
+    if (!isTauri()) return mock.sshOpen(connectionId, onEvent).then((r) => r.sessionId);
+    const channel = new Channel<SshEvent>();
+    channel.onmessage = onEvent;
+    return invoke("term_open", { connectionId, cols, rows, timeoutSecs: loadSettings().sshTimeout, onEvent: channel });
+  },
+  serialPorts: (): Promise<string[]> => (isTauri() ? invoke("serial_ports") : Promise.resolve(["COM1", "COM3"])),
+  wakeOnLan: (connectionId: string): Promise<void> =>
+    isTauri() ? invoke("wake_on_lan", { connectionId }) : new Promise((r) => setTimeout(r, 300)),
+  discoverScan: (range: string, ports: number[]): Promise<Found[]> =>
+    isTauri() ? invoke("discover_scan", { range, ports }) : mock.discoverScan(range, ports),
+  discoverAd: (base: string | null): Promise<Found[]> => (isTauri() ? invoke("discover_ad", { base }) : mock.discoverAd()),
+  sshGenerateKey: (comment: string): Promise<GeneratedKey> =>
+    isTauri() ? invoke("ssh_generate_key", { comment }) : mock.sshGenerateKey(comment),
+  sshPublicKey: (connectionId: string): Promise<string> =>
+    isTauri() ? invoke("ssh_public_key", { connectionId }) : mock.sshPublicKey(),
   sshWrite: (sessionId: string, data: string): Promise<void> =>
     isTauri() ? invoke("ssh_write", { sessionId, data }) : mock.sshWrite(sessionId, data),
   sshResize: (sessionId: string, cols: number, rows: number): Promise<void> =>
@@ -99,6 +134,7 @@ export const api = {
     connectionId: string,
     width: number,
     height: number,
+    clipboard: boolean,
     onFrame: (data: ArrayBuffer) => void,
     onEvent: (e: RdpEvent) => void,
   ): Promise<string> {
@@ -107,7 +143,7 @@ export const api = {
     frames.onmessage = (d) => onFrame(d instanceof ArrayBuffer ? d : new Uint8Array(d).buffer);
     const events = new Channel<RdpEvent>();
     events.onmessage = onEvent;
-    return invoke("rdp_open", { connectionId, width, height, onFrame: frames, onEvent: events });
+    return invoke("rdp_open", { connectionId, width, height, clipboard, onFrame: frames, onEvent: events });
   },
   rdpInput: (sessionId: string, ops: RdpInputOp[]): Promise<void> =>
     isTauri() ? invoke("rdp_input", { sessionId, ops }) : Promise.resolve(),
@@ -158,6 +194,7 @@ export const defaultSettings: Settings = {
   rightClickPaste: true,
   sshKeepalive: 30,
   sshTimeout: 15,
+  sshAgent: true,
   rdpMode: "embedded",
   rdp: { fullscreen: true, width: 0, height: 0, multimon: false, clipboard: true, drives: false, printers: false, audio: "local", admin: false },
   vncScale: true,

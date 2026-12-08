@@ -24,13 +24,15 @@ const SCANCODES: Record<string, number> = {
 interface Props {
   connectionId: string;
   active: boolean;
+  /** Partage du presse-papiers texte avec le serveur. */
+  clipboard: boolean;
   onStatus: (s: SessionStatus, msg?: string) => void;
   /** Reçoit une fonction pour envoyer Ctrl+Alt+Suppr. */
   onReady?: (send: { ctrlAltDel: () => void } | undefined) => void;
 }
 
 /** Bureau à distance affiché dans l'onglet (client RDP intégré, côté Rust). */
-export function RdpView({ connectionId, active, onStatus, onReady }: Props) {
+export function RdpView({ connectionId, active, clipboard, onStatus, onReady }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const statusRef = useRef(onStatus);
@@ -74,6 +76,7 @@ export function RdpView({ connectionId, active, onStatus, onReady }: Props) {
         connectionId,
         Math.round(width),
         Math.round(height),
+        clipboard,
         (buf) => {
           const v = new DataView(buf);
           const [fw, fh, x, y, w, h] = [0, 2, 4, 6, 8, 10].map((o) => v.getUint16(o, true));

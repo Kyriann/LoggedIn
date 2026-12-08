@@ -1,8 +1,9 @@
-import { Link2, Plus, X } from "lucide-react";
+import { Check, Copy, KeyRound, Link2, Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
-import { DEFAULT_PORTS, type Connection, type Credential, type Folder, type Protocol, type Tunnel } from "../types";
+import { DEFAULT_PORTS, type Connection, type Credential, type Folder, type GeneratedKey, type Protocol, type Tunnel } from "../types";
 import { Modal } from "./Modal";
+import { protocolLabel } from "./ProtocolBadge";
 import { PasswordField } from "./PasswordField";
 import { tr } from "../i18n";
 
@@ -25,7 +26,14 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
     username: connection?.username ?? "",
     description: connection?.description ?? "",
     credentialId: connection?.credentialId ?? "",
+    jumpId: connection?.jumpId ?? "",
+    mac: connection?.mac ?? "",
+    baud: String(connection?.baud ?? 9600),
   });
+  const [serialPorts, setSerialPorts] = useState<string[]>([]);
+  useEffect(() => {
+    if (form.protocol === "serial") api.serialPorts().then(setSerialPorts).catch(() => {});
+  }, [form.protocol]);
   type TunnelRow = { localPort: string; remoteHost: string; remotePort: string };
   const [tunnels, setTunnels] = useState<TunnelRow[]>(
     (connection?.tunnels ?? []).map((t) => ({ localPort: String(t.localPort), remoteHost: t.remoteHost, remotePort: String(t.remotePort) })),
@@ -35,11 +43,29 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
   useEffect(() => {
     api.listCredentials().then(setCredentials).catch(() => {});
   }, []);
+  // Un bastion est une connexion SSH sans rebond elle-même (une seule étape).
+  const jumpHosts = folders
+    .flatMap((f) => f.connections)
+    .filter((c) => c.protocol === "ssh" && c.id !== connection?.id && !c.jumpId);
   const shared = credentials.find((k) => k.id === form.credentialId);
   const [password, setPassword] = useState("");
   const [clearPassword, setClearPassword] = useState(false);
   const [privateKey, setPrivateKey] = useState("");
   const [clearKey, setClearKey] = useState(false);
+  const [generated, setGenerated] = useState<GeneratedKey>();
+  const [copied, setCopied] = useState(false);
+  const generateKey = async () => {
+    try {
+      const k = await api.sshGenerateKey(`${form.username || "loggedin"}@${form.name || "loggedin"}`);
+      setPrivateKey(k.privateKey);
+      setClearKey(false);
+      setGenerated(k);
+      setCopied(false);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+  const isGenerated = !!generated && privateKey === generated.privateKey;
 
   const loadKeyFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -66,6 +92,9 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
         ...form,
         credentialId: form.credentialId || null,
         tunnels: form.protocol === "ssh" ? parsed : [],
+        jumpId: form.protocol === "ssh" ? form.jumpId || null : null,
+        mac: form.mac,
+        baud: form.protocol === "serial" ? Number(form.baud) : undefined,
         port: form.port ? Number(form.port) : undefined,
         password: form.credentialId ? undefined : clearPassword ? "" : password || (connection ? undefined : ""),
         privateKey: form.credentialId ? undefined : form.protocol !== "ssh" || clearKey ? (connection?.hasPrivateKey ? "" : undefined) : privateKey || undefined,
@@ -80,17 +109,36 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
     <Modal title={connection ? tr("Modifier {name}", { name: connection.name }) : tr("Nouvelle connexion")} onClose={onClose}>
       <form className="form" onSubmit={submit}>
         <div className="protocols">
-          {(["ssh", "rdp", "vnc"] as Protocol[]).map((p) => (
+          {(["ssh", "rdp", "vnc", "web", "telnet", "serial"] as Protocol[]).map((p) => (
             <button type="button" key={p} className={`proto badge-${p}${form.protocol === p ? " on" : ""}`} onClick={() => setForm({ ...form, protocol: p })}>
-              {p.toUpperCase()}
+              {protocolLabel(p)}
             </button>
           ))}
         </div>
         <label>{tr("Nom")}<input autoFocus required value={form.name} onChange={set("name")} placeholder="web-prod-01" /></label>
-        <div className="row">
-          <label className="grow">{tr("Hôte")}<input required value={form.host} onChange={set("host")} placeholder={tr("10.0.1.21 ou serveur.domaine.fr")} /></label>
-          <label className="port">{tr("Port")}<input inputMode="numeric" value={form.port} onChange={set("port")} placeholder={String(DEFAULT_PORTS[form.protocol])} /></label>
-        </div>
+        {form.protocol === "serial" ? (
+          <div className="row">
+            <label className="grow">
+              {tr("Port série")}
+              <input required list="serial-ports" value={form.host} onChange={set("host")} placeholder="COM3" spellCheck={false} />
+              <datalist id="serial-ports">{serialPorts.map((p) => <option key={p} value={p} />)}</datalist>
+            </label>
+            <label className="port">
+              {tr("Vitesse")}
+              <select value={form.baud} onChange={set("baud")}>
+                {[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200].map((b) => <option key={b} value={b}>{b}</option>)}
+              </select>
+            </label>
+          </div>
+        ) : (
+          <div className="row">
+            <label className="grow">{tr("Hôte")}<input required value={form.host} onChange={set("host")} placeholder={form.protocol === "web" ? "https://ilo-srv01.corp.local" : tr("10.0.1.21 ou serveur.domaine.fr")} /></label>
+            <label className="port">{tr("Port")}<input inputMode="numeric" value={form.port} onChange={set("port")} placeholder={String(DEFAULT_PORTS[form.protocol])} /></label>
+          </div>
+        )}
+        {form.protocol === "serial" && <p className="hint">{tr("8 bits, sans parité, 1 bit d'arrêt (8N1). Exemples : COM3 sous Windows, /dev/ttyUSB0 sous Linux.")}</p>}
+        {form.protocol === "telnet" && <p className="hint warn-hint">{tr("Telnet n'est pas chiffré : à réserver aux équipements qui n'ont pas SSH, sur un réseau maîtrisé.")}</p>}
+        {form.protocol !== "serial" && (<>
         <label>
           {tr("Identifiants")}
           <select value={form.credentialId} onChange={set("credentialId")}>
@@ -126,11 +174,31 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
               <div className="key-box">
                 <div className="key-head">
                   <span>{tr("Clé privée SSH")} {connection?.hasPrivateKey && !privateKey && !clearKey && <em>{tr("· enregistrée dans le coffre")}</em>}</span>
-                  <label className="link">
-                    {tr("Charger un fichier…")}
-                    <input type="file" hidden onChange={loadKeyFile} />
-                  </label>
+                  <span className="key-actions">
+                    <button type="button" className="link" onClick={generateKey}>{tr("Générer une clé")}</button>
+                    <label className="link">
+                      {tr("Charger un fichier…")}
+                      <input type="file" hidden onChange={loadKeyFile} />
+                    </label>
+                  </span>
                 </div>
+                {isGenerated ? (
+                  <div className="generated-key">
+                    <div className="cred-linked"><KeyRound size={14} /> {tr("Nouvelle clé Ed25519. La clé privée sera enregistrée dans le coffre.")}</div>
+                    <span className="muted small">{tr("Clé publique, à ajouter dans ~/.ssh/authorized_keys du serveur :")}</span>
+                    <code>{generated.publicKey}</code>
+                    <span className="muted small fp">{generated.fingerprint}</span>
+                    <div className="key-head">
+                      <span />
+                      <span className="key-actions">
+                        <button type="button" className="link" onClick={() => navigator.clipboard.writeText(generated.publicKey).then(() => setCopied(true))}>
+                          {copied ? <><Check size={12} /> {tr("Copiée")}</> : <><Copy size={12} /> {tr("Copier")}</>}
+                        </button>
+                        <button type="button" className="link" onClick={() => { setPrivateKey(""); setGenerated(undefined); }}>{tr("Annuler")}</button>
+                      </span>
+                    </div>
+                  </div>
+                ) : (
                 <textarea
                   rows={3}
                   value={privateKey}
@@ -139,7 +207,8 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
                   placeholder={connection?.hasPrivateKey ? tr("Laisser vide pour garder la clé actuelle") : tr("Facultatif : collez une clé (-----BEGIN OPENSSH PRIVATE KEY-----…). Le mot de passe sert alors de phrase de passe.")}
                   spellCheck={false}
                 />
-                {connection?.hasPrivateKey && (
+                )}
+                {connection?.hasPrivateKey && !isGenerated && (
                   <label className="check">
                     <input type="checkbox" checked={clearKey} onChange={(e) => setClearKey(e.target.checked)} />
                     {tr("Supprimer la clé enregistrée")}
@@ -148,6 +217,18 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
               </div>
             )}
           </>
+        )}
+        </>)}
+        {form.protocol === "ssh" && (
+          <label>
+            {tr("Bastion (rebond)")}
+            <select value={form.jumpId} onChange={set("jumpId")}>
+              <option value="">{tr("Aucun, connexion directe")}</option>
+              {jumpHosts.map((c) => (
+                <option key={c.id} value={c.id}>{c.name} ({c.host})</option>
+              ))}
+            </select>
+          </label>
         )}
         {form.protocol === "ssh" && (
           <div className="tunnels">
@@ -177,6 +258,7 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
           </select>
         </label>
         <label>{tr("Description")}<input value={form.description} onChange={set("description")} placeholder={tr("Facultatif")} /></label>
+        {form.protocol !== "serial" && <label>{tr("Adresse MAC (Wake-on-LAN)")}<input value={form.mac} onChange={set("mac")} placeholder={tr("Facultatif, pour réveiller la machine")} spellCheck={false} /></label>}
         {error && <p className="error">{error}</p>}
         <footer>
           <button type="button" className="ghost" onClick={onClose}>{tr("Annuler")}</button>

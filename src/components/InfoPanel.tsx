@@ -1,28 +1,63 @@
-import { Pencil, Trash2 } from "lucide-react";
+import { Check, Copy, Pencil, Play, Power, Trash2 } from "lucide-react";
+import { api, errorMessage } from "../api";
 import { useState } from "react";
 import type { Connection } from "../types";
 import { tr } from "../i18n";
+import { webUrl } from "./WebConsole";
+import { protocolLabel } from "./ProtocolBadge";
 
 interface Props {
   connection: Connection;
   folderName?: string;
   onEdit: () => void;
+  /** Ouvrir un onglet et se connecter (absent si l'onglet est déjà ouvert). */
+  onConnect?: () => void;
   onDelete: () => void;
   onForgetFingerprint: () => void;
 }
 
-export function InfoPanel({ connection, folderName, onEdit, onDelete, onForgetFingerprint }: Props) {
+export function InfoPanel({ connection, folderName, onEdit, onConnect, onDelete, onForgetFingerprint }: Props) {
   const [confirming, setConfirming] = useState(false);
+  const [pubKey, setPubKey] = useState<string>();
+  const [woke, setWoke] = useState<string>();
+  const wake = async () => {
+    try {
+      await api.wakeOnLan(connection.id);
+      setWoke(tr("Paquet de réveil envoyé."));
+    } catch (e) {
+      setWoke(errorMessage(e));
+    }
+    setTimeout(() => setWoke(undefined), 4000);
+  };
+  const copyPublicKey = async () => {
+    try {
+      await navigator.clipboard.writeText(await api.sshPublicKey(connection.id));
+      setPubKey(tr("Clé publique copiée."));
+    } catch (e) {
+      setPubKey(errorMessage(e));
+    }
+    setTimeout(() => setPubKey(undefined), 3000);
+  };
   const rows: [string, string][] = [
-    [tr("Protocole"), connection.protocol.toUpperCase()],
-    [tr("Hôte"), `${connection.host}:${connection.port}`],
+    [tr("Protocole"), protocolLabel(connection.protocol)],
+    connection.protocol === "web"
+      ? [tr("Adresse"), webUrl(connection)]
+      : connection.protocol === "serial"
+        ? [tr("Port série"), `${connection.host} · ${connection.baud ?? 9600} ${tr("bauds")}`]
+        : [tr("Hôte"), `${connection.host}:${connection.port}`],
     ...(connection.credentialName ? [[tr("Identifiants"), connection.credentialName] as [string, string]] : []),
-    [tr("Utilisateur"), connection.username || "—"],
-    [tr("Mot de passe"), connection.hasPassword ? tr("•••••• (dans le coffre)") : "—"],
+    ...(connection.jumpName ? [[tr("Bastion"), connection.jumpName] as [string, string]] : []),
+    ...(connection.protocol === "serial"
+      ? []
+      : ([
+          [tr("Utilisateur"), connection.username || "—"],
+          [tr("Mot de passe"), connection.hasPassword ? tr("•••••• (dans le coffre)") : "—"],
+        ] as [string, string][])),
     ...(connection.protocol === "ssh" ? [[tr("Clé privée"), connection.hasPrivateKey ? tr("Dans le coffre") : "—"] as [string, string]] : []),
     ...(connection.tunnels?.length
       ? [[tr("Tunnels"), connection.tunnels.map((t) => `${t.localPort} → ${t.remoteHost}:${t.remotePort}`).join("\n")] as [string, string]]
       : []),
+    ...(connection.mac ? [[tr("Adresse MAC"), connection.mac] as [string, string]] : []),
     [tr("Dossier"), folderName ?? "—"],
   ];
   return (
@@ -35,7 +70,7 @@ export function InfoPanel({ connection, folderName, onEdit, onDelete, onForgetFi
           <span>{v}</span>
         </div>
       ))}
-      {connection.protocol !== "vnc" && (
+      {(connection.protocol === "ssh" || connection.protocol === "rdp") && (
         <div className="fingerprint">
           <span className="muted">{connection.protocol === "rdp" ? tr("Empreinte du certificat") : tr("Empreinte du serveur")}</span>
           {connection.fingerprint ? (
@@ -47,6 +82,19 @@ export function InfoPanel({ connection, folderName, onEdit, onDelete, onForgetFi
             <span className="muted small">{tr("Sera mémorisée à la première connexion.")}</span>
           )}
         </div>
+      )}
+      {connection.protocol === "ssh" && connection.hasPrivateKey && (
+        <button className="link pubkey" onClick={copyPublicKey}>
+          {pubKey ? <><Check size={12} /> {pubKey}</> : <><Copy size={12} /> {tr("Copier la clé publique")}</>}
+        </button>
+      )}
+      {connection.mac && (
+        <button className="link pubkey" onClick={wake}>
+          {woke ? <><Check size={12} /> {woke}</> : <><Power size={12} /> {tr("Réveiller (Wake-on-LAN)")}</>}
+        </button>
+      )}
+      {onConnect && (
+        <button className="primary info-connect" onClick={onConnect}><Play size={14} /> {tr("Se connecter")}</button>
       )}
       <div className="actions">
         <button className="secondary" onClick={onEdit}><Pencil size={14} /> {tr("Modifier")}</button>
