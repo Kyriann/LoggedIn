@@ -10,7 +10,13 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      # Le dépôt utilise le format SHA-256 : actions/checkout (SHA-1) échoue,
+      # alors on clone directement, git détecte le format tout seul.
+      - name: Checkout
+        shell: bash
+        run: |
+          git clone --depth 1 --branch "${{ github.head_ref || github.ref_name }}" \
+            "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
       - uses: actions/setup-node@v4
         with:
           node-version: 22
