@@ -135,6 +135,19 @@ export const mock = {
     return { imported: 0, skipped: 0 };
   },
   // Session SSH simulée : uniquement pour l'aperçu dans un navigateur.
+  async sshGenerateKey(comment: string) {
+    guard();
+    const rnd = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(51)))).slice(0, 68);
+    return {
+      privateKey: `-----BEGIN OPENSSH PRIVATE KEY-----\n(démo)\n-----END OPENSSH PRIVATE KEY-----\n`,
+      publicKey: `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI${rnd} ${comment}`,
+      fingerprint: "SHA256:" + rnd.slice(0, 43),
+    };
+  },
+  async sshPublicKey() {
+    guard();
+    return "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDemoDemoDemoDemoDemoDemoDemoDemoDemoDemo loggedin";
+  },
   async sshOpen(connectionId: string, onEvent: (e: SshEvent) => void) {
     await delay(null);
     const c = folders.flatMap((f) => f.connections).find((x) => x.id === connectionId);

@@ -44,6 +44,8 @@ pub fn run() {
             commands::export_vault,
             commands::import_vault,
             commands::ssh_open,
+            commands::ssh_generate_key,
+            commands::ssh_public_key,
             commands::ssh_write,
             commands::ssh_resize,
             commands::ssh_close,

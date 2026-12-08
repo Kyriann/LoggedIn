@@ -45,6 +45,8 @@ pub struct SshTarget {
     pub keepalive_secs: u64,
     /// Délai maximal de connexion en secondes.
     pub timeout_secs: u64,
+    /// Essayer les clés de l'agent SSH du système (OpenSSH, Pageant).
+    pub use_agent: bool,
 }
 
 #[derive(Debug)]
@@ -226,16 +228,21 @@ async fn authenticate(session: &mut client::Handle<Handler>, t: &SshTarget) -> R
         }
     }
 
+    // 2. Agent SSH du système (sans transfert d'agent vers le serveur).
+    if t.use_agent && agent_auth(session, &t.username).await {
+        return Ok(true);
+    }
+
     let Some(password) = t.password.as_deref().filter(|p| !p.is_empty()) else {
         return Ok(false);
     };
 
-    // 2. Mot de passe.
+    // 3. Mot de passe.
     if session.authenticate_password(&t.username, password).await.map_err(err)?.success() {
         return Ok(true);
     }
 
-    // 3. Keyboard-interactive (certains serveurs n'acceptent que cette méthode).
+    // 4. Keyboard-interactive (certains serveurs n'acceptent que cette méthode).
     let mut res = session
         .authenticate_keyboard_interactive_start(&t.username, None)
         .await
@@ -251,6 +258,90 @@ async fn authenticate(session: &mut client::Handle<Handler>, t: &SshTarget) -> R
         }
     }
     Ok(false)
+}
+
+/// Nombre maximal de clés de l'agent proposées : les serveurs coupent souvent
+/// après 6 essais (MaxAuthTries), il faut garder une place pour le mot de passe.
+const AGENT_MAX_KEYS: usize = 4;
+
+/// Authentification par l'agent SSH du système : l'agent OpenSSH (tube nommé
+/// sous Windows, `SSH_AUTH_SOCK` ailleurs), puis Pageant sous Windows.
+/// Les clés privées restent dans l'agent : seules des signatures sont demandées.
+async fn agent_auth(session: &mut client::Handle<Handler>, user: &str) -> bool {
+    use russh::keys::agent::client::AgentClient;
+    #[cfg(windows)]
+    {
+        if let Ok(mut a) = AgentClient::connect_named_pipe(r"\\.\pipe\openssh-ssh-agent").await
+            && try_agent(session, user, &mut a).await
+        {
+            return true;
+        }
+        if let Ok(mut a) = AgentClient::connect_pageant().await
+            && try_agent(session, user, &mut a).await
+        {
+            return true;
+        }
+    }
+    #[cfg(unix)]
+    if let Ok(mut a) = AgentClient::connect_env().await
+        && try_agent(session, user, &mut a).await
+    {
+        return true;
+    }
+    false
+}
+
+async fn try_agent<S>(session: &mut client::Handle<Handler>, user: &str, agent: &mut russh::keys::agent::client::AgentClient<S>) -> bool
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send,
+{
+    use russh::keys::agent::AgentIdentity;
+    let Ok(Ok(ids)) = tokio::time::timeout(Duration::from_secs(5), agent.request_identities()).await else {
+        return false;
+    };
+    let hash = session.best_supported_rsa_hash().await.ok().flatten().flatten();
+    let keys = ids.into_iter().filter_map(|id| match id {
+        AgentIdentity::PublicKey { key, .. } => Some(key),
+        _ => None,
+    });
+    for key in keys.take(AGENT_MAX_KEYS) {
+        match session.authenticate_publickey_with(user, key, hash, agent).await {
+            Ok(r) if r.success() => return true,
+            Ok(_) => {}
+            Err(_) => return false,
+        }
+    }
+    false
+}
+
+/// Clé générée : privée au format OpenSSH, publique sur une ligne (authorized_keys).
+pub struct GeneratedKey {
+    pub private_key: zeroize::Zeroizing<String>,
+    pub public_key: String,
+    pub fingerprint: String,
+}
+
+/// Génère une paire de clés Ed25519 à partir de l'aléa du système.
+pub fn generate_key(comment: &str) -> Result<GeneratedKey, String> {
+    use rand::RngCore;
+    use russh::keys::ssh_key::{private::Ed25519Keypair, LineEnding, PrivateKey};
+    let comment: String = comment.chars().filter(|c| !c.is_control()).take(100).collect();
+    let mut seed = zeroize::Zeroizing::new([0u8; 32]);
+    rand::rngs::OsRng.fill_bytes(&mut *seed);
+    let mut key = PrivateKey::from(Ed25519Keypair::from_seed(&seed));
+    key.set_comment(comment.trim());
+    let private_key = key.to_openssh(LineEnding::LF).map_err(|e| e.to_string())?;
+    Ok(GeneratedKey {
+        private_key: zeroize::Zeroizing::new(private_key.to_string()),
+        public_key: key.public_key().to_openssh().map_err(|e| e.to_string())?,
+        fingerprint: key.fingerprint(HashAlg::Sha256).to_string(),
+    })
+}
+
+/// Clé publique (ligne authorized_keys) d'une clé privée enregistrée.
+pub fn public_key_of(pem: &str, passphrase: Option<&str>) -> Result<String, String> {
+    let key = decode_secret_key(pem, passphrase).map_err(|e| format!("Clé privée illisible : {e}"))?;
+    key.public_key().to_openssh().map_err(|e| e.to_string())
 }
 
 /// Tests contre un vrai serveur SSH (lancés à la main) :
@@ -272,6 +363,7 @@ mod live_tests {
             known_fingerprint: fp,
             keepalive_secs: 30,
             timeout_secs: 10,
+            use_agent: false,
         }
     }
 
@@ -322,6 +414,40 @@ mod live_tests {
     }
 
     /// Rebond : la cible est jointe à travers le bastion (ici le même serveur).
+    #[tokio::test]
+    #[ignore]
+    async fn ssh_live_agent_and_generated_key() {
+        // Clé générée, autorisée chez tester, chargée dans un ssh-agent de test.
+        let k = generate_key("test agent").unwrap();
+        assert_eq!(public_key_of(&k.private_key, None).unwrap(), k.public_key);
+        let dir = tempfile::tempdir().unwrap();
+        let key_path = dir.path().join("id");
+        std::fs::write(&key_path, k.private_key.as_bytes()).unwrap();
+        std::fs::set_permissions(&key_path, std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
+        let auth = "/home/tester/.ssh/authorized_keys";
+        let before = std::fs::read_to_string(auth).unwrap_or_default();
+        std::fs::write(auth, format!("{before}{}\n", k.public_key)).unwrap();
+        let sock = dir.path().join("agent.sock");
+        let mut agent = std::process::Command::new("ssh-agent").arg("-D").arg("-a").arg(&sock).spawn().unwrap();
+        std::thread::sleep(Duration::from_millis(500));
+        let added = std::process::Command::new("ssh-add").arg(&key_path).env("SSH_AUTH_SOCK", &sock).status().unwrap();
+        assert!(added.success());
+        unsafe { std::env::set_var("SSH_AUTH_SOCK", &sock) };
+
+        let mut t = target(None, None, None);
+        t.use_agent = true;
+        let res = run_echo(t).await;
+        let mut t = target(None, None, None);
+        t.use_agent = false;
+        let without = run_echo(t).await;
+
+        let _ = agent.kill();
+        let _ = agent.wait();
+        std::fs::write(auth, before).unwrap();
+        assert!(res.unwrap().1.contains("resultat-42"), "l'agent doit authentifier");
+        assert!(matches!(without, Err(ConnectError::Auth)));
+    }
+
     #[tokio::test]
     #[ignore]
     async fn ssh_live_through_jump_host() {

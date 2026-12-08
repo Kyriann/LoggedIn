@@ -126,6 +126,8 @@ export interface Settings {
   rightClickPaste: boolean;
   sshKeepalive: number;
   sshTimeout: number;
+  /** Essayer les clés de l'agent SSH du système (OpenSSH, Pageant). */
+  sshAgent: boolean;
   // RDP
   /** Bureau à distance dans l'onglet, ou dans le client Windows (mstsc) */
   rdpMode: "embedded" | "external";
@@ -181,4 +183,10 @@ export interface LogEntry {
 export interface HelloStatus {
   available: boolean;
   enabled: boolean;
+}
+
+export interface GeneratedKey {
+  privateKey: string;
+  publicKey: string;
+  fingerprint: string;
 }

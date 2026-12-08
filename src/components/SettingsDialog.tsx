@@ -181,6 +181,9 @@ export function SettingsDialog({ settings, onChange, onClose, notify }: Props) {
                   {[15, 30, 60, 120].map((n) => <option key={n} value={n}>{tr("Toutes les {n} s", { n })}</option>)}
                 </select>
               </Row>
+              <Row label={tr("Agent SSH")} hint={tr("Essaie les clés de l'agent OpenSSH de Windows ou de Pageant. Les clés restent dans l'agent, il n'est jamais transmis au serveur.")}>
+                <Toggle value={settings.sshAgent} onChange={(v) => set("sshAgent", v)} />
+              </Row>
               <Row label={tr("Délai de connexion")}>
                 <select value={settings.sshTimeout} onChange={(e) => set("sshTimeout", Number(e.target.value))}>
                   {[5, 10, 15, 30, 60].map((n) => <option key={n} value={n}>{tr("{n} secondes", { n })}</option>)}

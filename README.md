@@ -34,6 +34,8 @@ mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal p
 - **SFTP** : explorateur de fichiers à côté du terminal (envoi par glisser-déposer, téléchargement, renommage, suppression).
 - **Tunnels SSH** : redirections de ports locales ouvertes avec la session.
 - **Rebond SSH (bastion)** : joindre un serveur interne en passant par une autre connexion SSH, comme `ProxyJump`. Le bastion s'authentifie avec ses propres identifiants, son empreinte est vérifiée et mémorisée comme pour toute connexion, et rien n'est ouvert en local.
+- **Agent SSH** : les clés de l'agent OpenSSH de Windows ou de Pageant sont essayées automatiquement (désactivable). Les clés restent dans l'agent, et l'agent n'est jamais transmis au serveur.
+- **Génération de clés** : une clé Ed25519 se crée depuis la fiche de connexion. La clé privée va dans le coffre chiffré, la clé publique se copie en un clic pour `authorized_keys`.
 - **Snippets** : commandes enregistrées, à coller ou exécuter en un clic.
 - **RDP affiché dans l'onglet** (IronRDP) : TLS + NLA, ouverture de session automatique, clavier AZERTY, Ctrl+Alt+Suppr, **copier-coller de texte** dans les deux sens (désactivable). Ou, au choix, le client Windows (mstsc).
 - **VNC** intégré (noVNC).
@@ -65,7 +67,7 @@ mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal p
 | ![SFTP](docs/screenshots/fr-sftp.png) Fichiers SFTP à côté du terminal | ![RDP](docs/screenshots/rdp-real.png) Bureau à distance dans l'onglet |
 | ![Journal](docs/screenshots/fr-log.png) Journal des connexions | ![Paramètres](docs/screenshots/fr-settings.png) Paramètres de sécurité |
 | ![Nouvelle connexion](docs/screenshots/fr-connection.png) Fiche de connexion (tunnels, générateur) | ![Vue partagée](docs/screenshots/split-real.png) Vue partagée SSH + RDP |
-| ![Bastion](docs/screenshots/fr-jump.png) Rebond SSH par un bastion | |
+| ![Bastion](docs/screenshots/fr-jump.png) Rebond SSH par un bastion | ![Clé SSH](docs/screenshots/fr-cle.png) Génération d'une clé SSH |
 
 ### Installation
 1. Téléchargez `LoggedIn_x.y.z_x64-setup.exe` depuis les [Releases](https://github.com/Kyriann/LoggedIn/releases/latest).
@@ -116,6 +118,8 @@ mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn kee
 - **SFTP**: file browser next to the terminal (drag-and-drop upload, download, rename, delete).
 - **SSH tunnels**: local port forwarding opened with the session.
 - **SSH jump host (bastion)**: reach an internal server through another SSH connection, like `ProxyJump`. The jump host uses its own credentials, its fingerprint is checked and remembered like any connection, and nothing is opened locally.
+- **SSH agent**: keys from the Windows OpenSSH agent or Pageant are tried automatically (can be turned off). Keys stay in the agent, and the agent is never forwarded to the server.
+- **Key generation**: create an Ed25519 key from the connection form. The private key goes into the encrypted vault, and the public key is copied in one click for `authorized_keys`.
 - **Snippets**: saved commands, pasted or run in one click.
 - **RDP inside the tab** (IronRDP): TLS + NLA, automatic logon, physical keyboard layout, Ctrl+Alt+Del, two-way **text copy-paste** (can be turned off). Or the Windows client (mstsc) if you prefer.
 - Built-in **VNC** (noVNC).
@@ -147,7 +151,7 @@ mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn kee
 | ![SFTP](docs/screenshots/en-sftp.png) SFTP files next to the terminal | ![RDP](docs/screenshots/rdp-real.png) Remote desktop in the tab (French UI) |
 | ![Log](docs/screenshots/en-log.png) Connection log | ![Settings](docs/screenshots/en-settings.png) Security settings |
 | ![New connection](docs/screenshots/en-connection.png) Connection form (tunnels, generator) | ![Split view](docs/screenshots/split-real.png) SSH + RDP split view (French UI) |
-| ![Jump host](docs/screenshots/en-jump.png) SSH through a jump host | |
+| ![Jump host](docs/screenshots/en-jump.png) SSH through a jump host | ![SSH key](docs/screenshots/en-cle.png) SSH key generation |
 
 ### Install
 1. Download `LoggedIn_x.y.z_x64-setup.exe` from the [Releases](https://github.com/Kyriann/LoggedIn/releases/latest).

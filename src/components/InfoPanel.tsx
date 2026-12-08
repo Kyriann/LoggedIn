@@ -1,4 +1,5 @@
-import { Pencil, Trash2 } from "lucide-react";
+import { Check, Copy, Pencil, Trash2 } from "lucide-react";
+import { api, errorMessage } from "../api";
 import { useState } from "react";
 import type { Connection } from "../types";
 import { tr } from "../i18n";
@@ -13,6 +14,16 @@ interface Props {
 
 export function InfoPanel({ connection, folderName, onEdit, onDelete, onForgetFingerprint }: Props) {
   const [confirming, setConfirming] = useState(false);
+  const [pubKey, setPubKey] = useState<string>();
+  const copyPublicKey = async () => {
+    try {
+      await navigator.clipboard.writeText(await api.sshPublicKey(connection.id));
+      setPubKey(tr("Clé publique copiée."));
+    } catch (e) {
+      setPubKey(errorMessage(e));
+    }
+    setTimeout(() => setPubKey(undefined), 3000);
+  };
   const rows: [string, string][] = [
     [tr("Protocole"), connection.protocol.toUpperCase()],
     [tr("Hôte"), `${connection.host}:${connection.port}`],
@@ -48,6 +59,11 @@ export function InfoPanel({ connection, folderName, onEdit, onDelete, onForgetFi
             <span className="muted small">{tr("Sera mémorisée à la première connexion.")}</span>
           )}
         </div>
+      )}
+      {connection.protocol === "ssh" && connection.hasPrivateKey && (
+        <button className="link pubkey" onClick={copyPublicKey}>
+          {pubKey ? <><Check size={12} /> {pubKey}</> : <><Copy size={12} /> {tr("Copier la clé publique")}</>}
+        </button>
       )}
       <div className="actions">
         <button className="secondary" onClick={onEdit}><Pencil size={14} /> {tr("Modifier")}</button>

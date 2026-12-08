@@ -1,7 +1,7 @@
-import { Link2, Plus, X } from "lucide-react";
+import { Check, Copy, KeyRound, Link2, Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
-import { DEFAULT_PORTS, type Connection, type Credential, type Folder, type Protocol, type Tunnel } from "../types";
+import { DEFAULT_PORTS, type Connection, type Credential, type Folder, type GeneratedKey, type Protocol, type Tunnel } from "../types";
 import { Modal } from "./Modal";
 import { PasswordField } from "./PasswordField";
 import { tr } from "../i18n";
@@ -45,6 +45,20 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
   const [clearPassword, setClearPassword] = useState(false);
   const [privateKey, setPrivateKey] = useState("");
   const [clearKey, setClearKey] = useState(false);
+  const [generated, setGenerated] = useState<GeneratedKey>();
+  const [copied, setCopied] = useState(false);
+  const generateKey = async () => {
+    try {
+      const k = await api.sshGenerateKey(`${form.username || "loggedin"}@${form.name || "loggedin"}`);
+      setPrivateKey(k.privateKey);
+      setClearKey(false);
+      setGenerated(k);
+      setCopied(false);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+  const isGenerated = !!generated && privateKey === generated.privateKey;
 
   const loadKeyFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -132,11 +146,31 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
               <div className="key-box">
                 <div className="key-head">
                   <span>{tr("Clé privée SSH")} {connection?.hasPrivateKey && !privateKey && !clearKey && <em>{tr("· enregistrée dans le coffre")}</em>}</span>
-                  <label className="link">
-                    {tr("Charger un fichier…")}
-                    <input type="file" hidden onChange={loadKeyFile} />
-                  </label>
+                  <span className="key-actions">
+                    <button type="button" className="link" onClick={generateKey}>{tr("Générer une clé")}</button>
+                    <label className="link">
+                      {tr("Charger un fichier…")}
+                      <input type="file" hidden onChange={loadKeyFile} />
+                    </label>
+                  </span>
                 </div>
+                {isGenerated ? (
+                  <div className="generated-key">
+                    <div className="cred-linked"><KeyRound size={14} /> {tr("Nouvelle clé Ed25519. La clé privée sera enregistrée dans le coffre.")}</div>
+                    <span className="muted small">{tr("Clé publique, à ajouter dans ~/.ssh/authorized_keys du serveur :")}</span>
+                    <code>{generated.publicKey}</code>
+                    <span className="muted small fp">{generated.fingerprint}</span>
+                    <div className="key-head">
+                      <span />
+                      <span className="key-actions">
+                        <button type="button" className="link" onClick={() => navigator.clipboard.writeText(generated.publicKey).then(() => setCopied(true))}>
+                          {copied ? <><Check size={12} /> {tr("Copiée")}</> : <><Copy size={12} /> {tr("Copier")}</>}
+                        </button>
+                        <button type="button" className="link" onClick={() => { setPrivateKey(""); setGenerated(undefined); }}>{tr("Annuler")}</button>
+                      </span>
+                    </div>
+                  </div>
+                ) : (
                 <textarea
                   rows={3}
                   value={privateKey}
@@ -145,7 +179,8 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
                   placeholder={connection?.hasPrivateKey ? tr("Laisser vide pour garder la clé actuelle") : tr("Facultatif : collez une clé (-----BEGIN OPENSSH PRIVATE KEY-----…). Le mot de passe sert alors de phrase de passe.")}
                   spellCheck={false}
                 />
-                {connection?.hasPrivateKey && (
+                )}
+                {connection?.hasPrivateKey && !isGenerated && (
                   <label className="check">
                     <input type="checkbox" checked={clearKey} onChange={(e) => setClearKey(e.target.checked)} />
                     {tr("Supprimer la clé enregistrée")}

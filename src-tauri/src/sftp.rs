@@ -99,7 +99,7 @@ mod live_tests {
     async fn sftp_live_roundtrip() {
         let target = SshTarget {
             host: "127.0.0.1".into(), port: 2222, username: "tester".into(), password: Some("Test1234!".into()),
-            private_key: None, known_fingerprint: None, keepalive_secs: 0, timeout_secs: 10,
+            private_key: None, known_fingerprint: None, keepalive_secs: 0, timeout_secs: 10, use_agent: false,
         };
         let c = connect(target, None, 80, 24, Channel::new(|_| Ok(()))).await.unwrap();
         let sftp = open(&c.handle).await.unwrap();

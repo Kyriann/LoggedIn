@@ -420,3 +420,10 @@ div.node { cursor: default; user-select: none; position: relative; }
   100% { transform: translateY(0) rotate(360deg) scale(1); color: #ffe14d; fill: #ffe14d; }
 }
 @media (prefers-reduced-motion: reduce) { .vibe, .vibe-star { animation: none; } }
+
+.key-actions { display: inline-flex; gap: 12px; align-items: center; }
+.key-actions .link, .pubkey { display: inline-flex; align-items: center; gap: 4px; }
+.pubkey { margin-top: 12px; }
+.generated-key { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.generated-key .fp { word-break: break-all; }
+.generated-key code { font-size: 11px; word-break: break-all; user-select: all; color: var(--text); }

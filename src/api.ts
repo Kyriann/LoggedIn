@@ -1,6 +1,6 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type { HelloStatus, LogEntry, Snippet, TunnelStatus, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, RdpOptions, Settings, SshEvent, VaultStatus } from "./types";
+import type { GeneratedKey, HelloStatus, LogEntry, Snippet, TunnelStatus, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, RdpOptions, Settings, SshEvent, VaultStatus } from "./types";
 import { mock } from "./mock";
 
 /**
@@ -52,9 +52,13 @@ export const api = {
     if (!isTauri()) return mock.sshOpen(connectionId, onEvent);
     const channel = new Channel<SshEvent>();
     channel.onmessage = onEvent;
-    const { sshKeepalive, sshTimeout } = loadSettings();
-    return invoke("ssh_open", { connectionId, cols, rows, keepaliveSecs: sshKeepalive, timeoutSecs: sshTimeout, onEvent: channel });
+    const { sshKeepalive, sshTimeout, sshAgent } = loadSettings();
+    return invoke("ssh_open", { connectionId, cols, rows, keepaliveSecs: sshKeepalive, timeoutSecs: sshTimeout, useAgent: sshAgent, onEvent: channel });
   },
+  sshGenerateKey: (comment: string): Promise<GeneratedKey> =>
+    isTauri() ? invoke("ssh_generate_key", { comment }) : mock.sshGenerateKey(comment),
+  sshPublicKey: (connectionId: string): Promise<string> =>
+    isTauri() ? invoke("ssh_public_key", { connectionId }) : mock.sshPublicKey(),
   sshWrite: (sessionId: string, data: string): Promise<void> =>
     isTauri() ? invoke("ssh_write", { sessionId, data }) : mock.sshWrite(sessionId, data),
   sshResize: (sessionId: string, cols: number, rows: number): Promise<void> =>
@@ -159,6 +163,7 @@ export const defaultSettings: Settings = {
   rightClickPaste: true,
   sshKeepalive: 30,
   sshTimeout: 15,
+  sshAgent: true,
   rdpMode: "embedded",
   rdp: { fullscreen: true, width: 0, height: 0, multimon: false, clipboard: true, drives: false, printers: false, audio: "local", admin: false },
   vncScale: true,

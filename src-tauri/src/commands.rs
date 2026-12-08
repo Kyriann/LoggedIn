@@ -428,6 +428,7 @@ fn connection(state: &State<AppState>, id: &str) -> Res<(Connection, Option<Stri
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn ssh_open(
     state: State<'_, AppState>,
     connection_id: String,
@@ -435,6 +436,7 @@ pub async fn ssh_open(
     rows: u32,
     keepalive_secs: Option<u64>,
     timeout_secs: Option<u64>,
+    use_agent: Option<bool>,
     on_event: Channel<ssh::SshEvent>,
 ) -> Res<SshOpened> {
     let (c, known_fingerprint) = connection(&state, &connection_id)?;
@@ -454,6 +456,7 @@ pub async fn ssh_open(
         known_fingerprint: known_fingerprint.clone(),
         keepalive_secs: keepalive_secs.unwrap_or(30),
         timeout_secs: timeout_secs.unwrap_or(15),
+        use_agent: use_agent.unwrap_or(true),
     };
     // Bastion éventuel : ses propres identifiants et sa propre empreinte.
     let jump = match &c.jump_id {
@@ -470,6 +473,7 @@ pub async fn ssh_open(
                     known_fingerprint: j_fp,
                     keepalive_secs: keepalive_secs.unwrap_or(30),
                     timeout_secs: timeout_secs.unwrap_or(15),
+                    use_agent: use_agent.unwrap_or(true),
                 },
                 host_key(&j.host, j.port),
             ))
@@ -951,4 +955,29 @@ pub fn clear_history(state: State<AppState>) -> Res<()> {
         v.data.history.clear();
         save(v)
     })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GeneratedKeyView {
+    private_key: String,
+    public_key: String,
+    fingerprint: String,
+}
+
+/// Génère une clé SSH Ed25519. La clé privée n'est enregistrée que dans le
+/// coffre chiffré, quand la fiche de connexion est sauvegardée.
+#[tauri::command]
+pub fn ssh_generate_key(state: State<'_, AppState>, comment: Option<String>) -> Res<GeneratedKeyView> {
+    with_vault(&state, |_| Ok(()))?; // coffre déverrouillé obligatoire
+    let k = ssh::generate_key(comment.as_deref().unwrap_or("loggedin"))?;
+    Ok(GeneratedKeyView { private_key: k.private_key.to_string(), public_key: k.public_key, fingerprint: k.fingerprint })
+}
+
+/// Clé publique d'une connexion (à copier dans authorized_keys).
+#[tauri::command]
+pub fn ssh_public_key(state: State<'_, AppState>, connection_id: String) -> Res<String> {
+    let (c, _) = connection(&state, &connection_id)?;
+    let pem = c.private_key.as_deref().filter(|k| !k.trim().is_empty()).ok_or("Aucune clé privée enregistrée.")?;
+    ssh::public_key_of(pem, c.password.as_deref())
 }
