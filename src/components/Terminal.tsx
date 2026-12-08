@@ -12,6 +12,8 @@ interface Props {
   active: boolean;
   settings: Settings;
   onStatus: (status: SessionStatus, message?: string) => void;
+  /** Identifiant de la session SSH (pour ouvrir le panneau SFTP dessus). */
+  onSession?: (sessionId: string | undefined) => void;
 }
 
 const theme = {
@@ -31,14 +33,16 @@ function decode(b64: string): Uint8Array {
 }
 
 /** Terminal SSH : xterm.js côté interface, russh côté Rust. */
-export function Terminal({ connectionId, active, settings, onStatus }: Props) {
+export function Terminal({ connectionId, active, settings, onStatus, onSession }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const term = useRef<XTerm>(null);
   const fit = useRef<FitAddon>(null);
   const statusRef = useRef(onStatus);
+  const sessionRef = useRef(onSession);
   const opts = useRef(settings);
   useEffect(() => {
     statusRef.current = onStatus;
+    sessionRef.current = onSession;
   });
 
   useEffect(() => {
@@ -65,16 +69,19 @@ export function Terminal({ connectionId, active, settings, onStatus }: Props) {
 
     api
       .sshOpen(connectionId, t.cols, t.rows, (e) => {
+        if (disposed) return;
         if (e.type === "data") t.write(decode(e.data));
         else {
           t.writeln(`\r\n\x1b[90m— ${e.reason ?? "Connexion fermée"} —\x1b[0m`);
           statusRef.current("closed", e.reason ?? undefined);
+          sessionRef.current?.(undefined);
         }
       })
       .then((id) => {
         if (disposed) return void api.sshClose(id);
         sessionId = id;
         statusRef.current("connected");
+        sessionRef.current?.(id);
         t.focus();
       })
       .catch((err) => {
@@ -119,6 +126,7 @@ export function Terminal({ connectionId, active, settings, onStatus }: Props) {
       el.removeEventListener("contextmenu", onContextMenu);
       resize.dispose();
       if (sessionId) api.sshClose(sessionId);
+      sessionRef.current?.(undefined);
       t.dispose();
     };
   }, [connectionId]); // eslint-disable-line react-hooks/exhaustive-deps

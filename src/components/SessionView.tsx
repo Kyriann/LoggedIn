@@ -5,6 +5,7 @@ import type { Connection, Settings } from "../types";
 import { ProtocolBadge } from "./ProtocolBadge";
 import { Terminal, type SessionStatus } from "./Terminal";
 import { VncView } from "./VncView";
+import { SftpPanel } from "./SftpPanel";
 
 interface Props {
   connection: Connection;
@@ -24,6 +25,8 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
   const [status, setStatus] = useState<SessionStatus | "idle">("idle");
   const [message, setMessage] = useState<string>();
   const [rdpBusy, setRdpBusy] = useState(false);
+  const [sshSession, setSshSession] = useState<string>();
+  const [showFiles, setShowFiles] = useState(false);
 
   const update = (s: SessionStatus | "idle", msg?: string) => {
     setStatus(s);
@@ -59,7 +62,15 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
   return (
     <section className="session" style={{ display: active ? undefined : "none" }}>
       {live && connection.protocol === "ssh" && (
-        <Terminal key={run} connectionId={connection.id} active={active} settings={settings} onStatus={update} />
+        <div className="ssh-split">
+          <Terminal key={run} connectionId={connection.id} active={active} settings={settings} onStatus={update} onSession={setSshSession} />
+          {sshSession && !showFiles && (
+            <button className="files-toggle" title="Parcourir les fichiers du serveur (SFTP)" onClick={() => setShowFiles(true)}>
+              📁 Fichiers
+            </button>
+          )}
+          {sshSession && showFiles && <SftpPanel key={sshSession} sessionId={sshSession} onClose={() => setShowFiles(false)} />}
+        </div>
       )}
       {live && connection.protocol === "vnc" && <VncView key={run} connectionId={connection.id} settings={settings} onStatus={update} />}
 

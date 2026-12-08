@@ -1,5 +1,5 @@
 // Données de démonstration pour l'aperçu dans un navigateur (sans Tauri).
-import type { Connection, ConnectionInput, Folder, ImportReport, SshEvent, VaultStatus } from "./types";
+import type { Connection, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, SshEvent, VaultStatus } from "./types";
 import { DEFAULT_PORTS } from "./types";
 
 let unlocked = false;
@@ -23,6 +23,8 @@ let folders: Folder[] = [
     ],
   },
 ];
+
+let credentials: Credential[] = [];
 
 let mockEmit: ((e: SshEvent) => void) | undefined;
 let mockPrompt = "";
@@ -127,6 +129,48 @@ export const mock = {
       mockEmit?.({ type: "data", data: enc(data) });
     }
   },
+  async listCredentials() {
+    guard();
+    const all = folders.flatMap((f) => f.connections);
+    return credentials.map((k) => ({ ...k, usedBy: all.filter((c) => c.credentialId === k.id).length }));
+  },
+  async saveCredential(input: CredentialInput) {
+    guard();
+    if (!input.name.trim()) throw "Donnez un nom à ces identifiants.";
+    const old = credentials.find((k) => k.id === input.id);
+    const k: Credential = {
+      id: input.id ?? crypto.randomUUID(),
+      name: input.name.trim(),
+      username: input.username || null,
+      hasPassword: input.password === undefined ? !!old?.hasPassword : input.password !== "",
+      hasPrivateKey: input.privateKey === undefined ? !!old?.hasPrivateKey : input.privateKey !== "",
+      usedBy: 0,
+    };
+    credentials = [...credentials.filter((x) => x.id !== k.id), k].sort((a, b) => a.name.localeCompare(b.name));
+  },
+  async deleteCredential(id: string) {
+    guard();
+    credentials = credentials.filter((k) => k.id !== id);
+  },
+  async sftpList(path?: string): Promise<SftpListing> {
+    await delay(null);
+    const p = path ?? "/home/admin";
+    const t = 1796000000;
+    if (p === "/home/admin")
+      return {
+        path: p,
+        entries: [
+          { name: "backups", path: p + "/backups", isDir: true, isLink: false, size: 4096, modified: t },
+          { name: "www", path: p + "/www", isDir: true, isLink: false, size: 4096, modified: t - 86400 },
+          { name: ".bashrc", path: p + "/.bashrc", isDir: false, isLink: false, size: 3771, modified: t - 900000 },
+          { name: "deploy.sh", path: p + "/deploy.sh", isDir: false, isLink: false, size: 1284, modified: t - 7200 },
+          { name: "nginx.conf", path: p + "/nginx.conf", isDir: false, isLink: false, size: 2410, modified: t - 3600 },
+          { name: "rapport-2026-12.pdf", path: p + "/rapport-2026-12.pdf", isDir: false, isLink: false, size: 1843200, modified: t },
+        ],
+      };
+    return { path: p, entries: [] };
+  },
+  sftpDelay: <T,>(v: T) => delay(v),
   async rdpLaunch() {
     await delay(null);
   },

@@ -13,6 +13,43 @@ export interface Connection {
   hasPassword: boolean;
   hasPrivateKey: boolean;
   fingerprint?: string | null;
+  /** Identifiants partagés utilisés, le cas échéant. */
+  credentialId?: string | null;
+  credentialName?: string | null;
+}
+
+export interface Credential {
+  id: string;
+  name: string;
+  username?: string | null;
+  hasPassword: boolean;
+  hasPrivateKey: boolean;
+  /** Nombre de connexions qui les utilisent. */
+  usedBy: number;
+}
+
+export interface CredentialInput {
+  id?: string;
+  name: string;
+  username?: string;
+  /** undefined : conserver ; "" : effacer */
+  password?: string;
+  privateKey?: string;
+}
+
+export interface SftpEntry {
+  name: string;
+  path: string;
+  isDir: boolean;
+  isLink: boolean;
+  size: number;
+  /** Secondes depuis 1970 */
+  modified?: number | null;
+}
+
+export interface SftpListing {
+  path: string;
+  entries: SftpEntry[];
 }
 
 export interface Folder {
@@ -34,6 +71,7 @@ export interface ConnectionInput {
   /** Même logique que password */
   privateKey?: string;
   description?: string;
+  credentialId?: string | null;
 }
 
 export type SshEvent = { type: "data"; data: string } | { type: "closed"; reason?: string | null };

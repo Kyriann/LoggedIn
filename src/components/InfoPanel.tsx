@@ -14,6 +14,7 @@ export function InfoPanel({ connection, folderName, onEdit, onDelete, onForgetFi
   const rows: [string, string][] = [
     ["Protocole", connection.protocol.toUpperCase()],
     ["Hôte", `${connection.host}:${connection.port}`],
+    ...(connection.credentialName ? [["Identifiants", `👤 ${connection.credentialName}`] as [string, string]] : []),
     ["Utilisateur", connection.username || "—"],
     ["Mot de passe", connection.hasPassword ? "•••••• (dans le coffre)" : "—"],
     ...(connection.protocol === "ssh" ? [["Clé privée", connection.hasPrivateKey ? "🔑 Dans le coffre" : "—"] as [string, string]] : []),

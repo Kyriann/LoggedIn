@@ -1,6 +1,6 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type { ConnectionInput, Folder, ImportReport, RdpOptions, Settings, SshEvent, VaultStatus } from "./types";
+import type { ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, RdpOptions, Settings, SshEvent, VaultStatus } from "./types";
 import { mock } from "./mock";
 
 /**
@@ -58,6 +58,37 @@ export const api = {
   sshClose: (sessionId: string): Promise<void> => (isTauri() ? invoke("ssh_close", { sessionId }) : Promise.resolve()),
   forgetFingerprint: (connectionId: string): Promise<void> =>
     isTauri() ? invoke("forget_fingerprint", { connectionId }) : Promise.resolve(),
+
+  listCredentials: (): Promise<Credential[]> => (isTauri() ? invoke("list_credentials") : mock.listCredentials()),
+  saveCredential: (input: CredentialInput): Promise<void> =>
+    isTauri() ? invoke("save_credential", { input }) : mock.saveCredential(input),
+  deleteCredential: (id: string): Promise<void> => (isTauri() ? invoke("delete_credential", { id }) : mock.deleteCredential(id)),
+
+  sftpList: (sessionId: string, path?: string): Promise<SftpListing> =>
+    isTauri() ? invoke("sftp_list", { sessionId, path: path ?? null }) : mock.sftpList(path),
+  /** Télécharge un fichier distant après avoir demandé où l'enregistrer. Renvoie la taille, ou null si annulé. */
+  async sftpDownload(sessionId: string, remote: string, name: string): Promise<number | null> {
+    if (!isTauri()) return mock.sftpDelay(1);
+    const local = await save({ defaultPath: name });
+    if (!local) return null;
+    return invoke("sftp_download", { sessionId, remote, local });
+  },
+  /** Envoie des fichiers locaux (choisis dans une boîte de dialogue si `locals` est absent). */
+  async sftpUpload(sessionId: string, remoteDir: string, locals?: string[]): Promise<number | null> {
+    if (!isTauri()) return mock.sftpDelay(1);
+    if (!locals) {
+      const picked = await open({ multiple: true });
+      if (!picked) return null;
+      locals = Array.isArray(picked) ? picked : [picked];
+    }
+    return invoke("sftp_upload", { sessionId, locals, remoteDir });
+  },
+  sftpMkdir: (sessionId: string, path: string): Promise<void> =>
+    isTauri() ? invoke("sftp_mkdir", { sessionId, path }) : mock.sftpDelay(undefined),
+  sftpRename: (sessionId: string, from: string, to: string): Promise<void> =>
+    isTauri() ? invoke("sftp_rename", { sessionId, from, to }) : mock.sftpDelay(undefined),
+  sftpDelete: (sessionId: string, path: string, isDir: boolean): Promise<void> =>
+    isTauri() ? invoke("sftp_delete", { sessionId, path, isDir }) : mock.sftpDelay(undefined),
 
   rdpLaunch: (connectionId: string, options: RdpOptions = loadSettings().rdp): Promise<void> =>
     isTauri() ? invoke("rdp_launch", { connectionId, options }) : mock.rdpLaunch(),

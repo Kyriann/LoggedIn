@@ -10,6 +10,7 @@ import { VaultGate } from "./components/VaultGate";
 import { ConnectionDialog } from "./components/ConnectionDialog";
 import { FolderDialog } from "./components/FolderDialog";
 import { VaultPanel } from "./components/VaultPanel";
+import { CredentialsDialog } from "./components/CredentialsDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Logo } from "./components/Logo";
 
@@ -19,6 +20,7 @@ type Dialog =
   | { kind: "connection"; connection?: Connection; folderId?: string }
   | { kind: "folder"; folder?: Folder }
   | { kind: "vault" }
+  | { kind: "credentials" }
   | { kind: "settings" }
   | null;
 
@@ -223,6 +225,7 @@ export default function App() {
         <nav className="rail">
           <button className="rail-btn on" title="Connexions">⌂</button>
           <button className="rail-btn" title="Coffre : import, export, verrouillage" onClick={() => setDialog({ kind: "vault" })}>🔑</button>
+          <button className="rail-btn" title="Identifiants partagés" onClick={() => setDialog({ kind: "credentials" })}>👤</button>
           <button className="rail-btn" title="Verrouiller le coffre" onClick={lock}>🔒</button>
           <button className="rail-btn bottom" title="Paramètres" onClick={() => setDialog({ kind: "settings" })}>⚙</button>
         </nav>
@@ -319,6 +322,7 @@ export default function App() {
       {dialog?.kind === "vault" && (
         <VaultPanel connectionCount={all.length} onClose={() => setDialog(null)} onChanged={refresh} onLock={lock} notify={notify} />
       )}
+      {dialog?.kind === "credentials" && <CredentialsDialog onClose={() => setDialog(null)} onChanged={refresh} notify={notify} />}
       {dialog?.kind === "settings" && <SettingsDialog settings={settings} onChange={updateSettings} onClose={() => setDialog(null)} notify={notify} />}
       {toast && <div className="toast">{toast}</div>}
     </div>

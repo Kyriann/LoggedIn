@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
-import { DEFAULT_PORTS, type Connection, type Folder, type Protocol } from "../types";
+import { DEFAULT_PORTS, type Connection, type Credential, type Folder, type Protocol } from "../types";
 import { Modal } from "./Modal";
 
 interface Props {
@@ -21,7 +21,13 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
     port: connection?.port ? String(connection.port) : "",
     username: connection?.username ?? "",
     description: connection?.description ?? "",
+    credentialId: connection?.credentialId ?? "",
   });
+  const [credentials, setCredentials] = useState<Credential[]>([]);
+  useEffect(() => {
+    api.listCredentials().then(setCredentials).catch(() => {});
+  }, []);
+  const shared = credentials.find((k) => k.id === form.credentialId);
   const [password, setPassword] = useState("");
   const [clearPassword, setClearPassword] = useState(false);
   const [privateKey, setPrivateKey] = useState("");
@@ -42,9 +48,10 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
       await api.saveConnection({
         id: connection?.id,
         ...form,
+        credentialId: form.credentialId || null,
         port: form.port ? Number(form.port) : undefined,
-        password: clearPassword ? "" : password || (connection ? undefined : ""),
-        privateKey: form.protocol !== "ssh" || clearKey ? (connection?.hasPrivateKey ? "" : undefined) : privateKey || undefined,
+        password: form.credentialId ? undefined : clearPassword ? "" : password || (connection ? undefined : ""),
+        privateKey: form.credentialId ? undefined : form.protocol !== "ssh" || clearKey ? (connection?.hasPrivateKey ? "" : undefined) : privateKey || undefined,
       });
       onSaved();
     } catch (err) {
@@ -67,50 +74,70 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
           <label className="grow">Hôte<input required value={form.host} onChange={set("host")} placeholder="10.0.1.21 ou serveur.domaine.fr" /></label>
           <label className="port">Port<input inputMode="numeric" value={form.port} onChange={set("port")} placeholder={String(DEFAULT_PORTS[form.protocol])} /></label>
         </div>
-        <div className="row">
-          <label className="grow">Utilisateur<input value={form.username} onChange={set("username")} placeholder={form.protocol === "rdp" ? "DOMAINE\\utilisateur" : "admin"} /></label>
-          <label className="grow">
-            Mot de passe
-            <input
-              type="password"
-              value={password}
-              disabled={clearPassword}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={connection?.hasPassword ? "•••••• (inchangé)" : "Facultatif"}
-              autoComplete="new-password"
-            />
-          </label>
-        </div>
-        {connection?.hasPassword && (
-          <label className="check">
-            <input type="checkbox" checked={clearPassword} onChange={(e) => setClearPassword(e.target.checked)} />
-            Supprimer le mot de passe enregistré
-          </label>
-        )}
-        {form.protocol === "ssh" && (
-          <div className="key-box">
-            <div className="key-head">
-              <span>Clé privée SSH {connection?.hasPrivateKey && !privateKey && !clearKey && <em>· enregistrée dans le coffre</em>}</span>
-              <label className="link">
-                Charger un fichier…
-                <input type="file" hidden onChange={loadKeyFile} />
+        <label>
+          Identifiants
+          <select value={form.credentialId} onChange={set("credentialId")}>
+            <option value="">Propres à cette connexion</option>
+            {credentials.map((k) => (
+              <option key={k.id} value={k.id}>👤 {k.name}{k.username ? ` (${k.username})` : ""}</option>
+            ))}
+          </select>
+        </label>
+        {shared ? (
+          <div className="cred-linked">
+            🔗 Utilise <strong>{shared.name}</strong>
+            {shared.username ? ` · ${shared.username}` : ""}
+            {shared.hasPassword ? " · mot de passe" : ""}
+            {shared.hasPrivateKey ? " · clé SSH" : ""}
+          </div>
+        ) : (
+          <>
+            <div className="row">
+              <label className="grow">Utilisateur<input value={form.username} onChange={set("username")} placeholder={form.protocol === "rdp" ? "DOMAINE\\utilisateur" : "admin"} /></label>
+              <label className="grow">
+                Mot de passe
+                <input
+                  type="password"
+                  value={password}
+                  disabled={clearPassword}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={connection?.hasPassword ? "•••••• (inchangé)" : "Facultatif"}
+                  autoComplete="new-password"
+                />
               </label>
             </div>
-            <textarea
-              rows={3}
-              value={privateKey}
-              disabled={clearKey}
-              onChange={(e) => setPrivateKey(e.target.value)}
-              placeholder={connection?.hasPrivateKey ? "Laisser vide pour garder la clé actuelle" : "Facultatif : collez une clé (-----BEGIN OPENSSH PRIVATE KEY-----…). Le mot de passe sert alors de phrase de passe."}
-              spellCheck={false}
-            />
-            {connection?.hasPrivateKey && (
+            {connection?.hasPassword && (
               <label className="check">
-                <input type="checkbox" checked={clearKey} onChange={(e) => setClearKey(e.target.checked)} />
-                Supprimer la clé enregistrée
+                <input type="checkbox" checked={clearPassword} onChange={(e) => setClearPassword(e.target.checked)} />
+                Supprimer le mot de passe enregistré
               </label>
             )}
-          </div>
+            {form.protocol === "ssh" && (
+              <div className="key-box">
+                <div className="key-head">
+                  <span>Clé privée SSH {connection?.hasPrivateKey && !privateKey && !clearKey && <em>· enregistrée dans le coffre</em>}</span>
+                  <label className="link">
+                    Charger un fichier…
+                    <input type="file" hidden onChange={loadKeyFile} />
+                  </label>
+                </div>
+                <textarea
+                  rows={3}
+                  value={privateKey}
+                  disabled={clearKey}
+                  onChange={(e) => setPrivateKey(e.target.value)}
+                  placeholder={connection?.hasPrivateKey ? "Laisser vide pour garder la clé actuelle" : "Facultatif : collez une clé (-----BEGIN OPENSSH PRIVATE KEY-----…). Le mot de passe sert alors de phrase de passe."}
+                  spellCheck={false}
+                />
+                {connection?.hasPrivateKey && (
+                  <label className="check">
+                    <input type="checkbox" checked={clearKey} onChange={(e) => setClearKey(e.target.checked)} />
+                    Supprimer la clé enregistrée
+                  </label>
+                )}
+              </div>
+            )}
+          </>
         )}
         <label>
           Dossier
