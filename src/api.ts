@@ -135,6 +135,7 @@ export const api = {
     width: number,
     height: number,
     clipboard: boolean,
+    redirect: { audio: boolean; drives: boolean; printers: boolean },
     onFrame: (data: ArrayBuffer) => void,
     onEvent: (e: RdpEvent) => void,
   ): Promise<string> {
@@ -143,7 +144,7 @@ export const api = {
     frames.onmessage = (d) => onFrame(d instanceof ArrayBuffer ? d : new Uint8Array(d).buffer);
     const events = new Channel<RdpEvent>();
     events.onmessage = onEvent;
-    return invoke("rdp_open", { connectionId, width, height, clipboard, onFrame: frames, onEvent: events });
+    return invoke("rdp_open", { connectionId, width, height, clipboard, redirect, onFrame: frames, onEvent: events });
   },
   rdpInput: (sessionId: string, ops: RdpInputOp[]): Promise<void> =>
     isTauri() ? invoke("rdp_input", { sessionId, ops }) : Promise.resolve(),

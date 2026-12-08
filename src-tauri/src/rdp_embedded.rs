@@ -36,6 +36,12 @@ pub struct RdpParams {
     pub known_fingerprint: Option<String>,
     /// Partage du presse-papiers texte avec le serveur (réglage « Partager le presse-papiers »).
     pub clipboard: bool,
+    /// Son du serveur joué sur ce PC (réglage « Son : sur ce PC »).
+    pub audio: bool,
+    /// Lecteurs de ce PC visibles sur le serveur (désactivé par défaut).
+    pub drives: bool,
+    /// Imprimante par défaut de ce PC disponible sur le serveur (désactivé par défaut).
+    pub printers: bool,
 }
 
 /// Événement d'entrée venant de l'interface.
@@ -73,8 +79,24 @@ fn err(context: &str, e: impl std::fmt::Display) -> String {
     format!("{context} : {e}")
 }
 
+/// Nettoie un identifiant à plusieurs préfixes, par exemple
+/// `ADCGROUPE\\adcgroupe.local\\adm-k.villette` : on garde le nom de compte et le
+/// préfixe le plus précis (le nom DNS du domaine s'il y en a un).
+fn clean_user(user: &str) -> String {
+    let parts: Vec<&str> = user.trim().split('\\').filter(|p| !p.is_empty()).collect();
+    match parts.as_slice() {
+        [] => String::new(),
+        [one] => one.to_string(),
+        [prefixes @ .., account] => {
+            let domain = prefixes.iter().rev().find(|p| p.contains('.')).unwrap_or(&prefixes[0]);
+            format!("{domain}\\{account}")
+        }
+    }
+}
+
 /// Sépare `DOMAINE\utilisateur` ou `utilisateur@domaine`.
 pub fn split_user(user: &str) -> (String, Option<String>) {
+    let user = clean_user(user);
     if let Some((d, u)) = user.split_once('\\') {
         return (u.to_string(), Some(d.to_string()));
     }
@@ -146,7 +168,7 @@ fn config(p: &RdpParams) -> Result<ironrdp_connector::Config, String> {
         request_data: None,
         // Ouvre la session directement avec les identifiants du coffre.
         autologon: true,
-        enable_audio_playback: false,
+        enable_audio_playback: p.audio,
         enable_audio_capture: false,
         performance_flags: PerformanceFlags::default(),
         license_cache: None,
@@ -222,6 +244,7 @@ impl ironrdp_tokio::NetworkClient for KdcClient {
 /// Domaine Kerberos (realm) d'un compte, s'il est connu : `corp.local\\user`,
 /// `user@corp.local`, ou un nom NetBIOS qui correspond au domaine de la session Windows.
 fn kerberos_realm(username: &str) -> Option<String> {
+    let username = clean_user(username);
     let domain = match (username.split_once('\\'), username.split_once('@')) {
         (Some((d, _)), _) => d.to_string(),
         (None, Some((_, d))) => d.to_string(),
@@ -278,6 +301,13 @@ async fn connect_once(
     let mut connector = ClientConnector::new(config(p)?, client_addr);
     if p.clipboard {
         connector.attach_static_channel(CliprdrClient::new(Box::new(ClipBackend { tx: clip_tx })));
+    }
+    if p.audio {
+        connector.attach_static_channel(ironrdp_rdpsnd::client::Rdpsnd::new(audio_backend()));
+    }
+    // Windows n'envoie le son que si le canal des périphériques (rdpdr) est présent.
+    if p.audio || p.drives || p.printers {
+        connector.attach_static_channel(devices_channel(p)?);
     }
 
     let should_upgrade = ironrdp_tokio::connect_begin(&mut framed, &mut connector)
@@ -418,6 +448,66 @@ impl LocalClipboard {
             t
         })
     }
+}
+
+/// Lecture du son du serveur sur la sortie audio par défaut du PC.
+#[cfg(windows)]
+fn audio_backend() -> Box<dyn ironrdp_rdpsnd::client::RdpsndClientHandler> {
+    Box::new(ironrdp_rdpsnd_native::cpal::RdpsndBackend::new())
+}
+
+/// Hors Windows (développement et tests) : canal négocié, son ignoré.
+#[cfg(not(windows))]
+fn audio_backend() -> Box<dyn ironrdp_rdpsnd::client::RdpsndClientHandler> {
+    Box::new(ironrdp_rdpsnd::client::NoopRdpsndBackend)
+}
+
+/// Canal des périphériques : lecteurs (A: à Z:) et imprimante par défaut, seulement si
+/// l'utilisateur l'a demandé. Les chemins envoyés par le serveur sont validés par
+/// ironrdp-rdpdr-native (pas de « .. », de lien ni de périphérique DOS).
+#[cfg(windows)]
+fn devices_channel(p: &RdpParams) -> Result<ironrdp_rdpdr::Rdpdr, String> {
+    use ironrdp_rdpdr::RdpdrBackendFactory;
+    use ironrdp_rdpdr_native::{LogicalDriveSelection, WindowsRdpdrBackendFactory};
+    let mut factory = WindowsRdpdrBackendFactory::from_drives(Vec::new()).map_err(|e| err("Lecteurs", e))?;
+    if p.drives {
+        factory = factory
+            .with_logical_drives(LogicalDriveSelection::from_letters(true, []))
+            .map_err(|e| err("Lecteurs", e))?;
+    }
+    if p.printers {
+        factory = factory.with_default_printer(true);
+    }
+    let drives = factory.initial_drives();
+    let product = factory.build_rdpdr_backend().map_err(|e| err("Périphériques", e))?;
+    let printers = product.printers().to_vec();
+    let (backend, _) = product.into_parts();
+    let mut rdpdr = ironrdp_rdpdr::Rdpdr::new(backend, "LoggedIn".into());
+    if p.drives {
+        rdpdr = rdpdr.with_drives(Some(drives));
+    }
+    for printer in printers {
+        rdpdr = rdpdr.with_redirected_printer(printer);
+    }
+    Ok(rdpdr)
+}
+
+/// Hors Windows : canal présent (nécessaire au son), aucun périphérique partagé.
+#[cfg(not(windows))]
+fn devices_channel(_p: &RdpParams) -> Result<ironrdp_rdpdr::Rdpdr, String> {
+    Ok(ironrdp_rdpdr::Rdpdr::new(Box::new(ironrdp_rdpdr::NoopRdpdrBackend), "LoggedIn".into()))
+}
+
+/// Réponses des lecteurs et de l'imprimante terminées en arrière-plan, à envoyer au serveur.
+fn devices_frames(stage: &mut ironrdp_session::ActiveStage) -> Option<Vec<u8>> {
+    let rdpdr = stage.get_svc_processor_mut::<ironrdp_rdpdr::Rdpdr>()?;
+    let messages = rdpdr.poll_deferred_messages().ok()?;
+    if messages.is_empty() {
+        return None;
+    }
+    stage
+        .process_svc_processor_messages(ironrdp_svc::SvcProcessorMessages::<ironrdp_rdpdr::Rdpdr>::new(messages))
+        .ok()
 }
 
 /// Exécute une action du canal presse-papiers et renvoie les trames à écrire.
@@ -568,6 +658,10 @@ async fn session(
     let mut clip_poll = tokio::time::interval(Duration::from_secs(1));
     clip_poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let text_format = [ClipboardFormat::new(ClipboardFormatId::CF_UNICODETEXT)];
+    // Les accès aux lecteurs se terminent sur un autre fil : on relève leurs réponses.
+    let share_devices = p.drives || p.printers;
+    let mut devices_poll = tokio::time::interval(Duration::from_millis(10));
+    devices_poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
     loop {
         let outputs = tokio::select! {
@@ -624,6 +718,11 @@ async fn session(
                         .unwrap_or_default(),
                     None => Vec::new(),
                 }
+            }
+            _ = devices_poll.tick(), if share_devices => {
+                devices_frames(&mut stage)
+                    .map(|f| vec![ActiveStageOutput::ResponseFrame(f)])
+                    .unwrap_or_default()
             }
             _ = flush.tick(), if dirty.is_some() => {
                 if let Some(r) = dirty.take() {
@@ -699,6 +798,11 @@ mod tests {
             ("admin".into(), Some("CORP".into()))
         );
         assert_eq!(split_user("admin"), ("admin".into(), None));
+        assert_eq!(
+            split_user("ADCGROUPE\\adcgroupe.local\\adm-k.villette"),
+            ("adm-k.villette".into(), Some("adcgroupe.local".into()))
+        );
+        assert_eq!(kerberos_realm("ADCGROUPE\\adcgroupe.local\\adm-k.villette").as_deref(), Some("adcgroupe.local"));
     }
 
     #[test]
@@ -732,6 +836,9 @@ mod tests {
             height: 768,
             known_fingerprint: None,
             clipboard: true,
+            audio: true,
+            drives: false,
+            printers: false,
         };
         spawn(p, rx, move |e| {
             let _ = etx.send(match e {
@@ -794,6 +901,9 @@ mod tests {
             height: 768,
             known_fingerprint: None,
             clipboard: true,
+            audio: true,
+            drives: false,
+            printers: false,
         };
         spawn(p, rx, move |e| {
             if let Event::Connected { .. } = e {

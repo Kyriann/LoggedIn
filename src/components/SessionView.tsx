@@ -1,7 +1,7 @@
 import { broadcast } from "../broadcast";
 import { FileUp, FolderOpen, Plus } from "lucide-react";
 import { Logo } from "./Logo";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "../api";
 import type { Connection, Settings } from "../types";
@@ -43,10 +43,13 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
   const [sshSession, setSshSession] = useState<string>();
   const [showFiles, setShowFiles] = useState(false);
   const [rdpCtl, setRdpCtl] = useState<{ ctrlAltDel: () => void }>();
+  // Bandeau d'erreur fermé par l'utilisateur (réaffiché au prochain changement d'état).
+  const [bannerHidden, setBannerHidden] = useState(false);
 
   const update = (s: SessionStatus | "idle", msg?: string) => {
     setStatus(s);
     setMessage(msg);
+    setBannerHidden(false);
     onStatus(s);
     if (s === "connected") onConnected();
   };
@@ -63,19 +66,10 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
   };
 
   /**
-   * Le client intégré n'a pas pu se connecter (vieux serveur, authentification
-   * refusée…) : on bascule seul sur le client Bureau à distance de Windows.
-   * Jamais quand le certificat a changé, qui doit rester une alerte.
+   * Erreur du client intégré : on l'affiche, sans ouvrir le client Windows tout seul.
+   * Le bouton « Client Windows » du bandeau reste disponible.
    */
-  const onRdpStatus = (s: SessionStatus, msg?: string) => {
-    const fallback = s === "error" && msg && !msg.includes("certificat du serveur a changé") && /^(TLS|Négociation RDP|Authentification refusée|Connexion RDP)/.test(msg);
-    if (!fallback) return update(s, msg);
-    update("error", tr("Le client intégré n'a pas pu se connecter ({msg}). Ouverture dans le client Bureau à distance de Windows…", { msg }));
-    api
-      .rdpLaunch(connection.id)
-      .then(() => update("closed", tr("Ouvert dans le client Bureau à distance de Windows, car le client intégré n'a pas pu se connecter : {msg}", { msg })))
-      .catch((e) => update("error", `${msg} · ${errorMessage(e)}`));
-  };
+  const onRdpStatus = (s: SessionStatus, msg?: string) => update(s, msg);
 
   const start = () => {
     if (connection.protocol === "rdp" && settings.rdpMode === "external") return launchExternal();
@@ -116,7 +110,7 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
       )}
       {live && connection.protocol === "rdp" && (
         <>
-          <RdpView key={run} connectionId={connection.id} clipboard={settings.rdp.clipboard} active={active} onStatus={onRdpStatus} onReady={setRdpCtl} />
+          <RdpView key={run} connectionId={connection.id} clipboard={settings.rdp.clipboard} redirect={{ audio: settings.rdp.audio === "local", drives: settings.rdp.drives, printers: settings.rdp.printers }} active={active} onStatus={onRdpStatus} onReady={setRdpCtl} />
           {rdpCtl && status === "connected" && (
             <div className="rdp-tools">
               <button title={tr("Envoyer Ctrl+Alt+Suppr au serveur")} onClick={rdpCtl.ctrlAltDel}>{tr("Ctrl+Alt+Suppr")}</button>
@@ -130,13 +124,14 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
       {live && connection.protocol === "web" && <WebConsole key={run} connection={connection} active={active} covered={covered} onStatus={update} />}
       {live && connection.protocol === "vnc" && <VncView key={run} connectionId={connection.id} settings={settings} onStatus={update} />}
 
-      {live && (status === "closed" || status === "error") && (
+      {live && (status === "closed" || status === "error") && !bannerHidden && (
         <div className="session-banner">
           <span>{message ?? tr("Session terminée.")}</span>
           <button className="primary" onClick={start}>{tr("Reconnecter")}</button>
           {connection.protocol === "rdp" && (
             <button className="secondary" onClick={launchExternal}><ExternalLink size={13} /> {tr("Client Windows")}</button>
           )}
+          <button className="banner-close" title={tr("Fermer")} aria-label={tr("Fermer")} onClick={() => setBannerHidden(true)}><X size={15} /></button>
         </div>
       )}
       {live && status === "connecting" && !["ssh", "telnet", "serial"].includes(connection.protocol) && (

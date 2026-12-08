@@ -1,12 +1,12 @@
 [package]
 name = "loggedin"
-version = "0.6.1"
+version = "0.6.2"
 description = "Gestionnaire de connexions à distance moderne et sécurisé"
 authors = ["Kyrian"]
-license = ""
-repository = ""
+license = "MIT"
+repository = "https://github.com/Kyriann/LoggedIn"
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.94"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -48,6 +48,9 @@ ironrdp-pdu = "0.11"
 ironrdp-input = "0.9"
 sha2 = "0.10"
 ironrdp-cliprdr = "0.9"
+ironrdp-rdpsnd = "0.11"
+ironrdp-rdpdr = "0.9"
+ironrdp-svc = "0.10"
 arboard = { version = "3", default-features = false }
 serialport = { version = "4.10", default-features = false }
 
@@ -64,6 +67,9 @@ opt-level = 3
 # TLS de Windows (Schannel) pour le RDP : mêmes protocoles et algorithmes que mstsc,
 # y compris les vieux serveurs (2008 R2, 2012 R2) sans suites TLS 1.2 modernes.
 ironrdp-tls = { version = "0.3", features = ["native-tls"] }
+# Son du serveur (WASAPI) et lecteurs / imprimante du PC dans le client RDP intégré.
+ironrdp-rdpsnd-native = { version = "0.8", default-features = false, features = ["aac"] }
+ironrdp-rdpdr-native = "0.9"
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security_Credentials", "Win32_UI_Input_KeyboardAndMouse"] }
 windows = { version = "0.62", features = ["Security_Credentials", "Security_Cryptography", "Storage_Streams", "Foundation", "Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 
@@ -73,3 +79,8 @@ ironrdp-tls = { version = "0.3", features = ["rustls-ring"] }
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-process = "2"
 tauri-plugin-updater = "2"
+
+# sspi 0.23.0 avec le correctif mechListMIC de la 0.23.1 (la 0.23.1 exige un picky
+# incompatible avec IronRDP 0.12). A retirer quand IronRDP passera a sspi >= 0.23.1.
+[patch.crates-io]
+sspi = { path = "vendor/sspi" }

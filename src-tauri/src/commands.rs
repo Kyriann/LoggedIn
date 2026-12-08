@@ -2,7 +2,7 @@
 
 use std::{collections::HashMap, path::PathBuf, sync::Mutex};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 use tokio::sync::mpsc::UnboundedSender;
 use zeroize::Zeroizing;
@@ -722,6 +722,14 @@ pub enum RdpUiEvent {
     Closed { reason: Option<String> },
 }
 
+/// Redirections du client intégré : son activé, lecteurs et imprimante désactivés par défaut.
+#[derive(Deserialize)]
+pub struct RdpRedirect {
+    pub audio: bool,
+    pub drives: bool,
+    pub printers: bool,
+}
+
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub fn rdp_open(
@@ -731,6 +739,7 @@ pub fn rdp_open(
     width: u16,
     height: u16,
     clipboard: Option<bool>,
+    redirect: Option<RdpRedirect>,
     on_frame: Channel<tauri::ipc::InvokeResponseBody>,
     on_event: Channel<RdpUiEvent>,
 ) -> Res<String> {
@@ -752,6 +761,9 @@ pub fn rdp_open(
         height: height.clamp(480, 8192),
         known_fingerprint: known_fingerprint.clone(),
         clipboard: clipboard.unwrap_or(true),
+        audio: redirect.as_ref().is_none_or(|r| r.audio),
+        drives: redirect.as_ref().is_some_and(|r| r.drives),
+        printers: redirect.as_ref().is_some_and(|r| r.printers),
     };
     let session_id = new_id();
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
