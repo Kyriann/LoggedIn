@@ -1,3 +1,4 @@
+import { Eye, Monitor, Palette, Shield, SlidersHorizontal, SquareTerminal } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { api, defaultSettings, errorMessage } from "../api";
 import type { RdpOptions, Settings } from "../types";
@@ -11,12 +12,12 @@ interface Props {
 }
 
 const SECTIONS = [
-  ["general", "⌂", "Général"],
-  ["appearance", "🎨", "Apparence"],
-  ["terminal", "›_", "Terminal et SSH"],
-  ["rdp", "🖥", "Bureau à distance"],
-  ["vnc", "👁", "VNC"],
-  ["security", "🔒", "Sécurité"],
+  ["general", SlidersHorizontal, "Général"],
+  ["appearance", Palette, "Apparence"],
+  ["terminal", SquareTerminal, "Terminal et SSH"],
+  ["rdp", Monitor, "Bureau à distance"],
+  ["vnc", Eye, "VNC"],
+  ["security", Shield, "Sécurité"],
 ] as const;
 type Section = (typeof SECTIONS)[number][0];
 
@@ -62,9 +63,9 @@ export function SettingsDialog({ settings, onChange, onClose, notify }: Props) {
     <Modal title="Paramètres" onClose={onClose} wide>
       <div className="settings">
         <nav className="settings-nav">
-          {SECTIONS.map(([id, icon, label]) => (
+          {SECTIONS.map(([id, Icon, label]) => (
             <button key={id} className={section === id ? "on" : ""} onClick={() => setSection(id)}>
-              <span className="settings-icon">{icon}</span>
+              <span className="settings-icon"><Icon size={16} /></span>
               {label}
             </button>
           ))}

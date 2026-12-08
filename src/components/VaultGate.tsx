@@ -1,3 +1,4 @@
+import { ShieldCheck } from "lucide-react";
 import { Logo } from "./Logo";
 import { useState } from "react";
 import { api, errorMessage } from "../api";
@@ -50,9 +51,9 @@ export function VaultGate({ exists, onUnlocked }: { exists: boolean; onUnlocked:
         <button className="primary wide" disabled={busy || password.length === 0}>
           {busy ? "Chiffrement…" : exists ? "Déverrouiller" : "Créer le coffre"}
         </button>
-        <p className="hint">🔒 AES-256-GCM · clé dérivée par Argon2id · rien n'est stocké en clair</p>
+        <p className="hint">AES-256-GCM · clé dérivée par Argon2id · rien n'est stocké en clair</p>
         <p className="pq-badge" title="Le coffre n'utilise que du chiffrement symétrique 256 bits et une dérivation de clé à mot de passe : un ordinateur quantique (algorithme de Grover) ne ferait que diviser la sécurité par deux, soit encore l'équivalent de 128 bits.">
-          🛡 Résistant aux ordinateurs quantiques
+          <ShieldCheck size={13} /> Résistant aux ordinateurs quantiques
         </p>
       </form>
     </div>

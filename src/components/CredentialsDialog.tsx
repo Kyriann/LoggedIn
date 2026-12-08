@@ -1,3 +1,4 @@
+import { KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import type { Credential } from "../types";
@@ -76,7 +77,7 @@ export function CredentialsDialog({ onClose, onChanged, notify }: Props) {
             {list.length === 0 && <li className="muted empty">Aucun identifiant partagé pour l'instant.</li>}
             {list.map((k) => (
               <li key={k.id}>
-                <span className="cred-ico">👤</span>
+                <span className="cred-ico"><KeyRound size={17} /></span>
                 <div className="cred-main">
                   <strong>{k.name}</strong>
                   <span className="muted">
@@ -86,14 +87,14 @@ export function CredentialsDialog({ onClose, onChanged, notify }: Props) {
                   </span>
                 </div>
                 <span className="cred-used">{k.usedBy ? `${k.usedBy} connexion${k.usedBy > 1 ? "s" : ""}` : "inutilisé"}</span>
-                <button className="icon-btn" title="Modifier" onClick={() => setForm({ ...empty, id: k.id, name: k.name, username: k.username ?? "" })}>✎</button>
-                <button className="icon-btn" title="Supprimer" onClick={() => remove(k)}>🗑</button>
+                <button className="icon-btn" title="Modifier" onClick={() => setForm({ ...empty, id: k.id, name: k.name, username: k.username ?? "" })}><Pencil size={14} /></button>
+                <button className="icon-btn" title="Supprimer" onClick={() => remove(k)}><Trash2 size={14} /></button>
               </li>
             ))}
           </ul>
           {error && <p className="error">{error}</p>}
           <footer className="form-foot">
-            <button className="primary" onClick={() => setForm({ ...empty })}>＋ Nouveaux identifiants</button>
+            <button className="primary" onClick={() => setForm({ ...empty })}><Plus size={15} /> Nouveaux identifiants</button>
           </footer>
         </>
       )}

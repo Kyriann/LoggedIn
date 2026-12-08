@@ -1,3 +1,4 @@
+import { Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { Connection } from "../types";
 
@@ -14,10 +15,10 @@ export function InfoPanel({ connection, folderName, onEdit, onDelete, onForgetFi
   const rows: [string, string][] = [
     ["Protocole", connection.protocol.toUpperCase()],
     ["Hôte", `${connection.host}:${connection.port}`],
-    ...(connection.credentialName ? [["Identifiants", `👤 ${connection.credentialName}`] as [string, string]] : []),
+    ...(connection.credentialName ? [["Identifiants", connection.credentialName] as [string, string]] : []),
     ["Utilisateur", connection.username || "—"],
     ["Mot de passe", connection.hasPassword ? "•••••• (dans le coffre)" : "—"],
-    ...(connection.protocol === "ssh" ? [["Clé privée", connection.hasPrivateKey ? "🔑 Dans le coffre" : "—"] as [string, string]] : []),
+    ...(connection.protocol === "ssh" ? [["Clé privée", connection.hasPrivateKey ? "Dans le coffre" : "—"] as [string, string]] : []),
     ["Dossier", folderName ?? "—"],
   ];
   return (
@@ -44,13 +45,13 @@ export function InfoPanel({ connection, folderName, onEdit, onDelete, onForgetFi
         </div>
       )}
       <div className="actions">
-        <button className="secondary" onClick={onEdit}>✎ Modifier</button>
+        <button className="secondary" onClick={onEdit}><Pencil size={14} /> Modifier</button>
         <button
           className={confirming ? "danger" : "secondary"}
           onClick={() => (confirming ? onDelete() : setConfirming(true))}
           onMouseLeave={() => setConfirming(false)}
         >
-          {confirming ? "Confirmer ?" : "🗑 Supprimer"}
+          {confirming ? "Confirmer ?" : <><Trash2 size={14} /> Supprimer</>}
         </button>
       </div>
     </aside>

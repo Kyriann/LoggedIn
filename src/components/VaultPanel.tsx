@@ -1,3 +1,4 @@
+import { FileDown, FileUp, LockOpen, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { api, errorMessage } from "../api";
 import { Modal } from "./Modal";
@@ -43,12 +44,12 @@ export function VaultPanel({ connectionCount, onClose, onChanged, onLock, notify
     <Modal title="Coffre" onClose={onClose}>
       <div className="vault-panel">
         <div className="vault-state">
-          <span className="big-lock">🔓</span>
+          <span className="big-lock"><LockOpen size={22} /></span>
           <div>
             <strong>Coffre déverrouillé</strong>
             <p className="muted">{connectionCount} connexions · AES-256-GCM + Argon2id</p>
             <p className="pq-badge" title="Chiffrement symétrique 256 bits : même face à un ordinateur quantique (algorithme de Grover), la sécurité reste équivalente à 128 bits.">
-              🛡 Résistant aux ordinateurs quantiques
+              <ShieldCheck size={13} /> Résistant aux ordinateurs quantiques
             </p>
           </div>
           <button className="ghost" onClick={onLock}>Verrouiller</button>
@@ -67,22 +68,22 @@ export function VaultPanel({ connectionCount, onClose, onChanged, onLock, notify
               onChange={(e) => setMrngPassword(e.target.value)}
               placeholder="Mot de passe mRemoteNG (si personnalisé)"
             />
-            <button className="secondary" onClick={doImport}>📥 Importer un fichier…</button>
+            <button className="secondary" onClick={doImport}><FileUp size={15} /> Importer un fichier…</button>
           </div>
         </section>
 
         <section>
           <h3>Exporter</h3>
           <div className="row">
-            <button className="secondary" onClick={() => doExport("json")}>📤 Exporter en JSON</button>
-            <button className="secondary" onClick={() => doExport("csv")}>📤 Exporter en CSV</button>
+            <button className="secondary" onClick={() => doExport("json")}><FileDown size={15} /> Exporter en JSON</button>
+            <button className="secondary" onClick={() => doExport("csv")}><FileDown size={15} /> Exporter en CSV</button>
           </div>
           <label className="check">
             <input type="checkbox" checked={includePasswords} onChange={(e) => setIncludePasswords(e.target.checked)} />
             Inclure les mots de passe
           </label>
           {includePasswords && (
-            <p className="warning">⚠️ Les mots de passe seront écrits en clair dans le fichier exporté. Supprimez-le après usage.</p>
+            <p className="warning">Les mots de passe seront écrits en clair dans le fichier exporté. Supprimez-le après usage.</p>
           )}
         </section>
         {error && <p className="error">{error}</p>}

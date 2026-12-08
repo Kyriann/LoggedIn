@@ -1,3 +1,4 @@
+import { ArrowUp, Download, File, Folder, FolderPlus, Link2, RefreshCw, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { api, errorMessage } from "../api";
@@ -125,12 +126,12 @@ export function SftpPanel({ sessionId, onClose }: Props) {
       <header className="sftp-head">
         <strong>Fichiers</strong>
         <div className="sftp-tools">
-          <button title="Dossier parent" disabled={!path || path === "/"} onClick={() => path && load(parent(path))}>↑</button>
+          <button title="Dossier parent" disabled={!path || path === "/"} onClick={() => path && load(parent(path))}><ArrowUp size={15} /></button>
           <button title={hidden ? "Masquer les fichiers cachés" : "Afficher les fichiers cachés"} className={hidden ? "on" : ""} onClick={() => setHidden(!hidden)}>.*</button>
-          <button title="Actualiser" onClick={() => load(path)}>⟳</button>
-          <button title="Nouveau dossier" onClick={() => setEdit({ kind: "mkdir", value: "" })}>＋📁</button>
-          <button title="Envoyer des fichiers" onClick={() => upload()}>⤒</button>
-          <button title="Fermer le panneau" onClick={onClose}>✕</button>
+          <button title="Actualiser" onClick={() => load(path)}><RefreshCw size={14} /></button>
+          <button title="Nouveau dossier" onClick={() => setEdit({ kind: "mkdir", value: "" })}><FolderPlus size={15} /></button>
+          <button title="Envoyer des fichiers" onClick={() => upload()}><Upload size={15} /></button>
+          <button title="Fermer le panneau" onClick={onClose}><X size={15} /></button>
         </div>
       </header>
       <nav className="sftp-path">
@@ -164,7 +165,7 @@ export function SftpPanel({ sessionId, onClose }: Props) {
             onDoubleClick={() => open(e)}
             title={e.isDir ? "Double-clic pour ouvrir" : "Double-clic pour télécharger"}
           >
-            <span className="ico">{e.isDir ? "📁" : e.isLink ? "🔗" : "📄"}</span>
+            <span className="ico">{e.isDir ? <Folder size={15} /> : e.isLink ? <Link2 size={15} /> : <File size={15} />}</span>
             <span className="name">{e.name}</span>
             <span className="size">{e.isDir ? "" : size(e.size)}</span>
             <span className="date">{date(e.modified)}</span>
@@ -178,7 +179,7 @@ export function SftpPanel({ sessionId, onClose }: Props) {
           <span className="error">{error}</span>
         ) : sel ? (
           <>
-            {!sel.isDir && <button onClick={() => open(sel)}>⤓ Télécharger</button>}
+            {!sel.isDir && <button onClick={() => open(sel)}><Download size={13} /> Télécharger</button>}
             <button onClick={() => setEdit({ kind: "rename", value: sel.name, entry: sel })}>Renommer</button>
             <button
               className="danger"

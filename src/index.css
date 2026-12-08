@@ -279,3 +279,13 @@ input[type=checkbox] { padding: 0; width: 15px; height: 15px; accent-color: var(
 .sftp-tools button.on { color: var(--accent); }
 .pq-badge { display: inline-flex; align-self: center; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); border: 1px solid color-mix(in srgb, var(--ok) 35%, transparent); cursor: help; }
 .vault-state .pq-badge { align-self: flex-start; margin-top: 6px; }
+
+/* Icônes (lucide) */
+button svg, .hint svg, .pq-badge svg, .cred-linked svg { flex-shrink: 0; }
+button:has(> svg) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.palette-trigger svg, .quick svg { vertical-align: -2px; margin-right: 4px; }
+.settings-icon { display: inline-flex; }
+.sftp-list .ico { display: inline-flex; color: var(--muted); }
+.sftp-list .ico:has(.lucide-folder) { color: var(--accent-2); }
+.cred-ico { display: inline-flex; color: var(--accent); }
+.big-lock { display: inline-flex; color: var(--ok); }

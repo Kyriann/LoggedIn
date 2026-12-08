@@ -1,3 +1,4 @@
+import { Link2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import { DEFAULT_PORTS, type Connection, type Credential, type Folder, type Protocol } from "../types";
@@ -79,13 +80,13 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
           <select value={form.credentialId} onChange={set("credentialId")}>
             <option value="">Propres à cette connexion</option>
             {credentials.map((k) => (
-              <option key={k.id} value={k.id}>👤 {k.name}{k.username ? ` (${k.username})` : ""}</option>
+              <option key={k.id} value={k.id}>{k.name}{k.username ? ` (${k.username})` : ""}</option>
             ))}
           </select>
         </label>
         {shared ? (
           <div className="cred-linked">
-            🔗 Utilise <strong>{shared.name}</strong>
+            <Link2 size={14} /> Utilise <strong>{shared.name}</strong>
             {shared.username ? ` · ${shared.username}` : ""}
             {shared.hasPassword ? " · mot de passe" : ""}
             {shared.hasPrivateKey ? " · clé SSH" : ""}

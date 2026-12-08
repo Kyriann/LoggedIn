@@ -1,3 +1,4 @@
+import { FileUp, FolderOpen, Plus } from "lucide-react";
 import { Logo } from "./Logo";
 import { useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "../api";
@@ -66,7 +67,7 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
           <Terminal key={run} connectionId={connection.id} active={active} settings={settings} onStatus={update} onSession={setSshSession} />
           {sshSession && !showFiles && (
             <button className="files-toggle" title="Parcourir les fichiers du serveur (SFTP)" onClick={() => setShowFiles(true)}>
-              📁 Fichiers
+              <FolderOpen size={14} /> Fichiers
             </button>
           )}
           {sshSession && showFiles && <SftpPanel key={sshSession} sessionId={sshSession} onClose={() => setShowFiles(false)} />}
@@ -118,8 +119,8 @@ export function EmptyState({ empty, onAdd, onImport }: { empty: boolean; onAdd: 
         </p>
         {empty ? (
           <div className="row">
-            <button className="primary" onClick={onAdd}>＋ Nouvelle connexion</button>
-            <button className="secondary" onClick={onImport}>📥 Importer</button>
+            <button className="primary" onClick={onAdd}><Plus size={15} /> Nouvelle connexion</button>
+            <button className="secondary" onClick={onImport}><FileUp size={15} /> Importer</button>
           </div>
         ) : (
           <p className="hint"><kbd>Ctrl</kbd> + <kbd>K</kbd> pour chercher et se connecter</p>

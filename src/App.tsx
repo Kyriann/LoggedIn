@@ -1,3 +1,4 @@
+import { KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage, loadSettings, storeSettings } from "./api";
 import type { Connection, Folder, Settings, VaultStatus } from "./types";
@@ -216,18 +217,18 @@ export default function App() {
           <Logo size={22} />LoggedIn
         </div>
         <button className="quick" onClick={() => setPaletteOpen(true)}>
-          ⚡ Connexion rapide…<kbd>Ctrl K</kbd>
+          <Search size={14} /> Connexion rapide…<kbd>Ctrl K</kbd>
         </button>
         <span />
       </header>
 
       <div className="body">
         <nav className="rail">
-          <button className="rail-btn on" title="Connexions">⌂</button>
-          <button className="rail-btn" title="Coffre : import, export, verrouillage" onClick={() => setDialog({ kind: "vault" })}>🔑</button>
-          <button className="rail-btn" title="Identifiants partagés" onClick={() => setDialog({ kind: "credentials" })}>👤</button>
-          <button className="rail-btn" title="Verrouiller le coffre" onClick={lock}>🔒</button>
-          <button className="rail-btn bottom" title="Paramètres" onClick={() => setDialog({ kind: "settings" })}>⚙</button>
+          <button className="rail-btn on" title="Connexions"><Network size={19} /></button>
+          <button className="rail-btn" title="Coffre : import, export, verrouillage" onClick={() => setDialog({ kind: "vault" })}><Vault size={19} /></button>
+          <button className="rail-btn" title="Identifiants partagés" onClick={() => setDialog({ kind: "credentials" })}><KeyRound size={19} /></button>
+          <button className="rail-btn" title="Verrouiller le coffre" onClick={lock}><Lock size={19} /></button>
+          <button className="rail-btn bottom" title="Paramètres" onClick={() => setDialog({ kind: "settings" })}><Settings2 size={19} /></button>
         </nav>
 
         <Sidebar
@@ -256,11 +257,11 @@ export default function App() {
                     close(t.id);
                   }}
                 >
-                  ✕
+                  <X size={13} />
                 </button>
               </div>
             ))}
-            <button className="tab add" title="Connexion rapide" onClick={() => setPaletteOpen(true)}>＋</button>
+            <button className="tab add" title="Connexion rapide" onClick={() => setPaletteOpen(true)}><Plus size={15} /></button>
             {active && (
               <button className={`info-toggle${showInfo ? " on" : ""}`} title="Afficher / masquer le panneau d'informations" onClick={() => setShowInfo((v) => !v)}>
                 ⓘ

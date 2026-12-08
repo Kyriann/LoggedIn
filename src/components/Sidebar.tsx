@@ -1,3 +1,4 @@
+import { FolderPlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Connection, Folder } from "../types";
 import { ProtocolBadge } from "./ProtocolBadge";
@@ -44,8 +45,8 @@ export function Sidebar({ folders, selectedId, openIds, onOpen, onConnect, onNew
       <header className="sidebar-head">
         <span>CONNEXIONS</span>
         <span>
-          <button className="icon-btn" title="Nouveau dossier" onClick={onNewFolder}>🗀</button>
-          <button className="icon-btn" title="Nouvelle connexion" onClick={() => onNewConnection()}>＋</button>
+          <button className="icon-btn" title="Nouveau dossier" onClick={onNewFolder}><FolderPlus size={15} /></button>
+          <button className="icon-btn" title="Nouvelle connexion" onClick={() => onNewConnection()}><Plus size={15} /></button>
         </span>
       </header>
       <input className="search" placeholder="Rechercher un hôte, un dossier…" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -60,9 +61,9 @@ export function Sidebar({ folders, selectedId, openIds, onOpen, onConnect, onNew
                   {f.name}
                 </button>
                 <span className="folder-tools">
-                  <button title="Ajouter une connexion ici" onClick={() => onNewConnection(f.id)}>＋</button>
-                  <button title="Renommer" onClick={() => onRenameFolder(f)}>✎</button>
-                  <button title="Supprimer le dossier" onClick={() => onDeleteFolder(f)}>🗑</button>
+                  <button title="Ajouter une connexion ici" onClick={() => onNewConnection(f.id)}><Plus size={13} /></button>
+                  <button title="Renommer" onClick={() => onRenameFolder(f)}><Pencil size={12} /></button>
+                  <button title="Supprimer le dossier" onClick={() => onDeleteFolder(f)}><Trash2 size={12} /></button>
                 </span>
                 <span className="count">{f.connections.length}</span>
               </div>
