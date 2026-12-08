@@ -180,6 +180,7 @@ fn import_csv(data: &mut VaultData, content: &str) -> Result<ImportReport, Strin
             tunnels: Vec::new(),
             jump_id: None,
             mac: None,
+            baud: None,
             id: new_id(),
             name: get(c_name).unwrap_or_else(|| host.clone()),
             protocol,
@@ -208,6 +209,7 @@ mod tests {
             tunnels: Vec::new(),
             jump_id: None,
             mac: None,
+            baud: None,
             id: "1".into(),
             name: "web".into(),
             protocol: Protocol::Ssh,
@@ -249,10 +251,11 @@ mod tests {
         let csv = "\u{feff}Name;Id;Parent;NodeType;Description;Icon;Panel;Username;Password;Domain;Hostname;Port;Protocol\n\
                    SRV-AD01;a1;;Connection;DC;mRemoteNG;Production;admin;;CORP;10.0.0.10;3389;RDP\n\
                    web;a2;;Connection;;mRemoteNG;Production;root;;;10.0.1.21;22;SSH2\n\
-                   telnet-box;a3;;Connection;;mRemoteNG;Labo;;;;10.9.9.9;23;Telnet\n";
+                   telnet-box;a3;;Connection;;mRemoteNG;Labo;;;;10.9.9.9;23;Telnet\n\
+                   old-box;a4;;Connection;;mRemoteNG;Labo;;;;10.9.9.8;513;Rlogin\n";
         let mut d = VaultData::default();
         let r = import(&mut d, Format::Csv, csv, None).unwrap();
-        assert_eq!(r, ImportReport { imported: 2, skipped: 1 });
+        assert_eq!(r, ImportReport { imported: 3, skipped: 1 });
         let prod = &d.folders[0];
         assert_eq!(prod.name, "Production");
         assert_eq!(prod.connections[0].username.as_deref(), Some("CORP\\admin"));

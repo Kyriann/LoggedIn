@@ -83,13 +83,13 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
       onMouseDownCapture={onFocusPane}
     >
       {pane && <div className="pane-label">{connection.name}</div>}
-      {live && connection.protocol === "ssh" && (
+      {live && (connection.protocol === "ssh" || connection.protocol === "telnet" || connection.protocol === "serial") && (
         <div className="ssh-split">
-          <Terminal key={run} connectionId={connection.id} active={active} settings={settings} onStatus={update} onSession={setSshSession} />
+          <Terminal key={run} connectionId={connection.id} protocol={connection.protocol} active={active} settings={settings} onStatus={update} onSession={setSshSession} />
           {sshSession && (
             <div className="session-tools" style={showFiles ? { right: 398 } : undefined}>
               <SnippetsMenu onSend={(text) => broadcast.send(sshSession, text)} onManage={onManageSnippets} version={snippetsVersion} />
-              {!showFiles && (
+              {!showFiles && connection.protocol === "ssh" && (
                 <button className="files-toggle static" title={tr("Parcourir les fichiers du serveur (SFTP)")} onClick={() => setShowFiles(true)}>
                   <FolderOpen size={14} /> {tr("Fichiers")}
                 </button>
@@ -121,7 +121,7 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
           <button className="primary" onClick={start}>{tr("Reconnecter")}</button>
         </div>
       )}
-      {live && status === "connecting" && connection.protocol !== "ssh" && (
+      {live && status === "connecting" && !["ssh", "telnet", "serial"].includes(connection.protocol) && (
         <div className="session-banner">{tr("Connexion {p}…", { p: connection.protocol.toUpperCase() })}</div>
       )}
 
@@ -130,7 +130,7 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
           <ProtocolBadge protocol={connection.protocol} />
           <h2>{connection.name}</h2>
           <p className="muted">
-            {connection.protocol === "web" ? webUrl(connection) : `${connection.username ? `${connection.username}@` : ""}${connection.host}:${connection.port}`}
+            {connection.protocol === "web" ? webUrl(connection) : connection.protocol === "serial" ? `${connection.host} · ${connection.baud ?? 9600} ${tr("bauds")}` : `${connection.username ? `${connection.username}@` : ""}${connection.host}:${connection.port}`}
           </p>
           <button className="primary" onClick={start} disabled={rdpBusy} autoFocus>
             {rdpBusy ? tr("Ouverture…") : tr("Se connecter")}

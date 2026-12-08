@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { Connection } from "../types";
 import { tr } from "../i18n";
 import { webUrl } from "./WebConsole";
+import { protocolLabel } from "./ProtocolBadge";
 
 interface Props {
   connection: Connection;
@@ -38,12 +39,20 @@ export function InfoPanel({ connection, folderName, onEdit, onConnect, onDelete,
     setTimeout(() => setPubKey(undefined), 3000);
   };
   const rows: [string, string][] = [
-    [tr("Protocole"), connection.protocol.toUpperCase()],
-    connection.protocol === "web" ? [tr("Adresse"), webUrl(connection)] : [tr("Hôte"), `${connection.host}:${connection.port}`],
+    [tr("Protocole"), protocolLabel(connection.protocol)],
+    connection.protocol === "web"
+      ? [tr("Adresse"), webUrl(connection)]
+      : connection.protocol === "serial"
+        ? [tr("Port série"), `${connection.host} · ${connection.baud ?? 9600} ${tr("bauds")}`]
+        : [tr("Hôte"), `${connection.host}:${connection.port}`],
     ...(connection.credentialName ? [[tr("Identifiants"), connection.credentialName] as [string, string]] : []),
     ...(connection.jumpName ? [[tr("Bastion"), connection.jumpName] as [string, string]] : []),
-    [tr("Utilisateur"), connection.username || "—"],
-    [tr("Mot de passe"), connection.hasPassword ? tr("•••••• (dans le coffre)") : "—"],
+    ...(connection.protocol === "serial"
+      ? []
+      : ([
+          [tr("Utilisateur"), connection.username || "—"],
+          [tr("Mot de passe"), connection.hasPassword ? tr("•••••• (dans le coffre)") : "—"],
+        ] as [string, string][])),
     ...(connection.protocol === "ssh" ? [[tr("Clé privée"), connection.hasPrivateKey ? tr("Dans le coffre") : "—"] as [string, string]] : []),
     ...(connection.tunnels?.length
       ? [[tr("Tunnels"), connection.tunnels.map((t) => `${t.localPort} → ${t.remoteHost}:${t.remotePort}`).join("\n")] as [string, string]]

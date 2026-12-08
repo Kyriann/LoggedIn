@@ -73,6 +73,14 @@ export const api = {
   /** Copie l'utilisateur ou le mot de passe sans le faire passer par l'interface. */
   copySecret: (connectionId: string, what: "username" | "password"): Promise<void> =>
     isTauri() ? invoke("copy_secret", { connectionId, what }) : Promise.resolve(),
+  /** Terminal Telnet ou série ; la suite passe par sshWrite / sshResize / sshClose. */
+  termOpen(connectionId: string, cols: number, rows: number, onEvent: (e: SshEvent) => void): Promise<string> {
+    if (!isTauri()) return mock.sshOpen(connectionId, onEvent).then((r) => r.sessionId);
+    const channel = new Channel<SshEvent>();
+    channel.onmessage = onEvent;
+    return invoke("term_open", { connectionId, cols, rows, timeoutSecs: loadSettings().sshTimeout, onEvent: channel });
+  },
+  serialPorts: (): Promise<string[]> => (isTauri() ? invoke("serial_ports") : Promise.resolve(["COM1", "COM3"])),
   wakeOnLan: (connectionId: string): Promise<void> =>
     isTauri() ? invoke("wake_on_lan", { connectionId }) : new Promise((r) => setTimeout(r, 300)),
   discoverScan: (range: string, ports: number[]): Promise<Found[]> =>

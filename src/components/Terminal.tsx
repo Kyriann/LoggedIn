@@ -5,13 +5,15 @@ import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { api, errorMessage } from "../api";
-import type { Settings } from "../types";
+import type { Settings, SshEvent } from "../types";
 import { tr } from "../i18n";
 
 export type SessionStatus = "connecting" | "connected" | "closed" | "error";
 
 interface Props {
   connectionId: string;
+  /** SSH par défaut ; Telnet et série utilisent le même terminal. */
+  protocol?: "ssh" | "telnet" | "serial";
   active: boolean;
   settings: Settings;
   onStatus: (status: SessionStatus, message?: string) => void;
@@ -36,7 +38,7 @@ function decode(b64: string): Uint8Array {
 }
 
 /** Terminal SSH : xterm.js côté interface, russh côté Rust. */
-export function Terminal({ connectionId, active, settings, onStatus, onSession }: Props) {
+export function Terminal({ connectionId, protocol = "ssh", active, settings, onStatus, onSession }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const term = useRef<XTerm>(null);
   const fit = useRef<FitAddon>(null);
@@ -72,8 +74,7 @@ export function Terminal({ connectionId, active, settings, onStatus, onSession }
     t.writeln(`\x1b[90m${tr("Connexion en cours…")}\x1b[0m`);
     statusRef.current("connecting");
 
-    api
-      .sshOpen(connectionId, t.cols, t.rows, (e) => {
+    const onEvent = (e: SshEvent) => {
         if (disposed) return;
         if (e.type === "data") t.write(decode(e.data));
         else {
@@ -83,7 +84,12 @@ export function Terminal({ connectionId, active, settings, onStatus, onSession }
           statusRef.current("closed", e.reason ?? undefined);
           sessionRef.current?.(undefined);
         }
-      })
+      };
+    const opening =
+      protocol === "ssh"
+        ? api.sshOpen(connectionId, t.cols, t.rows, onEvent)
+        : api.termOpen(connectionId, t.cols, t.rows, onEvent).then((id) => ({ sessionId: id, tunnels: [] }));
+    opening
       .then(({ sessionId: id, tunnels }) => {
         if (disposed) return void api.sshClose(id);
         sessionId = id;

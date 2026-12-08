@@ -37,10 +37,11 @@ mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal p
 - **Agent SSH** : les clés de l'agent OpenSSH de Windows ou de Pageant sont essayées automatiquement (désactivable). Les clés restent dans l'agent, et l'agent n'est jamais transmis au serveur.
 - **Génération de clés** : une clé Ed25519 se crée depuis la fiche de connexion. La clé privée va dans le coffre chiffré, la clé publique se copie en un clic pour `authorized_keys`.
 - **Saisie simultanée** : un bouton de la barre d'onglets envoie ce que vous tapez (et les snippets) à tous les terminaux SSH ouverts. Les terminaux concernés sont encadrés en orange, et chacun peut être exclu d'un clic. Elle repart désactivée à chaque lancement.
-- **Découverte de machines** : scan d'une plage d'adresses (ports SSH, RDP, VNC, 1024 adresses au plus, simple ouverture de connexion TCP) ou lecture des ordinateurs actifs d'Active Directory avec la session Windows, sans mot de passe. Les machines déjà présentes sont signalées, les autres s'ajoutent en un clic dans le dossier choisi.
+- **Découverte de machines** : scan d'une plage d'adresses (ports SSH, RDP, VNC, HTTPS, Telnet, 1024 adresses au plus, simple ouverture de connexion TCP) ou lecture des ordinateurs actifs d'Active Directory avec la session Windows, sans mot de passe. Les machines déjà présentes sont signalées, les autres s'ajoutent en un clic dans le dossier choisi.
 - **Wake-on-LAN** : renseignez l'adresse MAC d'une machine (reprise aussi depuis mRemoteNG) et réveillez-la d'un clic depuis le panneau d'informations.
 - **Onglets glissables et détachables** : réorganisez les onglets à la souris, fermez-les d'un clic molette, et glissez-en un hors de la fenêtre (ou cliquez sur le bouton fenêtre) pour l'ouvrir dans sa propre fenêtre. Verrouiller le coffre verrouille aussi les fenêtres détachées.
 - **Consoles web** (iLO, iDRAC, IPMI, routeurs, NAS…) : nouveau type de connexion WEB, ouvert dans l'onglet. Boutons pour copier l'utilisateur et le mot de passe : le mot de passe ne passe jamais par l'interface et s'efface du presse-papiers après 30 secondes. La page distante n'a accès à aucune fonction de LoggedIn.
+- **Telnet et port série** : pour les vieux switchs, onduleurs et consoles d'équipements, dans le même terminal que SSH (snippets et saisie simultanée compris). Port série en 8N1, vitesse au choix, ports détectés automatiquement. Telnet n'étant pas chiffré, LoggedIn le rappelle à chaque ouverture.
 - **Snippets** : commandes enregistrées, à coller ou exécuter en un clic.
 - **RDP affiché dans l'onglet** (IronRDP) : TLS + NLA, ouverture de session automatique, clavier AZERTY, Ctrl+Alt+Suppr, **copier-coller de texte** dans les deux sens (désactivable). Ou, au choix, le client Windows (mstsc).
 - **VNC** intégré (noVNC).
@@ -75,7 +76,7 @@ mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal p
 | ![Bastion](docs/screenshots/fr-jump.png) Rebond SSH par un bastion | ![Clé SSH](docs/screenshots/fr-cle.png) Génération d'une clé SSH |
 | ![Saisie simultanée](docs/screenshots/fr-broadcast.png) Saisie simultanée dans plusieurs terminaux | ![Découverte](docs/screenshots/fr-discover-ad.png) Découverte : Active Directory et scan réseau |
 | ![Wake-on-LAN](docs/screenshots/fr-wol.png) Réveil d'une machine (Wake-on-LAN) | ![Fenêtre détachée](docs/screenshots/detached-window.png) Onglet détaché dans sa fenêtre |
-| ![Console web](docs/screenshots/fr-web.png) Console web dans un onglet | |
+| ![Console web](docs/screenshots/fr-web.png) Console web dans un onglet | ![Port série](docs/screenshots/fr-serial.png) Console sur port série |
 
 ### Installation
 1. Téléchargez `LoggedIn_x.y.z_x64-setup.exe` depuis les [Releases](https://github.com/Kyriann/LoggedIn/releases/latest).
@@ -85,7 +86,7 @@ mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal p
 Les mises à jour suivantes s'installent depuis l'application (barre du bas ou Paramètres > Général).
 
 ### Prise en main
-- **Ajouter une connexion** : bouton **+** en haut de l'arbre. Choisissez SSH, RDP ou VNC, l'hôte, les identifiants.
+- **Ajouter une connexion** : bouton **+** en haut de l'arbre. Choisissez SSH, RDP, VNC, WEB, Telnet ou Série, l'hôte, les identifiants.
 - **Consulter ou modifier** : un simple clic sélectionne la connexion et affiche sa fiche à droite, sans ouvrir d'onglet.
 - **Se connecter** : double-clic sur la connexion, bouton « Se connecter » de la fiche, ou **Ctrl+K** puis tapez son nom.
 - **Importer depuis mRemoteNG** : icône Coffre dans la barre de gauche > Importer, choisissez `confCons.xml`.
@@ -109,7 +110,7 @@ cd src-tauri && cargo test                 # tests unitaires
 cargo test -- --ignored live               # tests contre de vrais serveurs SSH / VNC / RDP locaux
 ```
 
-Structure : `src/` interface React, `src-tauri/src/` cœur Rust (`vault.rs` coffre, `ssh.rs`, `sftp.rs`, `tunnel.rs`, `rdp_embedded.rs`, `vnc.rs`, `hello.rs`, `discover.rs` scan and AD, `discover.rs` scan et AD, `commands.rs` commandes appelées par l'interface).
+Structure : `src/` interface React, `src-tauri/src/` cœur Rust (`vault.rs` coffre, `ssh.rs`, `sftp.rs`, `tunnel.rs`, `rdp_embedded.rs`, `vnc.rs`, `hello.rs`, `discover.rs` scan and AD, `term.rs` Telnet and serial, `web.rs` web consoles, `wol.rs` Wake-on-LAN, `discover.rs` scan et AD, `term.rs` Telnet et série, `web.rs` consoles web, `wol.rs` Wake-on-LAN, `commands.rs` commandes appelées par l'interface).
 
 Publier une version : augmentez la version dans `package.json`, `src-tauri/tauri.conf.json` et `src-tauri/Cargo.toml`, puis lancez **Actions > Publier une version**.
 
@@ -130,10 +131,11 @@ mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn kee
 - **SSH agent**: keys from the Windows OpenSSH agent or Pageant are tried automatically (can be turned off). Keys stay in the agent, and the agent is never forwarded to the server.
 - **Key generation**: create an Ed25519 key from the connection form. The private key goes into the encrypted vault, and the public key is copied in one click for `authorized_keys`.
 - **Simultaneous input**: a tab bar button sends what you type (and snippets) to every open SSH terminal. Terminals that receive it get an orange frame, and each one can be excluded in one click. It is always off at startup.
-- **Machine discovery**: scan an address range (SSH, RDP, VNC ports, 1024 addresses at most, plain TCP connection attempt) or read enabled computers from Active Directory with your Windows session, no password needed. Machines already in the vault are flagged, the others are added in one click to the chosen folder.
+- **Machine discovery**: scan an address range (SSH, RDP, VNC, HTTPS, Telnet ports, 1024 addresses at most, plain TCP connection attempt) or read enabled computers from Active Directory with your Windows session, no password needed. Machines already in the vault are flagged, the others are added in one click to the chosen folder.
 - **Wake-on-LAN**: enter a machine's MAC address (also imported from mRemoteNG) and wake it up in one click from the info panel.
 - **Draggable, detachable tabs**: reorder tabs with the mouse, close them with a middle click, and drag one out of the window (or click the window button) to open it in its own window. Locking the vault also locks detached windows.
 - **Web consoles** (iLO, iDRAC, IPMI, routers, NAS…): new WEB connection type, opened in the tab. Buttons copy the username and password: the password never goes through the UI and is cleared from the clipboard after 30 seconds. The remote page has no access to any LoggedIn feature.
+- **Telnet and serial port**: for old switches, UPSes and device consoles, in the same terminal as SSH (snippets and simultaneous input included). Serial port in 8N1, selectable speed, ports detected automatically. Since Telnet is not encrypted, LoggedIn reminds you each time it opens.
 - **Snippets**: saved commands, pasted or run in one click.
 - **RDP inside the tab** (IronRDP): TLS + NLA, automatic logon, physical keyboard layout, Ctrl+Alt+Del, two-way **text copy-paste** (can be turned off). Or the Windows client (mstsc) if you prefer.
 - Built-in **VNC** (noVNC).
@@ -168,7 +170,7 @@ mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn kee
 | ![Jump host](docs/screenshots/en-jump.png) SSH through a jump host | ![SSH key](docs/screenshots/en-cle.png) SSH key generation |
 | ![Simultaneous input](docs/screenshots/en-broadcast.png) Simultaneous input to several terminals | ![Discovery](docs/screenshots/en-discover-scan.png) Discovery: network scan and Active Directory |
 | ![Wake-on-LAN](docs/screenshots/en-wol.png) Waking a machine up (Wake-on-LAN) | ![Detached window](docs/screenshots/detached-window.png) Tab detached into its own window |
-| ![Web console](docs/screenshots/en-web.png) Web console in a tab | |
+| ![Web console](docs/screenshots/en-web.png) Web console in a tab | ![Serial port](docs/screenshots/en-serial.png) Serial port console |
 
 ### Install
 1. Download `LoggedIn_x.y.z_x64-setup.exe` from the [Releases](https://github.com/Kyriann/LoggedIn/releases/latest).
@@ -178,7 +180,7 @@ mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn kee
 Later updates install from inside the app (bottom bar or Settings > General).
 
 ### Getting started
-- **Add a connection**: **+** button above the tree. Pick SSH, RDP or VNC, the host and credentials.
+- **Add a connection**: **+** button above the tree. Pick SSH, RDP, VNC, WEB, Telnet or Serial, the host and credentials.
 - **View or edit**: a single click selects the connection and shows its details on the right, without opening a tab.
 - **Connect**: double-click the connection, use the Connect button in its details, or **Ctrl+K** and type its name.
 - **Import from mRemoteNG**: Vault icon in the left bar > Import, pick `confCons.xml`.

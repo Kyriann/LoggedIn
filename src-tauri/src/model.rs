@@ -13,6 +13,10 @@ pub enum Protocol {
     Vnc,
     /// Console web (iLO, iDRAC, IPMI, routeurs…) affichée dans l'onglet.
     Web,
+    /// Terminal Telnet (non chiffré : équipements anciens, switchs…).
+    Telnet,
+    /// Port série local (COM3, /dev/ttyUSB0) : l'hôte est le nom du port.
+    Serial,
 }
 
 impl Protocol {
@@ -22,6 +26,8 @@ impl Protocol {
             Protocol::Ssh => 22,
             Protocol::Vnc => 5900,
             Protocol::Web => 443,
+            Protocol::Telnet => 23,
+            Protocol::Serial => 0,
         }
     }
 
@@ -32,6 +38,8 @@ impl Protocol {
             "ssh" | "ssh1" | "ssh2" => Some(Protocol::Ssh),
             "vnc" => Some(Protocol::Vnc),
             "web" | "http" | "https" => Some(Protocol::Web),
+            "telnet" => Some(Protocol::Telnet),
+            "serial" => Some(Protocol::Serial),
             _ => None,
         }
     }
@@ -69,6 +77,9 @@ pub struct Connection {
     /// Adresse MAC pour le Wake-on-LAN (AA:BB:CC:DD:EE:FF).
     #[serde(default)]
     pub mac: Option<String>,
+    /// Vitesse du port série en bauds.
+    #[serde(default)]
+    pub baud: Option<u32>,
 }
 
 /// Redirection de port locale : 127.0.0.1:local_port → remote_host:remote_port (vu du serveur SSH).
@@ -246,6 +257,7 @@ pub struct ConnectionView {
     pub jump_id: Option<String>,
     pub jump_name: Option<String>,
     pub mac: Option<String>,
+    pub baud: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -278,6 +290,7 @@ impl ConnectionView {
             tunnels: c.tunnels.clone(),
             jump_id: c.jump_id.clone(),
             mac: c.mac.clone(),
+            baud: c.baud,
             jump_name: c.jump_id.as_deref().and_then(|id| data.find(id)).map(|j| j.name.clone()),
         }
     }
@@ -366,6 +379,8 @@ pub struct ConnectionInput {
     /// Adresse MAC (Wake-on-LAN). Vide : aucune.
     #[serde(default)]
     pub mac: Option<String>,
+    #[serde(default)]
+    pub baud: Option<u32>,
 }
 
 pub fn host_key(host: &str, port: u16) -> String {
@@ -393,6 +408,7 @@ mod tests {
             tunnels: Vec::new(),
             jump_id: None,
             mac: None,
+            baud: None,
             id: "c".into(), name: "srv".into(), protocol: Protocol::Rdp, host: "h".into(), port: 3389,
             username: Some("local".into()), password: None, private_key: None, description: None, credential_id: Some("k".into()),
         });
@@ -412,6 +428,7 @@ mod tests {
             tunnels: Vec::new(),
             jump_id: None,
             mac: None,
+            baud: None,
             id: "c".into(), name: "srv".into(), protocol: Protocol::Ssh, host: "h".into(), port: 22,
             username: None, password: Some("secret".into()), private_key: None, description: None, credential_id: None,
         };

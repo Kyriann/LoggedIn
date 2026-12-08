@@ -21,6 +21,8 @@ let folders: Folder[] = [
     connections: [
       { id: "srv-app-rec", name: "SRV-APP-REC", protocol: "rdp", host: "10.10.0.15", port: 3389, username: "REC\\admin", description: "Serveur applicatif", hasPassword: true, hasPrivateKey: false },
       { id: "ilo-srv01", name: "ilo-srv01", protocol: "web", host: "https://ilo-srv01.corp.local", port: 443, username: "Administrator", description: "Console de gestion du serveur", hasPassword: true, hasPrivateKey: false },
+      { id: "sw-core", name: "sw-core-01", protocol: "telnet", host: "10.10.0.2", port: 23, username: null, description: "Switch de cœur (ancien)", hasPassword: false, hasPrivateKey: false },
+      { id: "console-com3", name: "console-onduleur", protocol: "serial", host: "COM3", port: 0, baud: 9600, username: null, description: "Port console de l'onduleur", hasPassword: false, hasPrivateKey: false },
       { id: "kiosk", name: "kiosk-accueil", protocol: "vnc", host: "10.10.2.40", port: 5900, username: null, description: "Borne d'accueil", hasPassword: false, hasPrivateKey: false },
     ],
   },
@@ -87,6 +89,7 @@ export const mock = {
       favorite,
       tunnels: input.tunnels ?? [],
       jumpId: input.jumpId ?? null,
+      baud: input.baud ?? null,
       mac: input.mac?.trim().toUpperCase().replace(/-/g, ":") || null,
       jumpName: folders.flatMap((f) => f.connections).find((j) => j.id === input.jumpId)?.name ?? null,
     };
@@ -175,10 +178,15 @@ export const mock = {
     await delay(null);
     const c = folders.flatMap((f) => f.connections).find((x) => x.id === connectionId);
     const enc = (t: string) => btoa(unescape(encodeURIComponent(t)));
-    const prompt = `\x1b[32m${c?.username ?? "admin"}@${c?.name}\x1b[0m:\x1b[34m~\x1b[0m$ `;
+    const prompt = c?.protocol === "serial" ? "UPS> " : c?.protocol === "telnet" ? `${c.name}# ` : `\x1b[32m${c?.username ?? "admin"}@${c?.name}\x1b[0m:\x1b[34m~\x1b[0m$ `;
     const sessionId = crypto.randomUUID();
     mockSessions.set(sessionId, { emit: onEvent, prompt, line: "" });
     const tunnels = (c?.tunnels ?? []).map((t) => ({ ...t, error: null }));
+    if (c?.protocol === "serial" || c?.protocol === "telnet") {
+      const banner = c.protocol === "serial" ? "\r\nConsole série prête (9600 8N1)\r\n" : "\x1b[33mTelnet n'est pas chiffré : n'y tapez pas de mot de passe sensible sur un réseau non maîtrisé.\x1b[0m\r\n\r\nUser Access Verification\r\n\r\n";
+      onEvent({ type: "data", data: enc(banner + prompt) });
+      return { sessionId, tunnels };
+    }
     onEvent({ type: "data", data: enc(`Linux ${c?.name} 6.8.0-49-generic x86_64\r\n\r\nLast login: Tue Dec  8 09:41:02 2026 from 10.0.0.5\r\n` + prompt) });
     return { sessionId, tunnels };
   },
@@ -296,7 +304,7 @@ export const mock = {
   },
   async checkHosts() {
     await delay(null);
-    return Object.fromEntries(folders.flatMap((f) => f.connections).map((c, i) => [c.id, i % 4 === 3 ? null : 2 + i * 3]));
+    return Object.fromEntries(folders.flatMap((f) => f.connections).filter((c) => c.protocol !== "serial").map((c, i) => [c.id, i % 4 === 3 ? null : 2 + i * 3]));
   },
   async rdpLaunch() {
     await delay(null);

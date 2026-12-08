@@ -5,7 +5,7 @@ import { DEFAULT_PORTS, type Connection, type Found, type Folder, type Protocol 
 import { Modal } from "./Modal";
 import { tr } from "../i18n";
 
-const PORT_PROTOCOL: [number, Protocol][] = [[22, "ssh"], [3389, "rdp"], [5900, "vnc"]];
+const PORT_PROTOCOL: [number, Protocol][] = [[22, "ssh"], [3389, "rdp"], [5900, "vnc"], [443, "web"], [23, "telnet"]];
 
 /** Protocole proposé pour une machine trouvée : RDP si Windows, sinon le premier port ouvert. */
 function guess(f: Found): Protocol {
@@ -65,7 +65,7 @@ export function DiscoverDialog({ folders, onClose, onAdded }: { folders: Folder[
           name: r.name || r.host,
           protocol: r.protocol,
           host: r.host,
-          port: DEFAULT_PORTS[r.protocol],
+          port: r.protocol === "web" ? 443 : DEFAULT_PORTS[r.protocol],
           description: r.description || r.os || undefined,
           password: "",
         });
@@ -90,7 +90,7 @@ export function DiscoverDialog({ folders, onClose, onAdded }: { folders: Folder[
             <>
               <label className="grow">{tr("Plage d'adresses")}<input value={range} onChange={(e) => setRange(e.target.value)} placeholder="192.168.1.0/24" spellCheck={false} /></label>
               <div className="discover-ports">
-                {[[22, "SSH"], [3389, "RDP"], [5900, "VNC"]].map(([p, l]) => (
+                {[[22, "SSH"], [3389, "RDP"], [5900, "VNC"], [443, "HTTPS"], [23, "Telnet"]].map(([p, l]) => (
                   <label key={p} className="check">
                     <input type="checkbox" checked={ports.includes(p as number)} onChange={(e) => setPorts(e.target.checked ? [...ports, p as number] : ports.filter((x) => x !== p))} />
                     {l}
@@ -126,7 +126,7 @@ export function DiscoverDialog({ folders, onClose, onAdded }: { folders: Folder[
                 </span>
                 {r.ports.length > 0 && mode === "scan" && <span className="muted small">{r.ports.join(", ")}</span>}
                 <select value={r.protocol} onChange={(e) => update(i, { protocol: e.target.value as Protocol })}>
-                  {(["ssh", "rdp", "vnc", "web"] as Protocol[]).map((p) => <option key={p} value={p}>{p.toUpperCase()}</option>)}
+                  {(["ssh", "rdp", "vnc", "web", "telnet"] as Protocol[]).map((p) => <option key={p} value={p}>{p.toUpperCase()}</option>)}
                 </select>
               </label>
             ))}

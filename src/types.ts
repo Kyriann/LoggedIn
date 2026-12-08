@@ -1,6 +1,6 @@
-export type Protocol = "rdp" | "ssh" | "vnc" | "web";
+export type Protocol = "rdp" | "ssh" | "vnc" | "web" | "telnet" | "serial";
 
-export const DEFAULT_PORTS: Record<Protocol, number> = { rdp: 3389, ssh: 22, vnc: 5900, web: 443 };
+export const DEFAULT_PORTS: Record<Protocol, number> = { rdp: 3389, ssh: 22, vnc: 5900, web: 443, telnet: 23, serial: 0 };
 
 export interface Connection {
   id: string;
@@ -21,6 +21,8 @@ export interface Connection {
   jumpName?: string | null;
   /** Adresse MAC pour le Wake-on-LAN. */
   mac?: string | null;
+  /** Vitesse du port série (bauds). */
+  baud?: number | null;
   favorite?: boolean;
   /** Redirections de ports locales (SSH) */
   tunnels?: Tunnel[];
@@ -92,6 +94,7 @@ export interface ConnectionInput {
   credentialId?: string | null;
   jumpId?: string | null;
   mac?: string;
+  baud?: number;
   tunnels?: Tunnel[];
 }
 

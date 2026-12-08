@@ -50,6 +50,7 @@ ironrdp-input = "0.9"
 sha2 = "0.10"
 ironrdp-cliprdr = "0.9"
 arboard = { version = "3", default-features = false }
+serialport = { version = "4.10", default-features = false }
 
 [dev-dependencies]
 tempfile = "3.27.0"

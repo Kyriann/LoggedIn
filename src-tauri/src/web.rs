@@ -36,7 +36,7 @@ mod tests {
         Connection {
             id: "x".into(), name: "x".into(), protocol: Protocol::Web, host: host.into(), port,
             username: None, password: None, private_key: None, description: None, credential_id: None,
-            favorite: false, tunnels: Vec::new(), jump_id: None, mac: None,
+            favorite: false, tunnels: Vec::new(), jump_id: None, mac: None, baud: None,
         }
     }
 

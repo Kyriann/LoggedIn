@@ -8,6 +8,7 @@ mod rdp_embedded;
 mod sftp;
 mod ssh;
 mod transfer;
+mod term;
 mod tunnel;
 mod vault;
 mod vnc;
@@ -56,6 +57,8 @@ pub fn run() {
             commands::web_reload,
             commands::web_close,
             commands::copy_secret,
+            commands::term_open,
+            commands::serial_ports,
             commands::discover_ad,
             commands::ssh_public_key,
             commands::ssh_write,

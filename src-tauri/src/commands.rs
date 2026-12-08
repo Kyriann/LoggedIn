@@ -48,6 +48,8 @@ pub struct SshOpened {
 pub struct AppState {
     vault: Mutex<Option<Vault>>,
     ssh_sessions: Mutex<HashMap<String, SshSession>>,
+    /// Sessions Telnet et série (mêmes saisies que SSH).
+    term_sessions: Mutex<HashMap<String, (UnboundedSender<ssh::SshInput>, Connection)>>,
     sftp_sessions:
         tokio::sync::Mutex<HashMap<String, std::sync::Arc<russh_sftp::client::SftpSession>>>,
     rdp_sessions: Mutex<HashMap<String, UnboundedSender<rdp_embedded::Command>>>,
@@ -142,6 +144,9 @@ pub fn vault_lock(app: AppHandle, state: State<AppState>) -> Res<()> {
         .drain()
     {
         let _ = s.input.send(ssh::SshInput::Close);
+    }
+    for (_, (tx, _)) in state.term_sessions.lock().map_err(|e| e.to_string())?.drain() {
+        let _ = tx.send(ssh::SshInput::Close);
     }
     if let Ok(mut sftp) = state.sftp_sessions.try_lock() {
         sftp.clear();
@@ -298,6 +303,7 @@ pub fn save_connection(state: State<AppState>, input: ConnectionInput) -> Res<Co
                 .filter(|id| v.data.credentials.iter().any(|k| &k.id == id)),
             // Bastion : une autre connexion SSH du coffre, sans rebond imbriqué.
             mac: crate::wol::normalize_mac(input.mac.as_deref().unwrap_or(""))?,
+            baud: (input.protocol == Protocol::Serial).then(|| input.baud.filter(|b| (50..=4_000_000).contains(b)).unwrap_or(9600)),
             jump_id: input.jump_id.filter(|id| {
                 input.protocol == Protocol::Ssh
                     && Some(id) != input.id.as_ref()
@@ -529,10 +535,11 @@ pub async fn ssh_open(
 
 fn ssh_send(state: &State<AppState>, session_id: &str, input: ssh::SshInput) -> Res<()> {
     let sessions = state.ssh_sessions.lock().map_err(|e| e.to_string())?;
-    let s = sessions.get(session_id).ok_or("Session SSH fermée.")?;
-    s.input
-        .send(input)
-        .map_err(|_| "Session SSH fermée.".to_string())
+    let tx = match sessions.get(session_id) {
+        Some(s) => s.input.clone(),
+        None => state.term_sessions.lock().map_err(|e| e.to_string())?.get(session_id).map(|t| t.0.clone()).ok_or("Session fermée.")?,
+    };
+    tx.send(input).map_err(|_| "Session fermée.".to_string())
 }
 
 #[tauri::command]
@@ -555,6 +562,11 @@ pub async fn ssh_close(state: State<'_, AppState>, session_id: String) -> Res<()
     if let Some(s) = removed {
         let _ = s.input.send(ssh::SshInput::Close);
         log_event(&state, &s.conn, LogEvent::Closed, None);
+    }
+    let term = state.term_sessions.lock().map_err(|e| e.to_string())?.remove(&session_id);
+    if let Some((tx, conn)) = term {
+        let _ = tx.send(ssh::SshInput::Close);
+        log_event(&state, &conn, LogEvent::Closed, None);
     }
     state.sftp_sessions.lock().await.remove(&session_id);
     Ok(())
@@ -875,7 +887,7 @@ pub fn delete_snippet(state: State<AppState>, id: String) -> Res<()> {
 #[tauri::command]
 pub async fn check_hosts(state: State<'_, AppState>) -> Res<HashMap<String, Option<u32>>> {
     let targets: Vec<(String, String, u16)> = with_vault(&state, |v| {
-        Ok(v.data.folders.iter().flat_map(|f| f.connections.iter()).map(|c| {
+        Ok(v.data.folders.iter().flat_map(|f| f.connections.iter()).filter(|c| c.protocol != Protocol::Serial).map(|c| {
             // Console web : l'hôte peut être une adresse complète.
             let web = (c.protocol == Protocol::Web).then(|| crate::web::url_of(c).ok()).flatten();
             match web.as_ref().and_then(|u| Some((u.host_str()?.trim_matches(['[', ']']).to_string(), u.port_or_known_default()?))) {
@@ -1115,4 +1127,37 @@ pub fn copy_secret(state: State<'_, AppState>, connection_id: String, what: Stri
         });
     }
     Ok(())
+}
+
+/// Ouvre un terminal Telnet ou série. Les saisies passent ensuite par
+/// `ssh_write`, `ssh_resize` et `ssh_close`.
+#[tauri::command]
+pub async fn term_open(state: State<'_, AppState>, connection_id: String, cols: u32, rows: u32, timeout_secs: Option<u64>, on_event: Channel<ssh::SshEvent>) -> Res<String> {
+    let (c, _) = connection(&state, &connection_id)?;
+    let tx = match c.protocol {
+        Protocol::Telnet => {
+            let timeout = std::time::Duration::from_secs(timeout_secs.unwrap_or(15));
+            crate::term::telnet(&c.host, c.port, cols, rows, timeout, on_event.clone()).await
+        }
+        Protocol::Serial => crate::term::serial(c.host.trim(), c.baud.unwrap_or(9600), on_event.clone()),
+        _ => Err("Cette connexion n'est ni Telnet ni série.".into()),
+    };
+    let tx = match tx {
+        Ok(tx) => tx,
+        Err(e) => {
+            log_event(&state, &c, LogEvent::Failed, Some(e.clone()));
+            return Err(e);
+        }
+    };
+    let id = new_id();
+    let conn = without_secrets(&c);
+    log_event(&state, &conn, LogEvent::Opened, None);
+    state.term_sessions.lock().map_err(|e| e.to_string())?.insert(id.clone(), (tx, conn));
+    Ok(id)
+}
+
+/// Ports série disponibles (COM3, /dev/ttyUSB0…).
+#[tauri::command]
+pub fn serial_ports() -> Vec<String> {
+    crate::term::serial_ports()
 }
