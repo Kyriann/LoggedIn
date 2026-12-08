@@ -47,6 +47,9 @@ export function VaultPanel({ connectionCount, onClose, onChanged, onLock, notify
           <div>
             <strong>Coffre déverrouillé</strong>
             <p className="muted">{connectionCount} connexions · AES-256-GCM + Argon2id</p>
+            <p className="pq-badge" title="Chiffrement symétrique 256 bits : même face à un ordinateur quantique (algorithme de Grover), la sécurité reste équivalente à 128 bits.">
+              🛡 Résistant aux ordinateurs quantiques
+            </p>
           </div>
           <button className="ghost" onClick={onLock}>Verrouiller</button>
         </div>
