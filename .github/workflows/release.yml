@@ -105,4 +105,4 @@ jobs:
             }, null, 2));
           ' "$version" "$exe.sig" "$url"
           gh release create "v$version" "$exe" "$exe.sig" latest.json \
-            --repo "$RELEASES_REPO" --target "${{ github.sha }}" --title "LoggedIn $version" --notes "LoggedIn $version"
+            --repo "$RELEASES_REPO" --target "${{ github.sha }}" --title "LoggedIn $version" --notes "LoggedIn $version. Free code signing provided by SignPath.io, certificate by SignPath Foundation (application pending). Code signing policy: https://github.com/${{ github.repository }}/blob/main/CODE_SIGNING_POLICY.md"
