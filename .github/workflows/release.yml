@@ -38,6 +38,54 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npx tauri build --bundles nsis
+      # Signature Authenticode par SignPath Foundation (supprime l'alerte SmartScreen).
+      # Inactive tant que la variable SIGNPATH_ORGANIZATION_ID n'est pas définie
+      # (Settings > Secrets and variables > Actions > Variables), avec le secret
+      # SIGNPATH_API_TOKEN. Chaque demande s'approuve à la main dans SignPath.
+      - name: Préparer l'installeur à signer
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        shell: bash
+        run: |
+          mkdir -p unsigned
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe unsigned/
+      - name: Envoyer l'installeur non signé
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        id: unsigned
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: installeur-non-signe
+          path: unsigned/*-setup.exe
+          if-no-files-found: error
+      - name: Signer avec SignPath
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3, épinglée : elle reçoit le jeton SignPath
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'LoggedIn' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG || 'initial' }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+      - name: Remplacer par l'installeur signé
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          dir=src-tauri/target/release/bundle/nsis
+          signed=$(ls signed/*-setup.exe | head -1)
+          exe=$(ls "$dir"/*-setup.exe | head -1)
+          cp "$signed" "$exe"
+          # La signature Authenticode modifie le fichier : on refait la signature
+          # de mise à jour (.sig) sur l'installeur final.
+          rm -f "$exe.sig"
+          npx tauri signer sign "$exe"
+          test -s "$exe.sig"
+          powershell -NoProfile -Command "\$s = Get-AuthenticodeSignature '$exe'; if (\$s.Status -ne 'Valid') { throw \"Signature Authenticode invalide : \$(\$s.Status)\" }"
       - name: Publier la version
         shell: bash
         env:
