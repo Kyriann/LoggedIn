@@ -34,7 +34,7 @@ mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal p
 - **SFTP** : explorateur de fichiers à côté du terminal (envoi par glisser-déposer, téléchargement, renommage, suppression).
 - **Tunnels SSH** : redirections de ports locales ouvertes avec la session.
 - **Snippets** : commandes enregistrées, à coller ou exécuter en un clic.
-- **RDP affiché dans l'onglet** (IronRDP) : TLS + NLA, ouverture de session automatique, clavier AZERTY, Ctrl+Alt+Suppr. Ou, au choix, le client Windows (mstsc).
+- **RDP affiché dans l'onglet** (IronRDP) : TLS + NLA, ouverture de session automatique, clavier AZERTY, Ctrl+Alt+Suppr, **copier-coller de texte** dans les deux sens (désactivable). Ou, au choix, le client Windows (mstsc).
 - **VNC** intégré (noVNC).
 - **Vue partagée** : deux sessions côte à côte.
 
@@ -114,7 +114,7 @@ mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn kee
 - **SFTP**: file browser next to the terminal (drag-and-drop upload, download, rename, delete).
 - **SSH tunnels**: local port forwarding opened with the session.
 - **Snippets**: saved commands, pasted or run in one click.
-- **RDP inside the tab** (IronRDP): TLS + NLA, automatic logon, physical keyboard layout, Ctrl+Alt+Del. Or the Windows client (mstsc) if you prefer.
+- **RDP inside the tab** (IronRDP): TLS + NLA, automatic logon, physical keyboard layout, Ctrl+Alt+Del, two-way **text copy-paste** (can be turned off). Or the Windows client (mstsc) if you prefer.
 - Built-in **VNC** (noVNC).
 - **Split view**: two sessions side by side.
 

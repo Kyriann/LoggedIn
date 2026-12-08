@@ -660,12 +660,14 @@ pub enum RdpUiEvent {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn rdp_open(
     app: AppHandle,
     state: State<AppState>,
     connection_id: String,
     width: u16,
     height: u16,
+    clipboard: Option<bool>,
     on_frame: Channel<tauri::ipc::InvokeResponseBody>,
     on_event: Channel<RdpUiEvent>,
 ) -> Res<String> {
@@ -686,6 +688,7 @@ pub fn rdp_open(
         width: (width.clamp(640, 8192) / 4) * 4,
         height: height.clamp(480, 8192),
         known_fingerprint: known_fingerprint.clone(),
+        clipboard: clipboard.unwrap_or(true),
     };
     let session_id = new_id();
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();

@@ -6,6 +6,12 @@
 
 use std::time::Duration;
 
+use ironrdp_cliprdr::backend::CliprdrBackend;
+use ironrdp_cliprdr::pdu::{
+    ClipboardFormat, ClipboardFormatId, ClipboardGeneralCapabilityFlags, FileContentsRequest,
+    FileContentsResponse, FormatDataRequest, FormatDataResponse, LockDataId,
+};
+use ironrdp_cliprdr::CliprdrClient;
 use ironrdp_connector::{ClientConnector, ConnectionResult, Credentials, DesktopSize};
 use ironrdp_input::{Database, MouseButton, MousePosition, Operation, Scancode, WheelRotations};
 use ironrdp_pdu::geometry::{InclusiveRectangle, Rectangle as _};
@@ -28,6 +34,8 @@ pub struct RdpParams {
     pub height: u16,
     /// Empreinte du certificat déjà connue (confiance à la première connexion).
     pub known_fingerprint: Option<String>,
+    /// Partage du presse-papiers texte avec le serveur (réglage « Partager le presse-papiers »).
+    pub clipboard: bool,
 }
 
 /// Événement d'entrée venant de l'interface.
@@ -162,7 +170,10 @@ impl ironrdp_tokio::NetworkClient for NoNetwork {
     }
 }
 
-async fn connect(p: &RdpParams) -> Result<(ConnectionResult, Upgraded, String), String> {
+async fn connect(
+    p: &RdpParams,
+    clip_tx: mpsc::UnboundedSender<ClipEvent>,
+) -> Result<(ConnectionResult, Upgraded, String), String> {
     let addr = format!("{}:{}", p.host, p.port);
     let stream = tokio::time::timeout(Duration::from_secs(15), TcpStream::connect(&addr))
         .await
@@ -171,6 +182,9 @@ async fn connect(p: &RdpParams) -> Result<(ConnectionResult, Upgraded, String), 
     let client_addr = stream.local_addr().map_err(|e| err("Adresse locale", e))?;
     let mut framed = TokioFramed::new(stream);
     let mut connector = ClientConnector::new(config(p)?, client_addr);
+    if p.clipboard {
+        connector.attach_static_channel(CliprdrClient::new(Box::new(ClipBackend { tx: clip_tx })));
+    }
 
     let should_upgrade = ironrdp_tokio::connect_begin(&mut framed, &mut connector)
         .await
@@ -223,6 +237,110 @@ async fn connect(p: &RdpParams) -> Result<(ConnectionResult, Upgraded, String), 
         .into_connected()
         .map_err(|e| err("Connexion RDP", e))?;
     Ok((result, framed, fingerprint))
+}
+
+/// Presse-papiers texte (format CF_UNICODETEXT) partagé avec le serveur.
+///
+/// Le canal CLIPRDR appelle ce backend depuis la boucle de session : il ne fait
+/// que transmettre les événements à cette boucle, qui lit et écrit le
+/// presse-papiers de Windows (arboard) et répond au serveur.
+#[derive(Debug)]
+enum ClipEvent {
+    /// Le serveur a du texte à proposer (copie faite sur le bureau distant).
+    RemoteHasText,
+    /// Le serveur veut coller : il demande notre texte.
+    DataRequested(ClipboardFormatId),
+    /// Texte reçu du serveur.
+    RemoteText(String),
+    /// Canal prêt : on annonce notre presse-papiers.
+    Ready,
+}
+
+#[derive(Debug)]
+struct ClipBackend {
+    tx: mpsc::UnboundedSender<ClipEvent>,
+}
+
+impl ironrdp_pdu::AsAny for ClipBackend {
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
+}
+
+impl CliprdrBackend for ClipBackend {
+    fn temporary_directory(&self) -> &str {
+        ".cliprdr"
+    }
+    fn client_capabilities(&self) -> ClipboardGeneralCapabilityFlags {
+        ClipboardGeneralCapabilityFlags::empty()
+    }
+    fn on_ready(&mut self) {}
+    fn on_request_format_list(&mut self) {
+        let _ = self.tx.send(ClipEvent::Ready);
+    }
+    fn on_process_negotiated_capabilities(&mut self, _: ClipboardGeneralCapabilityFlags) {}
+    fn on_remote_copy(&mut self, formats: &[ClipboardFormat]) {
+        if formats.iter().any(|f| f.id == ClipboardFormatId::CF_UNICODETEXT) {
+            let _ = self.tx.send(ClipEvent::RemoteHasText);
+        }
+    }
+    fn on_format_data_request(&mut self, request: FormatDataRequest) {
+        let _ = self.tx.send(ClipEvent::DataRequested(request.format));
+    }
+    fn on_format_data_response(&mut self, response: FormatDataResponse<'_>) {
+        if !response.is_error()
+            && let Ok(text) = response.to_unicode_string()
+        {
+            let _ = self.tx.send(ClipEvent::RemoteText(text));
+        }
+    }
+    fn on_file_contents_request(&mut self, _: FileContentsRequest) {}
+    fn on_file_contents_response(&mut self, _: FileContentsResponse<'_>) {}
+    fn on_lock(&mut self, _: LockDataId) {}
+    fn on_unlock(&mut self, _: LockDataId) {}
+}
+
+/// Accès au presse-papiers du PC (absent si l'environnement n'en a pas).
+struct LocalClipboard {
+    board: Option<arboard::Clipboard>,
+    /// Dernier texte échangé, pour ne pas renvoyer au serveur ce qu'il vient de nous donner.
+    last: Option<String>,
+}
+
+impl LocalClipboard {
+    fn new() -> Self {
+        Self { board: arboard::Clipboard::new().ok(), last: None }
+    }
+    fn get(&mut self) -> Option<String> {
+        self.board.as_mut()?.get_text().ok().filter(|t| !t.is_empty())
+    }
+    fn set(&mut self, text: String) {
+        if let Some(b) = self.board.as_mut() {
+            let _ = b.set_text(text.clone());
+        }
+        self.last = Some(text);
+    }
+    /// Texte local nouveau depuis le dernier échange.
+    fn changed(&mut self) -> Option<String> {
+        let t = self.get()?;
+        (self.last.as_deref() != Some(t.as_str())).then(|| {
+            self.last = Some(t.clone());
+            t
+        })
+    }
+}
+
+/// Exécute une action du canal presse-papiers et renvoie les trames à écrire.
+fn clip_frames(
+    stage: &mut ironrdp_session::ActiveStage,
+    f: impl FnOnce(&mut CliprdrClient) -> ironrdp_pdu::PduResult<ironrdp_cliprdr::CliprdrSvcMessages<ironrdp_cliprdr::Client>>,
+) -> Option<Vec<u8>> {
+    let clip = stage.get_svc_processor_mut::<CliprdrClient>()?;
+    let messages = f(clip).ok()?;
+    stage.process_svc_processor_messages(messages).ok()
 }
 
 fn rect_message(image: &DecodedImage, r: &InclusiveRectangle) -> Vec<u8> {
@@ -326,7 +444,9 @@ async fn session(
     commands: &mut mpsc::UnboundedReceiver<Command>,
     emit: &(impl Fn(Event) + Sync),
 ) -> Result<(), String> {
-    let (result, framed, fingerprint) = connect(p).await?;
+    let (clip_tx, mut clip_rx) = mpsc::unbounded_channel();
+    let (result, framed, fingerprint) = connect(p, clip_tx).await?;
+    let mut local_clip = if p.clipboard { LocalClipboard::new() } else { LocalClipboard { board: None, last: None } };
     let size = result.desktop_size;
     emit(Event::Connected {
         width: size.width,
@@ -356,6 +476,11 @@ async fn session(
     let mut dirty: Option<InclusiveRectangle> = None;
     let mut flush = tokio::time::interval(Duration::from_millis(16));
     flush.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    // Le presse-papiers du PC est relu chaque seconde : une copie locale est
+    // aussitôt proposée au serveur.
+    let mut clip_poll = tokio::time::interval(Duration::from_secs(1));
+    clip_poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let text_format = [ClipboardFormat::new(ClipboardFormatId::CF_UNICODETEXT)];
 
     loop {
         let outputs = tokio::select! {
@@ -382,6 +507,37 @@ async fn session(
                     stage.process_fastpath_input(&mut image, &events).map_err(|e| err("Entrée", e))?
                 }
             },
+            Some(ev) = clip_rx.recv() => {
+                let frame = match ev {
+                    ClipEvent::Ready => {
+                        let _ = local_clip.changed();
+                        clip_frames(&mut stage, |c| c.initiate_copy(&text_format))
+                    }
+                    ClipEvent::RemoteHasText => {
+                        clip_frames(&mut stage, |c| c.initiate_paste(ClipboardFormatId::CF_UNICODETEXT))
+                    }
+                    ClipEvent::RemoteText(text) => {
+                        local_clip.set(text);
+                        None
+                    }
+                    ClipEvent::DataRequested(format) => {
+                        let response = match local_clip.get() {
+                            Some(t) if format == ClipboardFormatId::CF_UNICODETEXT => FormatDataResponse::new_unicode_string(&t),
+                            _ => FormatDataResponse::new_error(),
+                        };
+                        clip_frames(&mut stage, |c| c.submit_format_data(response))
+                    }
+                };
+                frame.map(|f| vec![ActiveStageOutput::ResponseFrame(f)]).unwrap_or_default()
+            }
+            _ = clip_poll.tick() => {
+                match local_clip.changed() {
+                    Some(_) => clip_frames(&mut stage, |c| c.initiate_copy(&text_format))
+                        .map(|f| vec![ActiveStageOutput::ResponseFrame(f)])
+                        .unwrap_or_default(),
+                    None => Vec::new(),
+                }
+            }
             _ = flush.tick(), if dirty.is_some() => {
                 if let Some(r) = dirty.take() {
                     emit(Event::Frame(rect_message(&image, &r)));
@@ -472,6 +628,7 @@ mod tests {
             width: 1024,
             height: 768,
             known_fingerprint: None,
+            clipboard: true,
         };
         spawn(p, rx, move |e| {
             let _ = etx.send(match e {
@@ -496,6 +653,62 @@ mod tests {
             }
         }
         assert!(frames > 0);
+        tx.send(Command::Close).unwrap();
+    }
+
+    fn remote_clip(args: &[&str], input: Option<&str>) -> String {
+        use std::io::Write;
+        let mut cmd = std::process::Command::new("timeout");
+        cmd.arg("5").arg("xclip").args(args)
+            .env("DISPLAY", std::env::var("REMOTE_DISPLAY").unwrap_or(":10".into()))
+            .env("XAUTHORITY", "/home/tester/.Xauthority")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped());
+        let mut child = cmd.spawn().unwrap();
+        if let Some(i) = input {
+            child.stdin.take().unwrap().write_all(i.as_bytes()).unwrap();
+            return String::new();
+        }
+        drop(child.stdin.take());
+        String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap()
+    }
+
+    /// Presse-papiers dans les deux sens, contre xrdp (DISPLAY=:9 côté client) :
+    /// `DISPLAY=:9 cargo test -- --ignored rdp_live_clipboard`
+    #[tokio::test]
+    #[ignore]
+    async fn rdp_live_clipboard() {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let (etx, mut erx) = mpsc::unbounded_channel::<bool>();
+        let p = RdpParams {
+            host: "127.0.0.1".into(),
+            port: 3389,
+            username: "tester".into(),
+            password: "Test1234!".into(),
+            width: 1024,
+            height: 768,
+            known_fingerprint: None,
+            clipboard: true,
+        };
+        spawn(p, rx, move |e| {
+            if let Event::Connected { .. } = e {
+                let _ = etx.send(true);
+            }
+        });
+        assert!(tokio::time::timeout(Duration::from_secs(20), erx.recv()).await.unwrap().unwrap());
+        tokio::time::sleep(Duration::from_secs(4)).await;
+
+        // PC -> serveur
+        let mut local = arboard::Clipboard::new().unwrap();
+        local.set_text("copie-depuis-le-pc-123").unwrap();
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let got = remote_clip(&["-selection", "clipboard", "-o"], None);
+        assert_eq!(got, "copie-depuis-le-pc-123");
+
+        // serveur -> PC
+        remote_clip(&["-selection", "clipboard", "-i"], Some("copie-depuis-le-serveur-456"));
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        assert_eq!(local.get_text().unwrap(), "copie-depuis-le-serveur-456");
         tx.send(Command::Close).unwrap();
     }
 }

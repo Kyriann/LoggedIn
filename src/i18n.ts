@@ -18,6 +18,7 @@ export const lang: Lang = initialLang();
 document.documentElement.lang = lang;
 
 const EN: Record<string, string> = {
+  "Copier-coller de texte entre ce PC et le serveur, dans l'onglet comme dans la fenêtre Windows. À désactiver pour un serveur non fiable.": "Copy and paste text between this PC and the server, in the tab as well as in the Windows window. Turn off for an untrusted server.",
   "L'interface se recharge ; le coffre reste déverrouillé.": "The interface reloads; the vault stays unlocked.",
   "Connexion rapide…": "Quick connect…",
   "Connexion rapide": "Quick connect",
