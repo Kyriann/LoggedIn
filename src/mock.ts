@@ -26,6 +26,7 @@ let folders: Folder[] = [
 
 let credentials: Credential[] = [];
 let history: LogEntry[] = [];
+let helloEnabled = new URLSearchParams(location.search).has("hello");
 let snippets: Snippet[] = [
   { id: "s1", name: "Espace disque", command: "df -h" },
   { id: "s2", name: "Redémarrer Nginx", command: "sudo systemctl restart nginx" },
@@ -216,6 +217,11 @@ export const mock = {
       }
     onFrame(buf);
     return "mock-rdp";
+  },
+  helloStatus: () => delay({ available: true, enabled: helloEnabled }),
+  async helloSet(on: boolean) {
+    await delay(null);
+    helloEnabled = on;
   },
   async listHistory(): Promise<LogEntry[]> {
     guard();

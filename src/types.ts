@@ -170,3 +170,8 @@ export interface LogEntry {
   event: LogEvent;
   detail: string | null;
 }
+
+export interface HelloStatus {
+  available: boolean;
+  enabled: boolean;
+}

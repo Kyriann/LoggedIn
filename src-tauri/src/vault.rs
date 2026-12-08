@@ -108,6 +108,23 @@ impl Vault {
     }
 
     pub fn unlock(path: &Path, password: &str) -> Result<Self, VaultError> {
+        Self::open(path, |salt, kdf| derive_key(password, salt, kdf))
+    }
+
+    /// Déverrouille avec la clé elle-même (obtenue par Windows Hello).
+    pub fn unlock_with_key(path: &Path, key: Zeroizing<[u8; 32]>) -> Result<Self, VaultError> {
+        Self::open(path, |_, _| Ok(key))
+    }
+
+    /// Clé de chiffrement du coffre (pour la protéger par Windows Hello).
+    pub fn key(&self) -> &[u8; 32] {
+        &self.key
+    }
+
+    fn open(
+        path: &Path,
+        key_for: impl FnOnce(&[u8], &KdfParams) -> Result<Zeroizing<[u8; 32]>, VaultError>,
+    ) -> Result<Self, VaultError> {
         if !Self::exists(path) {
             return Err(VaultError::NotFound);
         }
@@ -123,7 +140,7 @@ impl Vault {
         if nonce.len() != 12 {
             return Err(VaultError::Corrupted("nonce invalide".into()));
         }
-        let key = derive_key(password, &salt, &file.kdf)?;
+        let key = key_for(&salt, &file.kdf)?;
         let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key.as_ref()));
         // AES-GCM authentifie les données : un mauvais mot de passe ou un fichier
         // modifié donnent tous les deux une erreur de déchiffrement.

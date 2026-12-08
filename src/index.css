@@ -395,3 +395,8 @@ div.node { cursor: default; user-select: none; position: relative; }
 .history-list tr:hover { background: color-mix(in srgb, var(--panel-2) 60%, transparent); }
 .history-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 18px; border-top: 1px solid var(--line); }
 .history-foot .confirm { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+
+/* Windows Hello */
+.gate-or { width: 100%; align-self: stretch; display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; margin: 2px 0; }
+.gate-or::before, .gate-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.hello-btn { display: flex; align-items: center; justify-content: center; gap: 8px; }

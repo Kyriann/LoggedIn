@@ -1,4 +1,5 @@
 mod commands;
+mod hello;
 mod model;
 mod mremoteng;
 mod rdp;
@@ -53,6 +54,10 @@ pub fn run() {
             commands::list_credentials,
             commands::list_snippets,
             commands::list_history,
+            commands::hello_status,
+            commands::hello_enable,
+            commands::hello_disable,
+            commands::vault_unlock_hello,
             commands::clear_history,
             commands::save_snippet,
             commands::delete_snippet,

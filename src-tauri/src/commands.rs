@@ -5,13 +5,14 @@ use std::{collections::HashMap, path::PathBuf, sync::Mutex};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 use tokio::sync::mpsc::UnboundedSender;
+use zeroize::Zeroizing;
 
 use crate::{
     model::{
         Connection, ConnectionInput, ConnectionView, Credential, CredentialInput, CredentialView,
         Folder, FolderView, LogEntry, LogEvent, Protocol, Snippet, VaultData, host_key, new_id, non_empty,
     },
-    rdp, rdp_embedded, sftp, ssh, tunnel,
+    hello, rdp, rdp_embedded, sftp, ssh, tunnel,
     transfer::{self, Format, ImportReport},
     vault::Vault,
     vnc,
@@ -156,13 +157,77 @@ pub fn vault_lock(state: State<AppState>) -> Res<()> {
 
 #[tauri::command]
 pub async fn vault_change_password(
+    app: AppHandle,
     state: State<'_, AppState>,
     current: String,
     new: String,
 ) -> Res<()> {
     with_vault(&state, |v| {
         v.change_password(&current, &new).map_err(|e| e.to_string())
+    })?;
+    // La clé du coffre a changé : l'accès Windows Hello doit être réactivé.
+    let _ = std::fs::remove_file(hello_path(&app)?);
+    Ok(())
+}
+
+fn hello_path(app: &AppHandle) -> Res<PathBuf> {
+    Ok(vault_path(app)?.with_file_name("hello.json"))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HelloStatus {
+    available: bool,
+    enabled: bool,
+}
+
+#[tauri::command]
+pub async fn hello_status(app: AppHandle) -> Res<HelloStatus> {
+    let enabled = hello_path(&app)?.is_file();
+    let available = tauri::async_runtime::spawn_blocking(hello::available)
+        .await
+        .unwrap_or(false);
+    Ok(HelloStatus { available, enabled })
+}
+
+/// Active le déverrouillage par Windows Hello (le coffre doit être ouvert).
+#[tauri::command]
+pub async fn hello_enable(app: AppHandle, state: State<'_, AppState>) -> Res<()> {
+    let key = Zeroizing::new(with_vault(&state, |v| Ok(*v.key()))?);
+    let file = tauri::async_runtime::spawn_blocking(move || {
+        hello::create()?;
+        hello::seal(&key, hello::derive)
     })
+    .await
+    .map_err(|e| e.to_string())??;
+    let path = hello_path(&app)?;
+    std::fs::write(&path, serde_json::to_vec_pretty(&file).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn hello_disable(app: AppHandle) -> Res<()> {
+    let _ = std::fs::remove_file(hello_path(&app)?);
+    let _ = tauri::async_runtime::spawn_blocking(hello::delete).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn vault_unlock_hello(app: AppHandle, state: State<'_, AppState>) -> Res<()> {
+    let raw = std::fs::read(hello_path(&app)?)
+        .map_err(|_| "Windows Hello n'est pas activé pour ce coffre.".to_string())?;
+    let file: hello::HelloFile = serde_json::from_slice(&raw).map_err(|e| e.to_string())?;
+    let key = tauri::async_runtime::spawn_blocking(move || hello::open(&file, hello::derive))
+        .await
+        .map_err(|e| e.to_string())??;
+    let vault = Vault::unlock_with_key(&vault_path(&app)?, key).map_err(|e| match e {
+        crate::vault::VaultError::WrongPassword => {
+            "Windows Hello : la clé ne correspond plus, saisissez le mot de passe maître.".to_string()
+        }
+        e => e.to_string(),
+    })?;
+    *state.vault.lock().map_err(|e| e.to_string())? = Some(vault);
+    Ok(())
 }
 
 #[tauri::command]

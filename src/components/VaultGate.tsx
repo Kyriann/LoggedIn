@@ -1,6 +1,6 @@
-import { ShieldCheck } from "lucide-react";
+import { Fingerprint, ShieldCheck } from "lucide-react";
 import { Logo } from "./Logo";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 
 /** Écran de création ou de déverrouillage du coffre. */
@@ -9,6 +9,22 @@ export function VaultGate({ exists, onUnlocked }: { exists: boolean; onUnlocked:
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [hello, setHello] = useState(false);
+  useEffect(() => {
+    if (exists) api.helloStatus().then((s) => setHello(s.available && s.enabled)).catch(() => {});
+  }, [exists]);
+
+  const unlockHello = async () => {
+    setError(undefined);
+    setBusy(true);
+    try {
+      await api.unlockHello();
+      onUnlocked();
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,6 +67,14 @@ export function VaultGate({ exists, onUnlocked }: { exists: boolean; onUnlocked:
         <button className="primary wide" disabled={busy || password.length === 0}>
           {busy ? "Chiffrement…" : exists ? "Déverrouiller" : "Créer le coffre"}
         </button>
+        {hello && (
+          <>
+            <div className="gate-or"><span>ou</span></div>
+            <button type="button" className="secondary wide hello-btn" disabled={busy} onClick={unlockHello}>
+              <Fingerprint size={16} /> Déverrouiller avec Windows Hello
+            </button>
+          </>
+        )}
         <p className="hint">AES-256-GCM · clé dérivée par Argon2id · rien n'est stocké en clair</p>
         <p className="pq-badge" title="Le coffre n'utilise que du chiffrement symétrique 256 bits et une dérivation de clé à mot de passe : un ordinateur quantique (algorithme de Grover) ne ferait que diviser la sécurité par deux, soit encore l'équivalent de 128 bits.">
           <ShieldCheck size={13} /> Résistant aux ordinateurs quantiques

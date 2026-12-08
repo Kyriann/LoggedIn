@@ -1,6 +1,6 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type { LogEntry, Snippet, TunnelStatus, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, RdpOptions, Settings, SshEvent, VaultStatus } from "./types";
+import type { HelloStatus, LogEntry, Snippet, TunnelStatus, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, RdpOptions, Settings, SshEvent, VaultStatus } from "./types";
 import { mock } from "./mock";
 
 /**
@@ -113,6 +113,10 @@ export const api = {
     isTauri() ? invoke("rdp_input", { sessionId, ops }) : Promise.resolve(),
   rdpClose: (sessionId: string): Promise<void> => (isTauri() ? invoke("rdp_close", { sessionId }) : Promise.resolve()),
 
+  helloStatus: (): Promise<HelloStatus> => (isTauri() ? invoke("hello_status") : mock.helloStatus()),
+  helloEnable: (): Promise<void> => (isTauri() ? invoke("hello_enable") : mock.helloSet(true)),
+  helloDisable: (): Promise<void> => (isTauri() ? invoke("hello_disable") : mock.helloSet(false)),
+  unlockHello: (): Promise<void> => (isTauri() ? invoke("vault_unlock_hello") : mock.unlock("hello-mock")),
   listHistory: (): Promise<LogEntry[]> => (isTauri() ? invoke("list_history") : mock.listHistory()),
   clearHistory: (): Promise<void> => (isTauri() ? invoke("clear_history") : mock.clearHistory()),
   listSnippets: (): Promise<Snippet[]> => (isTauri() ? invoke("list_snippets") : mock.listSnippets()),

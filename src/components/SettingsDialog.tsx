@@ -1,7 +1,7 @@
 import { Eye, Monitor, Palette, Shield, SlidersHorizontal, SquareTerminal } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api, defaultSettings, errorMessage } from "../api";
-import type { RdpOptions, Settings } from "../types";
+import type { HelloStatus, RdpOptions, Settings } from "../types";
 import { Modal } from "./Modal";
 
 interface Props {
@@ -237,12 +237,49 @@ export function SettingsDialog({ settings, onChange, onClose, notify }: Props) {
               <Row label="Verrouiller quand la fenêtre est réduite">
                 <Toggle value={settings.lockOnMinimize} onChange={(v) => set("lockOnMinimize", v)} />
               </Row>
+              <HelloSetting notify={notify} />
               <ChangePassword notify={notify} />
             </>
           )}
         </div>
       </div>
     </Modal>
+  );
+}
+
+function HelloSetting({ notify }: { notify: (msg: string) => void }) {
+  const [status, setStatus] = useState<HelloStatus>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    api.helloStatus().then(setStatus).catch(() => setStatus({ available: false, enabled: false }));
+  }, []);
+  const toggle = async (on: boolean) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await (on ? api.helloEnable() : api.helloDisable());
+      setStatus((s) => s && { ...s, enabled: on });
+      notify(on ? "Windows Hello activé : vous pourrez déverrouiller le coffre sans le mot de passe maître." : "Windows Hello désactivé.");
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+    setBusy(false);
+  };
+  return (
+    <>
+      <Row
+        label="Déverrouiller avec Windows Hello"
+        hint={
+          status && !status.available
+            ? "Non disponible : Windows Hello (visage, empreinte ou code PIN) n'est pas configuré sur cet appareil."
+            : "Visage, empreinte ou code PIN. La clé du coffre est protégée par le module de sécurité (TPM) de ce PC ; le mot de passe maître reste utilisable."
+        }
+      >
+        <Toggle value={!!status?.enabled} onChange={(v) => !busy && status?.available && toggle(v)} />
+      </Row>
+      {error && <p className="error">{error}</p>}
+    </>
   );
 }
 
@@ -263,7 +300,7 @@ function ChangePassword({ notify }: { notify: (msg: string) => void }) {
       setCurrent("");
       setNext("");
       setConfirm("");
-      notify("Mot de passe maître changé : le coffre a été rechiffré.");
+      notify("Mot de passe maître changé : le coffre a été rechiffré. Réactivez Windows Hello si vous l'utilisiez.");
     } catch (err) {
       setError(errorMessage(err));
     }
