@@ -7,13 +7,14 @@ interface Props {
   selectedId?: string;
   openIds: Set<string>;
   onOpen: (c: Connection) => void;
+  onConnect: (c: Connection) => void;
   onNewConnection: (folderId?: string) => void;
   onNewFolder: () => void;
   onRenameFolder: (f: Folder) => void;
   onDeleteFolder: (f: Folder) => void;
 }
 
-export function Sidebar({ folders, selectedId, openIds, onOpen, onNewConnection, onNewFolder, onRenameFolder, onDeleteFolder }: Props) {
+export function Sidebar({ folders, selectedId, openIds, onOpen, onConnect, onNewConnection, onNewFolder, onRenameFolder, onDeleteFolder }: Props) {
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
@@ -67,7 +68,7 @@ export function Sidebar({ folders, selectedId, openIds, onOpen, onNewConnection,
               </div>
               {!isCollapsed &&
                 f.connections.map((c) => (
-                  <button key={c.id} className={`node${c.id === selectedId ? " selected" : ""}`} onClick={() => onOpen(c)} title={`${c.host}:${c.port}`}>
+                  <button key={c.id} className={`node${c.id === selectedId ? " selected" : ""}`} onClick={() => onOpen(c)} onDoubleClick={() => onConnect(c)} title={`${c.host}:${c.port} · double-clic pour se connecter`}>
                     <ProtocolBadge protocol={c.protocol} />
                     <span className="node-name">{c.name}</span>
                     {openIds.has(c.id) && <span className="dot" title="Session ouverte" />}

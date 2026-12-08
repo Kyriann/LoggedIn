@@ -14,12 +14,14 @@ interface Props {
 export function VaultPanel({ connectionCount, onClose, onChanged, onLock, notify }: Props) {
   const [includePasswords, setIncludePasswords] = useState(false);
   const [error, setError] = useState<string>();
+  const [mrngPassword, setMrngPassword] = useState("");
 
   const doImport = async () => {
     setError(undefined);
     try {
-      const r = await api.importVault();
-      if (!r) return;
+      const path = await api.pickImportFile();
+      if (!path) return;
+      const r = await api.importVault(path, mrngPassword);
       onChanged();
       notify(`${r.imported} connexion${r.imported > 1 ? "s" : ""} importée${r.imported > 1 ? "s" : ""}${r.skipped ? `, ${r.skipped} ignorée(s) (protocole non pris en charge)` : ""}.`);
     } catch (e) {
@@ -51,8 +53,19 @@ export function VaultPanel({ connectionCount, onClose, onChanged, onLock, notify
 
         <section>
           <h3>Importer</h3>
-          <p className="muted">Fichier JSON ou CSV (séparateur ; ou ,). Les exports CSV de mRemoteNG sont reconnus. Les connexions sont ajoutées aux dossiers existants.</p>
-          <button className="secondary" onClick={doImport}>📥 Importer un fichier…</button>
+          <p className="muted">
+            JSON, CSV (séparateur ; ou ,) ou <strong>confCons.xml de mRemoteNG</strong>, avec ses dossiers et ses mots de passe. Les connexions sont ajoutées à celles du coffre.
+          </p>
+          <div className="row">
+            <input
+              className="grow"
+              type="password"
+              value={mrngPassword}
+              onChange={(e) => setMrngPassword(e.target.value)}
+              placeholder="Mot de passe mRemoteNG (si personnalisé)"
+            />
+            <button className="secondary" onClick={doImport}>📥 Importer un fichier…</button>
+          </div>
         </section>
 
         <section>

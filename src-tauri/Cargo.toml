@@ -1,6 +1,6 @@
 [package]
 name = "loggedin"
-version = "0.2.0"
+version = "0.3.0"
 description = "Gestionnaire de connexions à distance moderne et sécurisé"
 authors = ["Kyrian"]
 license = ""
@@ -31,6 +31,14 @@ uuid = { version = "1.29.3", features = ["v4"] }
 base64 = "0.23.1"
 tauri-plugin-dialog = "2"
 csv = "1.4.0"
+russh = { version = "0.66.1", default-features = false, features = ["ring", "flate2", "cipher-aes-ctr", "cipher-aes-gcm", "kex-dh", "kex-ecdh", "key-ecdsa", "key-rsa", "key-encryption", "hash-sha1"] }
+tokio = { version = "1.54.1", features = ["full"] }
+tokio-tungstenite = "0.30.0"
+futures-util = "0.3.34"
+roxmltree = "0.21.2"
+pbkdf2 = "0.12"
+sha1 = "0.10"
+des = "0.8"
 
 [dev-dependencies]
 tempfile = "3.27.0"
@@ -40,3 +48,6 @@ tempfile = "3.27.0"
 opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security_Credentials"] }

@@ -1,19 +1,23 @@
 //! Commandes appelées par l'interface (via `invoke`).
 
-use std::{path::PathBuf, sync::Mutex};
+use std::{collections::HashMap, path::PathBuf, sync::Mutex};
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
+use tauri::{ipc::Channel, AppHandle, Manager, State};
+use tokio::sync::mpsc::UnboundedSender;
 
 use crate::{
-    model::{new_id, non_empty, Connection, ConnectionInput, ConnectionView, Folder, FolderView, VaultData},
+    model::{host_key, new_id, non_empty, Connection, ConnectionInput, ConnectionView, Folder, FolderView, Protocol, VaultData},
+    rdp, ssh,
     transfer::{self, Format, ImportReport},
     vault::Vault,
+    vnc,
 };
 
 #[derive(Default)]
 pub struct AppState {
     vault: Mutex<Option<Vault>>,
+    ssh_sessions: Mutex<HashMap<String, UnboundedSender<ssh::SshInput>>>,
 }
 
 type Res<T> = Result<T, String>;
@@ -51,6 +55,7 @@ pub fn vault_status(app: AppHandle, state: State<AppState>) -> Res<VaultStatus> 
 #[tauri::command]
 pub async fn vault_create(app: AppHandle, state: State<'_, AppState>, password: String) -> Res<()> {
     let data = VaultData {
+        known_hosts: Default::default(),
         folders: vec![Folder { id: new_id(), name: "Mes connexions".into(), connections: vec![] }],
     };
     let vault = Vault::create(&vault_path(&app)?, &password, data).map_err(|e| e.to_string())?;
@@ -69,6 +74,10 @@ pub async fn vault_unlock(app: AppHandle, state: State<'_, AppState>, password: 
 pub fn vault_lock(state: State<AppState>) -> Res<()> {
     // Le `Drop` du coffre efface la clé et les mots de passe de la mémoire.
     *state.vault.lock().map_err(|e| e.to_string())? = None;
+    // Verrouiller ferme aussi toutes les sessions SSH ouvertes.
+    for (_, tx) in state.ssh_sessions.lock().map_err(|e| e.to_string())?.drain() {
+        let _ = tx.send(ssh::SshInput::Close);
+    }
     Ok(())
 }
 
@@ -88,16 +97,22 @@ pub fn save_connection(state: State<AppState>, input: ConnectionInput) -> Res<Co
         if !v.data.folders.iter().any(|f| f.id == input.folder_id) {
             return Err("Dossier introuvable.".into());
         }
-        // Retire l'ancienne version (elle peut changer de dossier) en gardant son mot de passe.
-        let mut previous_password = None;
+        // Retire l'ancienne version (elle peut changer de dossier) en gardant ses secrets.
+        let (mut previous_password, mut previous_key) = (None, None);
         if let Some(id) = &input.id {
             for f in &mut v.data.folders {
                 if let Some(i) = f.connections.iter().position(|c| &c.id == id) {
                     previous_password = f.connections[i].password.take();
+                    previous_key = f.connections[i].private_key.take();
                     f.connections.remove(i);
                 }
             }
         }
+        let keep_or_set = |new: Option<String>, old: Option<String>| match new {
+            None => old,
+            Some(p) if p.trim().is_empty() => None,
+            Some(p) => Some(p),
+        };
         let conn = Connection {
             id: input.id.clone().unwrap_or_else(new_id),
             name,
@@ -105,14 +120,11 @@ pub fn save_connection(state: State<AppState>, input: ConnectionInput) -> Res<Co
             host,
             port: input.port.filter(|p| *p != 0).unwrap_or(input.protocol.default_port()),
             username: non_empty(input.username),
-            password: match input.password {
-                None => previous_password,
-                Some(p) if p.is_empty() => None,
-                Some(p) => Some(p),
-            },
+            password: keep_or_set(input.password, previous_password),
+            private_key: keep_or_set(input.private_key, previous_key),
             description: non_empty(input.description),
         };
-        let view = ConnectionView::from(&conn);
+        let view = ConnectionView::new(&conn, &v.data.known_hosts);
         v.data.folders.iter_mut().find(|f| f.id == input.folder_id).unwrap().connections.push(conn);
         save(v)?;
         Ok(view)
@@ -156,7 +168,7 @@ pub fn delete_folder(state: State<AppState>, id: String) -> Res<()> {
 }
 
 fn format_of(path: &str) -> Res<Format> {
-    Format::from_path(path).ok_or_else(|| "Format non pris en charge : utilisez un fichier .json ou .csv.".into())
+    Format::from_path(path).ok_or_else(|| "Format non pris en charge : utilisez un fichier .json, .csv ou .xml (mRemoteNG).".into())
 }
 
 #[tauri::command]
@@ -169,12 +181,120 @@ pub fn export_vault(state: State<AppState>, path: String, include_passwords: boo
 }
 
 #[tauri::command]
-pub fn import_vault(state: State<AppState>, path: String) -> Res<ImportReport> {
+pub fn import_vault(state: State<AppState>, path: String, source_password: Option<String>) -> Res<ImportReport> {
     let format = format_of(&path)?;
     let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
     with_vault(&state, |v| {
-        let report = transfer::import(&mut v.data, format, &content)?;
+        let report = transfer::import(&mut v.data, format, &content, source_password.as_deref())?;
         save(v)?;
         Ok(report)
     })
+}
+
+/// Copie de la connexion demandée, prise dans le coffre déverrouillé.
+fn connection(state: &State<AppState>, id: &str) -> Res<(Connection, Option<String>)> {
+    with_vault(state, |v| {
+        let c = v.data.find(id).ok_or("Connexion introuvable.")?.clone();
+        let fp = v.data.known_hosts.get(&host_key(&c.host, c.port)).cloned();
+        Ok((c, fp))
+    })
+}
+
+#[tauri::command]
+pub async fn ssh_open(
+    state: State<'_, AppState>,
+    connection_id: String,
+    cols: u32,
+    rows: u32,
+    on_event: Channel<ssh::SshEvent>,
+) -> Res<String> {
+    let (c, known_fingerprint) = connection(&state, &connection_id)?;
+    if c.protocol != Protocol::Ssh {
+        return Err("Cette connexion n'est pas une connexion SSH.".into());
+    }
+    let username = c.username.clone().ok_or("Indiquez un nom d'utilisateur dans la fiche de la connexion.")?;
+    let target = ssh::SshTarget {
+        host: c.host.clone(),
+        port: c.port,
+        username,
+        password: c.password.clone(),
+        private_key: c.private_key.clone(),
+        known_fingerprint: known_fingerprint.clone(),
+    };
+    let connected = ssh::connect(target, cols, rows, on_event).await.map_err(|e| e.to_string())?;
+    if known_fingerprint.is_none() && !connected.fingerprint.is_empty() {
+        // Première connexion : on mémorise l'empreinte du serveur.
+        with_vault(&state, |v| {
+            v.data.known_hosts.insert(host_key(&c.host, c.port), connected.fingerprint.clone());
+            save(v)
+        })?;
+    }
+    let session_id = new_id();
+    state.ssh_sessions.lock().map_err(|e| e.to_string())?.insert(session_id.clone(), connected.input);
+    Ok(session_id)
+}
+
+fn ssh_send(state: &State<AppState>, session_id: &str, input: ssh::SshInput) -> Res<()> {
+    let sessions = state.ssh_sessions.lock().map_err(|e| e.to_string())?;
+    let tx = sessions.get(session_id).ok_or("Session SSH fermée.")?;
+    tx.send(input).map_err(|_| "Session SSH fermée.".to_string())
+}
+
+#[tauri::command]
+pub fn ssh_write(state: State<AppState>, session_id: String, data: String) -> Res<()> {
+    ssh_send(&state, &session_id, ssh::SshInput::Data(data.into_bytes()))
+}
+
+#[tauri::command]
+pub fn ssh_resize(state: State<AppState>, session_id: String, cols: u32, rows: u32) -> Res<()> {
+    ssh_send(&state, &session_id, ssh::SshInput::Resize(cols, rows))
+}
+
+#[tauri::command]
+pub fn ssh_close(state: State<AppState>, session_id: String) -> Res<()> {
+    if let Some(tx) = state.ssh_sessions.lock().map_err(|e| e.to_string())?.remove(&session_id) {
+        let _ = tx.send(ssh::SshInput::Close);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn forget_fingerprint(state: State<AppState>, connection_id: String) -> Res<()> {
+    with_vault(&state, |v| {
+        let c = v.data.find(&connection_id).ok_or("Connexion introuvable.")?;
+        let key = host_key(&c.host, c.port);
+        v.data.known_hosts.remove(&key);
+        save(v)
+    })
+}
+
+#[tauri::command]
+pub fn rdp_launch(state: State<AppState>, connection_id: String) -> Res<()> {
+    let (c, _) = connection(&state, &connection_id)?;
+    if c.protocol != Protocol::Rdp {
+        return Err("Cette connexion n'est pas une connexion RDP.".into());
+    }
+    rdp::launch(rdp::RdpTarget {
+        name: c.name.clone(),
+        host: c.host.clone(),
+        port: c.port,
+        username: c.username.clone(),
+        password: c.password.clone(),
+    })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VncBridge {
+    url: String,
+}
+
+#[tauri::command]
+pub async fn vnc_open(state: State<'_, AppState>, connection_id: String) -> Res<VncBridge> {
+    let (c, _) = connection(&state, &connection_id)?;
+    if c.protocol != Protocol::Vnc {
+        return Err("Cette connexion n'est pas une connexion VNC.".into());
+    }
+    let bridge = vnc::start(c.host.clone(), c.port, c.password.clone()).await?;
+    Ok(VncBridge { url: format!("ws://127.0.0.1:{}/{}", bridge.port, bridge.token) })
 }

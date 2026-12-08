@@ -168,6 +168,7 @@ mod tests {
 
     fn sample() -> VaultData {
         VaultData {
+            known_hosts: Default::default(),
             folders: vec![Folder {
                 id: "f".into(),
                 name: "Prod".into(),
@@ -179,6 +180,7 @@ mod tests {
                     port: 22,
                     username: Some("root".into()),
                     password: Some("S3cr3t!".into()),
+                    private_key: None,
                     description: None,
                 }],
             }],

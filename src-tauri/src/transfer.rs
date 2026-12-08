@@ -10,6 +10,8 @@ use crate::model::{new_id, non_empty, Connection, Folder, Protocol, VaultData};
 pub enum Format {
     Json,
     Csv,
+    /// confCons.xml de mRemoteNG (import uniquement).
+    Xml,
 }
 
 impl Format {
@@ -19,6 +21,8 @@ impl Format {
             Some(Format::Json)
         } else if lower.ends_with(".csv") {
             Some(Format::Csv)
+        } else if lower.ends_with(".xml") {
+            Some(Format::Xml)
         } else {
             None
         }
@@ -50,6 +54,9 @@ fn without_passwords(data: &VaultData) -> Vec<Folder> {
 }
 
 pub fn export(data: &VaultData, format: Format, include_passwords: bool) -> Result<String, String> {
+    if format == Format::Xml {
+        return Err("L'export se fait en JSON ou en CSV.".into());
+    }
     let folders = if include_passwords { data.folders.clone() } else { without_passwords(data) };
     match format {
         Format::Json => serde_json::to_string_pretty(&JsonExport {
@@ -59,6 +66,7 @@ pub fn export(data: &VaultData, format: Format, include_passwords: bool) -> Resu
             folders,
         })
         .map_err(|e| e.to_string()),
+        Format::Xml => unreachable!(),
         Format::Csv => {
             let mut w = csv::WriterBuilder::new().delimiter(b';').from_writer(vec![]);
             w.write_record(["Folder", "Name", "Protocol", "Hostname", "Port", "Username", "Password", "Description"])
@@ -85,11 +93,12 @@ pub fn export(data: &VaultData, format: Format, include_passwords: bool) -> Resu
 }
 
 /// Ajoute au coffre les connexions du contenu importé (fusion par nom de dossier).
-pub fn import(data: &mut VaultData, format: Format, content: &str) -> Result<ImportReport, String> {
+pub fn import(data: &mut VaultData, format: Format, content: &str, source_password: Option<&str>) -> Result<ImportReport, String> {
     let content = content.trim_start_matches('\u{feff}');
     match format {
         Format::Json => import_json(data, content),
         Format::Csv => import_csv(data, content),
+        Format::Xml => crate::mremoteng::import(data, content, source_password),
     }
 }
 
@@ -148,6 +157,7 @@ fn import_csv(data: &mut VaultData, content: &str) -> Result<ImportReport, Strin
             host,
             username,
             password: get(c_pass),
+            private_key: None,
             description: get(c_desc),
         };
         data.folder_mut_by_name(&get(c_folder).unwrap_or_default()).connections.push(conn);
@@ -170,6 +180,7 @@ mod tests {
             port: 2222,
             username: Some("admin".into()),
             password: Some("pw;\"x".into()),
+            private_key: None,
             description: Some("Nginx".into()),
         });
         d
@@ -179,7 +190,7 @@ mod tests {
     fn json_roundtrip_with_and_without_passwords() {
         let src = sample();
         let mut dst = VaultData::default();
-        let r = import(&mut dst, Format::Json, &export(&src, Format::Json, true).unwrap()).unwrap();
+        let r = import(&mut dst, Format::Json, &export(&src, Format::Json, true).unwrap(), None).unwrap();
         assert_eq!(r, ImportReport { imported: 1, skipped: 0 });
         assert_eq!(dst.folders[0].connections[0].password.as_deref(), Some("pw;\"x"));
 
@@ -191,7 +202,7 @@ mod tests {
     fn csv_roundtrip() {
         let src = sample();
         let mut dst = VaultData::default();
-        import(&mut dst, Format::Csv, &export(&src, Format::Csv, true).unwrap()).unwrap();
+        import(&mut dst, Format::Csv, &export(&src, Format::Csv, true).unwrap(), None).unwrap();
         let c = &dst.folders[0].connections[0];
         assert_eq!((c.name.as_str(), c.port, c.password.as_deref()), ("web", 2222, Some("pw;\"x")));
         assert_eq!(dst.folders[0].name, "Prod");
@@ -204,7 +215,7 @@ mod tests {
                    web;a2;;Connection;;mRemoteNG;Production;root;;;10.0.1.21;22;SSH2\n\
                    telnet-box;a3;;Connection;;mRemoteNG;Labo;;;;10.9.9.9;23;Telnet\n";
         let mut d = VaultData::default();
-        let r = import(&mut d, Format::Csv, csv).unwrap();
+        let r = import(&mut d, Format::Csv, csv, None).unwrap();
         assert_eq!(r, ImportReport { imported: 2, skipped: 1 });
         let prod = &d.folders[0];
         assert_eq!(prod.name, "Production");
@@ -215,7 +226,7 @@ mod tests {
     #[test]
     fn comma_csv_without_port_uses_default() {
         let mut d = VaultData::default();
-        import(&mut d, Format::Csv, "name,host,protocol\nbox,1.2.3.4,vnc\n").unwrap();
+        import(&mut d, Format::Csv, "name,host,protocol\nbox,1.2.3.4,vnc\n", None).unwrap();
         assert_eq!(d.folders[0].name, "Importé");
         assert_eq!(d.folders[0].connections[0].port, 5900);
     }

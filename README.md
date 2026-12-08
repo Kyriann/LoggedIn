@@ -2,12 +2,20 @@
 
 Gestionnaire de connexions à distance (RDP, SSH, VNC) moderne, ergonomique et sécurisé, pensé comme une alternative à mRemoteNG.
 
-![Aperçu de LoggedIn](docs/apercu-v0.1.png)
+![Aperçu de LoggedIn](docs/apercu.png)
 
 ## Stack
 
 - **Tauri 2** (cœur en Rust) : application légère, accès système contrôlé.
 - **React 19 + TypeScript + Vite** pour l'interface.
+
+## Tests
+
+```bash
+cd src-tauri && cargo test                 # tests unitaires
+# Tests contre de vrais serveurs (SSH sur 127.0.0.1:2222, VNC sur 127.0.0.1:5905) :
+cargo test -- --ignored live
+```
 
 ## Démarrer
 
@@ -26,6 +34,9 @@ npm run tauri build   # produit l'installeur
 - [x] Coffre chiffré (mot de passe maître, Argon2id + AES-256-GCM, fichier `vault.lgv` dans le dossier de données de l'appli)
 - [x] Création / édition / suppression des connexions et dossiers
 - [x] Import / export JSON et CSV (import CSV mRemoteNG reconnu)
-- [ ] Terminal SSH intégré (xterm.js + russh)
-- [ ] RDP : lancement via mstsc, puis affichage intégré dans l'onglet
-- [ ] VNC intégré
+- [x] Terminal SSH intégré (xterm.js + russh) : mot de passe, clé privée, keyboard-interactive, empreinte serveur mémorisée et vérifiée
+- [x] RDP via le client Windows (mstsc), identifiants passés par le gestionnaire d'identifiants Windows puis effacés (FreeRDP sous Linux)
+- [x] VNC intégré (noVNC) via un pont local qui gère lui-même le mot de passe VNC
+- [x] Verrouillage automatique, paramètres, raccourcis clavier
+- [x] Import du confCons.xml de mRemoteNG (dossiers et mots de passe déchiffrés)
+- [ ] RDP affiché directement dans l'onglet

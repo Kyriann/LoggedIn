@@ -24,6 +24,14 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
   });
   const [password, setPassword] = useState("");
   const [clearPassword, setClearPassword] = useState(false);
+  const [privateKey, setPrivateKey] = useState("");
+  const [clearKey, setClearKey] = useState(false);
+
+  const loadKeyFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) file.text().then(setPrivateKey);
+    e.target.value = "";
+  };
   const [error, setError] = useState<string>();
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm({ ...form, [k]: e.target.value });
@@ -36,6 +44,7 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
         ...form,
         port: form.port ? Number(form.port) : undefined,
         password: clearPassword ? "" : password || (connection ? undefined : ""),
+        privateKey: form.protocol !== "ssh" || clearKey ? (connection?.hasPrivateKey ? "" : undefined) : privateKey || undefined,
       });
       onSaved();
     } catch (err) {
@@ -77,6 +86,31 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
             <input type="checkbox" checked={clearPassword} onChange={(e) => setClearPassword(e.target.checked)} />
             Supprimer le mot de passe enregistré
           </label>
+        )}
+        {form.protocol === "ssh" && (
+          <div className="key-box">
+            <div className="key-head">
+              <span>Clé privée SSH {connection?.hasPrivateKey && !privateKey && !clearKey && <em>· enregistrée dans le coffre</em>}</span>
+              <label className="link">
+                Charger un fichier…
+                <input type="file" hidden onChange={loadKeyFile} />
+              </label>
+            </div>
+            <textarea
+              rows={3}
+              value={privateKey}
+              disabled={clearKey}
+              onChange={(e) => setPrivateKey(e.target.value)}
+              placeholder={connection?.hasPrivateKey ? "Laisser vide pour garder la clé actuelle" : "Facultatif : collez une clé (-----BEGIN OPENSSH PRIVATE KEY-----…). Le mot de passe sert alors de phrase de passe."}
+              spellCheck={false}
+            />
+            {connection?.hasPrivateKey && (
+              <label className="check">
+                <input type="checkbox" checked={clearKey} onChange={(e) => setClearKey(e.target.checked)} />
+                Supprimer la clé enregistrée
+              </label>
+            )}
+          </div>
         )}
         <label>
           Dossier

@@ -1,5 +1,5 @@
 // Données de démonstration pour l'aperçu dans un navigateur (sans Tauri).
-import type { Connection, ConnectionInput, Folder, ImportReport, VaultStatus } from "./types";
+import type { Connection, ConnectionInput, Folder, ImportReport, SshEvent, VaultStatus } from "./types";
 import { DEFAULT_PORTS } from "./types";
 
 let unlocked = false;
@@ -9,20 +9,24 @@ let folders: Folder[] = [
     id: "prod",
     name: "Production",
     connections: [
-      { id: "srv-ad01", name: "SRV-AD01", protocol: "rdp", host: "10.0.0.10", port: 3389, username: "CORP\\admin", description: "Contrôleur de domaine", hasPassword: true },
-      { id: "web-prod-01", name: "web-prod-01", protocol: "ssh", host: "10.0.1.21", port: 22, username: "admin", description: "Serveur web Nginx", hasPassword: true },
-      { id: "db-prod-01", name: "db-prod-01", protocol: "ssh", host: "10.0.1.30", port: 22, username: "admin", description: "PostgreSQL 17", hasPassword: false },
+      { id: "srv-ad01", name: "SRV-AD01", protocol: "rdp", host: "10.0.0.10", port: 3389, username: "CORP\\admin", description: "Contrôleur de domaine", hasPassword: true, hasPrivateKey: false },
+      { id: "web-prod-01", name: "web-prod-01", protocol: "ssh", host: "10.0.1.21", port: 22, username: "admin", description: "Serveur web Nginx", hasPassword: false, hasPrivateKey: true, fingerprint: "SHA256:q1Y8m0bVd3cJx9kE2t4Pz7wR5nH6uL0aG3fS8vB1iKo" },
+      { id: "db-prod-01", name: "db-prod-01", protocol: "ssh", host: "10.0.1.30", port: 22, username: "admin", description: "PostgreSQL 17", hasPassword: false, hasPrivateKey: false },
     ],
   },
   {
     id: "rec",
     name: "Recette",
     connections: [
-      { id: "srv-app-rec", name: "SRV-APP-REC", protocol: "rdp", host: "10.10.0.15", port: 3389, username: "REC\\admin", description: "Serveur applicatif", hasPassword: true },
-      { id: "kiosk", name: "kiosk-accueil", protocol: "vnc", host: "10.10.2.40", port: 5900, username: null, description: "Borne d'accueil", hasPassword: false },
+      { id: "srv-app-rec", name: "SRV-APP-REC", protocol: "rdp", host: "10.10.0.15", port: 3389, username: "REC\\admin", description: "Serveur applicatif", hasPassword: true, hasPrivateKey: false },
+      { id: "kiosk", name: "kiosk-accueil", protocol: "vnc", host: "10.10.2.40", port: 5900, username: null, description: "Borne d'accueil", hasPassword: false, hasPrivateKey: false },
     ],
   },
 ];
+
+let mockEmit: ((e: SshEvent) => void) | undefined;
+let mockPrompt = "";
+let mockLine = "";
 
 const delay = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 150));
 const guard = () => {
@@ -66,6 +70,7 @@ export const mock = {
       username: input.username || null,
       description: input.description || null,
       hasPassword,
+      hasPrivateKey: false,
     };
     folders.find((f) => f.id === input.folderId)?.connections.push(c);
   },
@@ -94,5 +99,39 @@ export const mock = {
   async importVault(): Promise<ImportReport> {
     guard();
     return { imported: 0, skipped: 0 };
+  },
+  // Session SSH simulée : uniquement pour l'aperçu dans un navigateur.
+  async sshOpen(connectionId: string, onEvent: (e: SshEvent) => void) {
+    await delay(null);
+    const c = folders.flatMap((f) => f.connections).find((x) => x.id === connectionId);
+    const enc = (t: string) => btoa(unescape(encodeURIComponent(t)));
+    const prompt = `\x1b[32m${c?.username ?? "admin"}@${c?.name}\x1b[0m:\x1b[34m~\x1b[0m$ `;
+    mockPrompt = prompt;
+    mockEmit = onEvent;
+    onEvent({ type: "data", data: enc(`Linux ${c?.name} 6.8.0-49-generic x86_64\r\n\r\nLast login: Tue Dec  8 09:41:02 2026 from 10.0.0.5\r\n` + prompt) });
+    return "mock-session";
+  },
+  async sshWrite(_id: string, data: string) {
+    const enc = (t: string) => btoa(unescape(encodeURIComponent(t)));
+    if (data === "\r") {
+      const cmd = mockLine.trim();
+      mockLine = "";
+      const out: Record<string, string> = {
+        "uptime": " 10:21:44 up 12 days,  3:07,  1 user,  load average: 0.08, 0.05, 0.01",
+        "df -h /": "Filesystem      Size  Used Avail Use% Mounted on\r\n/dev/sda1        80G   31G   46G  41% /",
+        "systemctl is-active nginx": "\x1b[32mactive\x1b[0m",
+      };
+      mockEmit?.({ type: "data", data: enc("\r\n" + (cmd ? (out[cmd] ?? `${cmd}: commande simulée`) + "\r\n" : "") + mockPrompt) });
+    } else {
+      mockLine += data;
+      mockEmit?.({ type: "data", data: enc(data) });
+    }
+  },
+  async rdpLaunch() {
+    await delay(null);
+  },
+  async vncOpen(): Promise<{ url: string }> {
+    await delay(null);
+    throw "Aperçu navigateur : la visionneuse VNC ne fonctionne que dans l'application.";
   },
 };

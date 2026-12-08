@@ -1,5 +1,7 @@
 //! Modèle de données : dossiers, connexions, protocoles.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
 
@@ -44,6 +46,9 @@ pub struct Connection {
     pub username: Option<String>,
     #[serde(default)]
     pub password: Option<String>,
+    /// Clé privée SSH (contenu PEM/OpenSSH), stockée chiffrée dans le coffre.
+    #[serde(default)]
+    pub private_key: Option<String>,
     #[serde(default)]
     pub description: Option<String>,
 }
@@ -52,6 +57,9 @@ impl Drop for Connection {
     fn drop(&mut self) {
         if let Some(p) = self.password.as_mut() {
             p.zeroize();
+        }
+        if let Some(k) = self.private_key.as_mut() {
+            k.zeroize();
         }
     }
 }
@@ -66,8 +74,12 @@ pub struct Folder {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct VaultData {
     pub folders: Vec<Folder>,
+    /// Empreintes SSH connues, par « hôte:port ».
+    #[serde(default)]
+    pub known_hosts: HashMap<String, String>,
 }
 
 /// Vue envoyée à l'interface : le mot de passe ne quitte jamais le cœur Rust.
@@ -82,6 +94,9 @@ pub struct ConnectionView {
     pub username: Option<String>,
     pub description: Option<String>,
     pub has_password: bool,
+    pub has_private_key: bool,
+    /// Empreinte SSH mémorisée (SSH uniquement).
+    pub fingerprint: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -92,8 +107,8 @@ pub struct FolderView {
     pub connections: Vec<ConnectionView>,
 }
 
-impl From<&Connection> for ConnectionView {
-    fn from(c: &Connection) -> Self {
+impl ConnectionView {
+    pub fn new(c: &Connection, known_hosts: &HashMap<String, String>) -> Self {
         ConnectionView {
             id: c.id.clone(),
             name: c.name.clone(),
@@ -103,6 +118,8 @@ impl From<&Connection> for ConnectionView {
             username: c.username.clone(),
             description: c.description.clone(),
             has_password: c.password.as_deref().is_some_and(|p| !p.is_empty()),
+            has_private_key: c.private_key.as_deref().is_some_and(|p| !p.trim().is_empty()),
+            fingerprint: known_hosts.get(&host_key(&c.host, c.port)).cloned(),
         }
     }
 }
@@ -114,7 +131,7 @@ impl VaultData {
             .map(|f| FolderView {
                 id: f.id.clone(),
                 name: f.name.clone(),
-                connections: f.connections.iter().map(Into::into).collect(),
+                connections: f.connections.iter().map(|c| ConnectionView::new(c, &self.known_hosts)).collect(),
             })
             .collect()
     }
@@ -132,6 +149,10 @@ impl VaultData {
         self.folders.push(Folder { id: new_id(), name: name.to_string(), connections: vec![] });
         self.folders.last_mut().unwrap()
     }
+
+    pub fn find(&self, id: &str) -> Option<&Connection> {
+        self.folders.iter().flat_map(|f| f.connections.iter()).find(|c| c.id == id)
+    }
 }
 
 /// Données envoyées par le formulaire de l'interface.
@@ -147,7 +168,13 @@ pub struct ConnectionInput {
     pub username: Option<String>,
     /// `None` : conserver le mot de passe existant. `Some("")` : l'effacer.
     pub password: Option<String>,
+    /// Même logique que `password`.
+    pub private_key: Option<String>,
     pub description: Option<String>,
+}
+
+pub fn host_key(host: &str, port: u16) -> String {
+    format!("{}:{port}", host.to_ascii_lowercase())
 }
 
 pub fn new_id() -> String {

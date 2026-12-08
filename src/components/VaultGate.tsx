@@ -1,3 +1,4 @@
+import { Logo } from "./Logo";
 import { useState } from "react";
 import { api, errorMessage } from "../api";
 
@@ -27,7 +28,7 @@ export function VaultGate({ exists, onUnlocked }: { exists: boolean; onUnlocked:
   return (
     <div className="gate">
       <form className="gate-card" onSubmit={submit}>
-        <div className="logo-big">L</div>
+        <Logo size={56} />
         <h1>{exists ? "Déverrouiller le coffre" : "Créer votre coffre"}</h1>
         <p className="muted">
           {exists

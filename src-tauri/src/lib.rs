@@ -1,7 +1,11 @@
 mod commands;
 mod model;
+mod mremoteng;
+mod rdp;
+mod ssh;
 mod transfer;
 mod vault;
+mod vnc;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -30,6 +34,13 @@ pub fn run() {
             commands::delete_folder,
             commands::export_vault,
             commands::import_vault,
+            commands::ssh_open,
+            commands::ssh_write,
+            commands::ssh_resize,
+            commands::ssh_close,
+            commands::forget_fingerprint,
+            commands::rdp_launch,
+            commands::vnc_open,
         ])
         .run(tauri::generate_context!())
         .expect("erreur au démarrage de LoggedIn");

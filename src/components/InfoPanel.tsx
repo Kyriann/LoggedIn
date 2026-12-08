@@ -6,15 +6,17 @@ interface Props {
   folderName?: string;
   onEdit: () => void;
   onDelete: () => void;
+  onForgetFingerprint: () => void;
 }
 
-export function InfoPanel({ connection, folderName, onEdit, onDelete }: Props) {
+export function InfoPanel({ connection, folderName, onEdit, onDelete, onForgetFingerprint }: Props) {
   const [confirming, setConfirming] = useState(false);
   const rows: [string, string][] = [
     ["Protocole", connection.protocol.toUpperCase()],
     ["Hôte", `${connection.host}:${connection.port}`],
     ["Utilisateur", connection.username || "—"],
     ["Mot de passe", connection.hasPassword ? "•••••• (dans le coffre)" : "—"],
+    ...(connection.protocol === "ssh" ? [["Clé privée", connection.hasPrivateKey ? "🔑 Dans le coffre" : "—"] as [string, string]] : []),
     ["Dossier", folderName ?? "—"],
   ];
   return (
@@ -27,6 +29,19 @@ export function InfoPanel({ connection, folderName, onEdit, onDelete }: Props) {
           <span>{v}</span>
         </div>
       ))}
+      {connection.protocol === "ssh" && (
+        <div className="fingerprint">
+          <span className="muted">Empreinte du serveur</span>
+          {connection.fingerprint ? (
+            <>
+              <code>{connection.fingerprint}</code>
+              <button className="link" onClick={onForgetFingerprint}>Oublier (serveur réinstallé)</button>
+            </>
+          ) : (
+            <span className="muted small">Sera mémorisée à la première connexion.</span>
+          )}
+        </div>
+      )}
       <div className="actions">
         <button className="secondary" onClick={onEdit}>✎ Modifier</button>
         <button

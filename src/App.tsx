@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, errorMessage } from "./api";
-import type { Connection, Folder, VaultStatus } from "./types";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, errorMessage, loadSettings, storeSettings } from "./api";
+import type { Connection, Folder, Settings, VaultStatus } from "./types";
 import { Sidebar } from "./components/Sidebar";
 import { SessionView, EmptyState } from "./components/SessionView";
 import { InfoPanel } from "./components/InfoPanel";
@@ -10,11 +10,14 @@ import { VaultGate } from "./components/VaultGate";
 import { ConnectionDialog } from "./components/ConnectionDialog";
 import { FolderDialog } from "./components/FolderDialog";
 import { VaultPanel } from "./components/VaultPanel";
+import { SettingsDialog } from "./components/SettingsDialog";
+import { Logo } from "./components/Logo";
 
 type Dialog =
   | { kind: "connection"; connection?: Connection; folderId?: string }
   | { kind: "folder"; folder?: Folder }
   | { kind: "vault" }
+  | { kind: "settings" }
   | null;
 
 export default function App() {
@@ -25,6 +28,18 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [toast, setToast] = useState<string>();
+  const [settings, setSettings] = useState<Settings>(loadSettings);
+  const [showInfo, setShowInfo] = useState(true);
+  /** Demandes de connexion par onglet (double-clic, connexion rapide). */
+  const [startSignals, setStartSignals] = useState<Record<string, number>>({});
+  /** État des sessions, pour confirmer la fermeture d'un onglet connecté. */
+  const live = useRef<Record<string, string>>({});
+  const lastActivity = useRef(0);
+
+  const updateSettings = (s: Settings) => {
+    setSettings(s);
+    storeSettings(s);
+  };
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -41,16 +56,6 @@ export default function App() {
     if (status?.unlocked) refresh();
   }, [status?.unlocked, refresh]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && status?.unlocked) {
-        e.preventDefault();
-        setPaletteOpen((o) => !o);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [status?.unlocked]);
 
   const all = useMemo(() => folders.flatMap((f) => f.connections), [folders]);
   const byId = useMemo(() => new Map(all.map((c) => [c.id, c])), [all]);
@@ -64,26 +69,79 @@ export default function App() {
     setPaletteOpen(false);
   };
 
-  const close = (id: string) => {
+  const connect = (c: Connection) => {
+    setStartSignals((s) => ({ ...s, [c.id]: (s[c.id] ?? 0) + 1 }));
+    open(c);
+  };
+
+  const close = (id: string, force = false) => {
+    const state = live.current[id];
+    if (!force && settings.confirmCloseSession && (state === "connected" || state === "connecting")) {
+      const name = byId.get(id)?.name;
+      if (!window.confirm(`Fermer la session ouverte sur « ${name} » ?`)) return;
+    }
+    delete live.current[id];
     const i = tabIds.indexOf(id);
     const next = tabIds.filter((x) => x !== id);
     setTabIds(next);
     if (id === activeId) setActiveId(next[Math.max(0, i - 1)]);
   };
 
-  const lock = async () => {
+  const lock = useCallback(async () => {
     await api.lock();
     setDialog(null);
     setFolders([]);
     setTabIds([]);
     setActiveId(undefined);
+    live.current = {};
     setStatus({ exists: true, unlocked: false });
-  };
+  }, []);
+
+  // Verrouillage automatique après inactivité.
+  useEffect(() => {
+    if (!status?.unlocked || settings.autoLockMinutes === 0) return;
+    const touch = () => (lastActivity.current = Date.now());
+    const events = ["mousemove", "mousedown", "keydown", "wheel"] as const;
+    events.forEach((e) => window.addEventListener(e, touch, { passive: true }));
+    touch();
+    const timer = setInterval(() => {
+      if (Date.now() - lastActivity.current > settings.autoLockMinutes * 60_000) {
+        lock();
+        notify("Coffre verrouillé automatiquement après inactivité.");
+      }
+    }, 10_000);
+    return () => {
+      clearInterval(timer);
+      events.forEach((e) => window.removeEventListener(e, touch));
+    };
+  }, [status?.unlocked, settings.autoLockMinutes, lock, notify]);
+
+  // Raccourcis clavier.
+  useEffect(() => {
+    if (!status?.unlocked) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const k = e.key.toLowerCase();
+      // Dans un terminal, Ctrl+K/L/W appartiennent au shell : il faut ajouter Maj.
+      const inTerminal = (e.target as Element | null)?.closest?.(".terminal");
+      if (inTerminal && !e.shiftKey && k !== "tab") return;
+      if (k === "k") setPaletteOpen((o) => !o);
+      else if (k === "l") lock();
+      else if (k === "w" && activeId) close(activeId);
+      else if (k === "tab" && tabIds.length > 1) {
+        const i = tabIds.indexOf(activeId ?? "");
+        setActiveId(tabIds[(i + (e.shiftKey ? tabIds.length - 1 : 1)) % tabIds.length]);
+      } else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
 
   const deleteConnection = async (c: Connection) => {
     try {
       await api.deleteConnection(c.id);
-      close(c.id);
+      close(c.id, true);
       await refresh();
       notify(`« ${c.name} » supprimée.`);
     } catch (e) {
@@ -116,7 +174,7 @@ export default function App() {
     <div className="app">
       <header className="titlebar">
         <div className="brand">
-          <span className="logo">L</span>LoggedIn
+          <Logo size={22} />LoggedIn
         </div>
         <button className="quick" onClick={() => setPaletteOpen(true)}>
           ⚡ Connexion rapide…<kbd>Ctrl K</kbd>
@@ -129,7 +187,7 @@ export default function App() {
           <button className="rail-btn on" title="Connexions">⌂</button>
           <button className="rail-btn" title="Coffre : import, export, verrouillage" onClick={() => setDialog({ kind: "vault" })}>🔑</button>
           <button className="rail-btn" title="Verrouiller le coffre" onClick={lock}>🔒</button>
-          <button className="rail-btn bottom" title="Paramètres">⚙</button>
+          <button className="rail-btn bottom" title="Paramètres" onClick={() => setDialog({ kind: "settings" })}>⚙</button>
         </nav>
 
         <Sidebar
@@ -137,6 +195,7 @@ export default function App() {
           selectedId={activeId}
           openIds={new Set(tabIds)}
           onOpen={open}
+          onConnect={connect}
           onNewConnection={(folderId) => setDialog({ kind: "connection", folderId })}
           onNewFolder={() => setDialog({ kind: "folder" })}
           onRenameFolder={(folder) => setDialog({ kind: "folder", folder })}
@@ -162,15 +221,36 @@ export default function App() {
               </div>
             ))}
             <button className="tab add" title="Connexion rapide" onClick={() => setPaletteOpen(true)}>＋</button>
+            {active && (
+              <button className={`info-toggle${showInfo ? " on" : ""}`} title="Afficher / masquer le panneau d'informations" onClick={() => setShowInfo((v) => !v)}>
+                ⓘ
+              </button>
+            )}
           </div>
           <div className="content">
-            {active ? <SessionView connection={active} /> : <EmptyState empty={all.length === 0} onAdd={() => setDialog({ kind: "connection" })} onImport={() => setDialog({ kind: "vault" })} />}
-            {active && (
+            {tabs.map((t) => (
+              <SessionView
+                key={t.id}
+                connection={t}
+                active={t.id === activeId}
+                startSignal={startSignals[t.id] ?? 0}
+                fontSize={settings.terminalFontSize}
+                onStatus={(st) => (live.current[t.id] = st)}
+                onConnected={() => !t.fingerprint && t.protocol === "ssh" && refresh()}
+              />
+            ))}
+            {!active && <EmptyState empty={all.length === 0} onAdd={() => setDialog({ kind: "connection" })} onImport={() => setDialog({ kind: "vault" })} />}
+            {active && showInfo && (
               <InfoPanel
                 connection={active}
                 folderName={activeFolder?.name}
                 onEdit={() => setDialog({ kind: "connection", connection: active, folderId: activeFolder?.id })}
                 onDelete={() => deleteConnection(active)}
+                onForgetFingerprint={async () => {
+                  await api.forgetFingerprint(active.id);
+                  await refresh();
+                  notify("Empreinte oubliée : la prochaine connexion mémorisera la nouvelle.");
+                }}
               />
             )}
           </div>
@@ -183,7 +263,7 @@ export default function App() {
         </button>
         <span>{tabs.length} onglet{tabs.length > 1 ? "s" : ""} ouvert{tabs.length > 1 ? "s" : ""}</span>
         <span>{all.length} connexion{all.length > 1 ? "s" : ""}</span>
-        <span className="right">LoggedIn v0.2.0</span>
+        <span className="right">LoggedIn v0.3.0</span>
       </footer>
 
       {paletteOpen && <QuickConnect connections={all} onPick={open} onClose={() => setPaletteOpen(false)} />}
@@ -202,6 +282,7 @@ export default function App() {
       {dialog?.kind === "vault" && (
         <VaultPanel connectionCount={all.length} onClose={() => setDialog(null)} onChanged={refresh} onLock={lock} notify={notify} />
       )}
+      {dialog?.kind === "settings" && <SettingsDialog settings={settings} onChange={updateSettings} onClose={() => setDialog(null)} />}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );

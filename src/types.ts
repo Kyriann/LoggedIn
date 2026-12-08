@@ -11,6 +11,8 @@ export interface Connection {
   username?: string | null;
   description?: string | null;
   hasPassword: boolean;
+  hasPrivateKey: boolean;
+  fingerprint?: string | null;
 }
 
 export interface Folder {
@@ -29,7 +31,18 @@ export interface ConnectionInput {
   username?: string;
   /** undefined : conserver ; "" : effacer */
   password?: string;
+  /** Même logique que password */
+  privateKey?: string;
   description?: string;
+}
+
+export type SshEvent = { type: "data"; data: string } | { type: "closed"; reason?: string | null };
+
+export interface Settings {
+  /** Minutes d'inactivité avant verrouillage, 0 = jamais */
+  autoLockMinutes: number;
+  terminalFontSize: number;
+  confirmCloseSession: boolean;
 }
 
 export interface VaultStatus {
