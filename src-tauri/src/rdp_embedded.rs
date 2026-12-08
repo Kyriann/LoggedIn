@@ -471,6 +471,7 @@ fn native_clip_frames(
 ) -> Option<Vec<u8>> {
     use ironrdp_cliprdr::backend::ClipboardMessage as M;
     let clip = stage.get_svc_processor_mut::<CliprdrClient>()?;
+    log::info!("Presse-papiers RDP : {}", clip_message_kind(&message));
     let messages = match message {
         M::SendInitiateCopy(formats) => clip.initiate_copy(&formats),
         M::SendInitiateFileCopy(files) => clip.initiate_file_copy(files),
@@ -482,9 +483,26 @@ fn native_clip_frames(
             log::warn!("Presse-papiers Windows : {e}");
             return None;
         }
+    };
+    let messages = messages.map_err(|e| log::warn!("Presse-papiers RDP : {e}")).ok()?;
+    stage
+        .process_svc_processor_messages(messages)
+        .map_err(|e| log::warn!("Presse-papiers RDP : {e}"))
+        .ok()
+}
+
+/// Nom court d'un message du presse-papiers, pour le journal (sans son contenu).
+fn clip_message_kind(message: &ironrdp_cliprdr::backend::ClipboardMessage) -> String {
+    use ironrdp_cliprdr::backend::ClipboardMessage as M;
+    match message {
+        M::SendInitiateCopy(formats) => format!("copie locale ({} formats)", formats.len()),
+        M::SendInitiateFileCopy(files) => format!("copie locale de {} fichier(s)", files.len()),
+        M::SendFormatData(_) => "envoi de données".into(),
+        M::SendInitiatePaste(format) => format!("collage demandé (format {})", format.value()),
+        M::SendFileContentsRequest(_) => "lecture d'un fichier du serveur".into(),
+        M::SendFileContentsResponse(_) => "envoi d'un fichier au serveur".into(),
+        M::Error(_) => "erreur".into(),
     }
-    .ok()?;
-    stage.process_svc_processor_messages(messages).ok()
 }
 
 /// Libère les verrous de fichiers expirés du presse-papiers.
@@ -749,7 +767,10 @@ async fn session(
     let (mut native_rx, _native_thread, clip) = {
         let (native_tx, native_rx) = mpsc::unbounded_channel();
         match p.clipboard.then(|| native_clip::start(native_tx)) {
-            Some(Ok((thread, factory))) => (native_rx, Some(thread), ClipSetup::Native(factory)),
+            Some(Ok((thread, factory))) => {
+                log::info!("Presse-papiers Windows natif actif (texte, images, fichiers).");
+                (native_rx, Some(thread), ClipSetup::Native(factory))
+            }
             Some(Err(e)) => {
                 log::warn!("{e} ; presse-papiers texte seul.");
                 (native_rx, None, ClipSetup::Text(clip_tx))

@@ -79,8 +79,6 @@ mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal p
 | ![Bastion](docs/screenshots/fr-jump.png) Rebond SSH par un bastion | ![Clé SSH](docs/screenshots/fr-cle.png) Génération d'une clé SSH |
 | ![Saisie simultanée](docs/screenshots/fr-broadcast.png) Saisie simultanée dans plusieurs terminaux | ![Découverte](docs/screenshots/fr-discover-ad.png) Découverte : Active Directory et scan réseau |
 | ![Wake-on-LAN](docs/screenshots/fr-wol.png) Réveil d'une machine (Wake-on-LAN) | ![Fenêtre détachée](docs/screenshots/detached-window.png) Onglet détaché dans sa fenêtre |
-| ![Connexion rapide](docs/screenshots/fr-quick-play.png) Bouton « play » pour se connecter en un clic | |
-| ![Erreur RDP](docs/screenshots/fr-banner-close.png) Erreur de connexion, avec sa croix pour fermer | ![Son et lecteurs](docs/screenshots/fr-rdp-redirect.png) RDP : son, lecteurs, imprimantes |
 | ![Console web](docs/screenshots/fr-web.png) Console web dans un onglet | ![Port série](docs/screenshots/fr-serial.png) Console sur port série |
 
 ### Installation
@@ -178,8 +176,6 @@ mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn kee
 | ![Jump host](docs/screenshots/en-jump.png) SSH through a jump host | ![SSH key](docs/screenshots/en-cle.png) SSH key generation |
 | ![Simultaneous input](docs/screenshots/en-broadcast.png) Simultaneous input to several terminals | ![Discovery](docs/screenshots/en-discover-scan.png) Discovery: network scan and Active Directory |
 | ![Wake-on-LAN](docs/screenshots/en-wol.png) Waking a machine up (Wake-on-LAN) | ![Detached window](docs/screenshots/detached-window.png) Tab detached into its own window |
-| ![Quick connect](docs/screenshots/en-quick-play.png) "Play" button to connect in one click | |
-| ![RDP error](docs/screenshots/en-banner-close.png) Connection error, with a cross to close it | ![Sound and drives](docs/screenshots/en-rdp-redirect.png) RDP: sound, drives, printers |
 | ![Web console](docs/screenshots/en-web.png) Web console in a tab | ![Serial port](docs/screenshots/en-serial.png) Serial port console |
 
 ### Install
