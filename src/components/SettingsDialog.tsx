@@ -202,7 +202,7 @@ export function SettingsDialog({ settings, onChange, onClose, notify }: Props) {
                   ))}
                 </div>
               </Row>
-              <Row label={tr("Partager le presse-papiers")} hint={tr("Copier-coller de texte entre ce PC et le serveur, dans l'onglet comme dans la fenêtre Windows. À désactiver pour un serveur non fiable.")}><Toggle value={settings.rdp.clipboard} onChange={(v) => setRdp("clipboard", v)} /></Row>
+              <Row label={tr("Partager le presse-papiers")} hint={tr("Copier-coller de texte, d'images et de fichiers entre ce PC et le serveur, dans l'onglet comme dans la fenêtre Windows. À désactiver pour un serveur non fiable.")}><Toggle value={settings.rdp.clipboard} onChange={(v) => setRdp("clipboard", v)} /></Row>
               <Row label={tr("Son")} hint={tr("Le son du serveur est joué sur ce PC, dans l'onglet comme dans la fenêtre Windows.")}>
                 <div className="segmented">
                   {([["local", tr("Sur ce PC")], ["remote", tr("Sur le serveur")], ["off", tr("Coupé")]] as const).map(([v, l]) => (

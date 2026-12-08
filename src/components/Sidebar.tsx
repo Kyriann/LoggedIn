@@ -140,6 +140,19 @@ export function Sidebar(props: Props) {
       >
         <ProtocolBadge protocol={c.protocol} />
         <span className="node-name">{c.name}</span>
+        <button
+          className="quick-play"
+          title={tr("Se connecter")}
+          aria-label={tr("Se connecter à {n}", { n: c.name })}
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onConnect(c);
+          }}
+          onDoubleClick={(e) => e.stopPropagation()}
+        >
+          <Play size={11} />
+        </button>
         {c.id in availability && (
           <span
             className={`avail ${availability[c.id] === null ? "down" : "up"}`}

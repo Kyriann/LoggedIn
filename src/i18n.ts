@@ -18,7 +18,7 @@ export const lang: Lang = initialLang();
 document.documentElement.lang = lang;
 
 const EN: Record<string, string> = {
-  "Copier-coller de texte entre ce PC et le serveur, dans l'onglet comme dans la fenêtre Windows. À désactiver pour un serveur non fiable.": "Copy and paste text between this PC and the server, in the tab as well as in the Windows window. Turn off for an untrusted server.",
+  "Copier-coller de texte, d'images et de fichiers entre ce PC et le serveur, dans l'onglet comme dans la fenêtre Windows. À désactiver pour un serveur non fiable.": "Copy and paste text, images and files between this PC and the server, in the tab as well as in the Windows window. Turn off for an untrusted server.",
   "L'interface se recharge ; le coffre reste déverrouillé.": "The interface reloads; the vault stays unlocked.",
   "Connexion rapide…": "Quick connect…",
   "Connexion rapide": "Quick connect",
@@ -265,6 +265,7 @@ const EN: Record<string, string> = {
   "Ajouter": "Add",
   "Enregistrer": "Save",
   "Fermer": "Close",
+  "Se connecter à {n}": "Connect to {n}",
   "Le son du serveur est joué sur ce PC, dans l'onglet comme dans la fenêtre Windows.": "Server sound plays on this PC, in the tab as well as in the Windows window.",
   "Le serveur peut lire et modifier les fichiers de vos lecteurs (C:, D:, clés USB…). À réserver aux serveurs de confiance.": "The server can read and change files on your drives (C:, D:, USB sticks…). Only for trusted servers.",
   "Dans l'onglet, l'imprimante par défaut de ce PC ; dans la fenêtre Windows, toutes.": "In the tab, this PC's default printer; in the Windows window, all of them.",
