@@ -17,6 +17,7 @@ export function InfoPanel({ connection, folderName, onEdit, onDelete, onForgetFi
     [tr("Protocole"), connection.protocol.toUpperCase()],
     [tr("Hôte"), `${connection.host}:${connection.port}`],
     ...(connection.credentialName ? [[tr("Identifiants"), connection.credentialName] as [string, string]] : []),
+    ...(connection.jumpName ? [[tr("Bastion"), connection.jumpName] as [string, string]] : []),
     [tr("Utilisateur"), connection.username || "—"],
     [tr("Mot de passe"), connection.hasPassword ? tr("•••••• (dans le coffre)") : "—"],
     ...(connection.protocol === "ssh" ? [[tr("Clé privée"), connection.hasPrivateKey ? tr("Dans le coffre") : "—"] as [string, string]] : []),

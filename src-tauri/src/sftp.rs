@@ -101,7 +101,7 @@ mod live_tests {
             host: "127.0.0.1".into(), port: 2222, username: "tester".into(), password: Some("Test1234!".into()),
             private_key: None, known_fingerprint: None, keepalive_secs: 0, timeout_secs: 10,
         };
-        let c = connect(target, 80, 24, Channel::new(|_| Ok(()))).await.unwrap();
+        let c = connect(target, None, 80, 24, Channel::new(|_| Ok(()))).await.unwrap();
         let sftp = open(&c.handle).await.unwrap();
         let home = home(&sftp).await.unwrap();
         assert_eq!(home, "/home/tester");

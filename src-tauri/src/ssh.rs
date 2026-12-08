@@ -92,38 +92,86 @@ pub type SshHandle = Arc<AsyncMutex<client::Handle<Handler>>>;
 
 pub struct Connected {
     pub fingerprint: String,
+    /// Empreinte du bastion, s'il y en a un.
+    pub jump_fingerprint: Option<String>,
+    /// Session vers le bastion, gardée ouverte tant que la session passe par lui.
+    pub jump: Option<Arc<client::Handle<Handler>>>,
     pub input: mpsc::UnboundedSender<SshInput>,
     /// Connexion SSH, réutilisée pour ouvrir des canaux SFTP.
     pub handle: SshHandle,
 }
 
-pub async fn connect(target: SshTarget, cols: u32, rows: u32, events: Channel<SshEvent>) -> Result<Connected, ConnectError> {
-    let seen = Arc::new(std::sync::Mutex::new(None));
-    let handler = Handler { expected: target.known_fingerprint.clone(), seen: seen.clone() };
-    let config = Arc::new(client::Config {
+fn client_config(t: &SshTarget) -> Arc<client::Config> {
+    Arc::new(client::Config {
         inactivity_timeout: None,
-        keepalive_interval: (target.keepalive_secs > 0).then(|| Duration::from_secs(target.keepalive_secs)),
+        keepalive_interval: (t.keepalive_secs > 0).then(|| Duration::from_secs(t.keepalive_secs)),
         ..Default::default()
-    });
+    })
+}
 
-    let addr = (target.host.as_str(), target.port);
-    let connecting = tokio::time::timeout(Duration::from_secs(target.timeout_secs.clamp(3, 120)), client::connect(config, addr, handler));
-    let mut session = match connecting.await {
-        Err(_) => return Err(ConnectError::Other(format!("Délai dépassé en se connectant à {}:{}.", target.host, target.port))),
+/// Établit une session authentifiée vers `t`, directement ou à travers `via` (bastion).
+/// Renvoie la session et l'empreinte du serveur.
+async fn establish(t: &SshTarget, via: Option<&client::Handle<Handler>>) -> Result<(client::Handle<Handler>, String), ConnectError> {
+    let seen = Arc::new(std::sync::Mutex::new(None));
+    let handler = Handler { expected: t.known_fingerprint.clone(), seen: seen.clone() };
+    let config = client_config(t);
+    let timeout = Duration::from_secs(t.timeout_secs.clamp(3, 120));
+    let timed_out = || ConnectError::Other(format!("Délai dépassé en se connectant à {}:{}.", t.host, t.port));
+    let connecting = async {
+        match via {
+            None => client::connect(config, (t.host.as_str(), t.port), handler).await,
+            Some(jump) => {
+                // Canal « direct-tcpip » ouvert par le bastion vers la cible : le
+                // chiffrement SSH reste de bout en bout entre ce PC et la cible.
+                let channel = jump
+                    .channel_open_direct_tcpip(t.host.clone(), u32::from(t.port), "127.0.0.1", 0)
+                    .await?;
+                client::connect_stream(config, channel.into_stream(), handler).await
+            }
+        }
+    };
+    let mut session = match tokio::time::timeout(timeout, connecting).await {
+        Err(_) => return Err(timed_out()),
         Ok(Ok(s)) => s,
         Ok(Err(e)) => {
             let got = seen.lock().unwrap().clone();
-            return Err(match (target.known_fingerprint, got) {
+            return Err(match (t.known_fingerprint.clone(), got) {
                 (Some(expected), Some(got)) if expected != got => ConnectError::HostKeyMismatch { expected, got },
-                _ => ConnectError::Other(format!("Connexion impossible à {}:{} : {e}", target.host, target.port)),
+                _ => ConnectError::Other(format!("Connexion impossible à {}:{} : {e}", t.host, t.port)),
             });
         }
     };
     let fingerprint = seen.lock().unwrap().clone().unwrap_or_default();
-
-    if !authenticate(&mut session, &target).await? {
+    if !authenticate(&mut session, t).await? {
         return Err(ConnectError::Auth);
     }
+    Ok((session, fingerprint))
+}
+
+/// Préfixe les erreurs du bastion pour qu'on sache quel saut a échoué.
+fn on_jump(e: ConnectError) -> ConnectError {
+    match e {
+        ConnectError::HostKeyMismatch { .. } => ConnectError::Other(format!("Bastion : {e}")),
+        ConnectError::Auth => ConnectError::Other("Bastion : authentification refusée, vérifiez sa fiche.".into()),
+        ConnectError::Other(m) => ConnectError::Other(format!("Bastion : {m}")),
+    }
+}
+
+pub async fn connect(
+    target: SshTarget,
+    jump: Option<SshTarget>,
+    cols: u32,
+    rows: u32,
+    events: Channel<SshEvent>,
+) -> Result<Connected, ConnectError> {
+    let (jump_session, jump_fingerprint) = match &jump {
+        Some(j) => {
+            let (s, fp) = establish(j, None).await.map_err(on_jump)?;
+            (Some(Arc::new(s)), Some(fp))
+        }
+        None => (None, None),
+    };
+    let (session, fingerprint) = establish(&target, jump_session.as_deref()).await?;
 
     let channel = session.channel_open_session().await.map_err(|e| ConnectError::Other(e.to_string()))?;
     channel
@@ -158,7 +206,7 @@ pub async fn connect(target: SshTarget, cols: u32, rows: u32, events: Channel<Ss
         let _ = events.send(SshEvent::Closed { reason });
     });
 
-    Ok(Connected { fingerprint, input: tx, handle })
+    Ok(Connected { fingerprint, jump_fingerprint, jump: jump_session, input: tx, handle })
 }
 
 async fn authenticate(session: &mut client::Handle<Handler>, t: &SshTarget) -> Result<bool, ConnectError> {
@@ -239,7 +287,7 @@ mod live_tests {
             }
             Ok(())
         });
-        let c = connect(t, 80, 24, channel).await?;
+        let c = connect(t, None, 80, 24, channel).await?;
         c.input.send(SshInput::Data(b"echo resultat-$((40+2))\n".to_vec())).unwrap();
         for _ in 0..50 {
             tokio::time::sleep(Duration::from_millis(100)).await;
@@ -271,5 +319,41 @@ mod live_tests {
         let key = std::fs::read_to_string("/tmp/sshtest/userkey").unwrap();
         let (_, text) = run_echo(target(Some("phrase123"), Some(key), None)).await.unwrap();
         assert!(text.contains("resultat-42"), "{text}");
+    }
+
+    /// Rebond : la cible est jointe à travers le bastion (ici le même serveur).
+    #[tokio::test]
+    #[ignore]
+    async fn ssh_live_through_jump_host() {
+        let out = Arc::new(Mutex::new(Vec::<u8>::new()));
+        let sink = out.clone();
+        let channel = Channel::new(move |body| {
+            if let tauri::ipc::InvokeResponseBody::Json(j) = body {
+                let v: serde_json::Value = serde_json::from_str(&j).unwrap();
+                if let Some(d) = v["data"].as_str() {
+                    sink.lock().unwrap().extend(B64.decode(d).unwrap());
+                }
+            }
+            Ok(())
+        });
+        let jump = target(Some("Test1234!"), None, None);
+        let c = connect(target(Some("Test1234!"), None, None), Some(jump), 80, 24, channel).await.unwrap();
+        assert!(c.jump_fingerprint.as_deref().is_some_and(|f| f.starts_with("SHA256:")));
+        c.input.send(SshInput::Data(b"echo via-bastion-$((6*7)) $SSH_CLIENT\n".to_vec())).unwrap();
+        for _ in 0..50 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            if String::from_utf8_lossy(&out.lock().unwrap()).contains("via-bastion-42") {
+                break;
+            }
+        }
+        let text = String::from_utf8_lossy(&out.lock().unwrap()).to_string();
+        assert!(text.contains("via-bastion-42"), "{text}");
+        // Mauvais mot de passe sur le bastion : erreur explicite.
+        let channel = Channel::new(|_| Ok(()));
+        let err = connect(target(Some("Test1234!"), None, None), Some(target(Some("mauvais"), None, None)), 80, 24, channel)
+            .await
+            .err()
+            .unwrap();
+        assert!(err.to_string().starts_with("Bastion"), "{err}");
     }
 }

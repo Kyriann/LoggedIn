@@ -656,6 +656,8 @@ mod tests {
         tx.send(Command::Close).unwrap();
     }
 
+    // xclip -i reste en vie pour servir la sélection : on ne l'attend pas (timeout 5 le termine).
+    #[allow(clippy::zombie_processes)]
     fn remote_clip(args: &[&str], input: Option<&str>) -> String {
         use std::io::Write;
         let mut cmd = std::process::Command::new("timeout");

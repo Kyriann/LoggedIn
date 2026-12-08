@@ -16,6 +16,9 @@ export interface Connection {
   /** Identifiants partagés utilisés, le cas échéant. */
   credentialId?: string | null;
   credentialName?: string | null;
+  /** Bastion SSH (rebond) utilisé pour joindre ce serveur. */
+  jumpId?: string | null;
+  jumpName?: string | null;
   favorite?: boolean;
   /** Redirections de ports locales (SSH) */
   tunnels?: Tunnel[];
@@ -85,6 +88,7 @@ export interface ConnectionInput {
   privateKey?: string;
   description?: string;
   credentialId?: string | null;
+  jumpId?: string | null;
   tunnels?: Tunnel[];
 }
 

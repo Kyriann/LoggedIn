@@ -25,6 +25,7 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
     username: connection?.username ?? "",
     description: connection?.description ?? "",
     credentialId: connection?.credentialId ?? "",
+    jumpId: connection?.jumpId ?? "",
   });
   type TunnelRow = { localPort: string; remoteHost: string; remotePort: string };
   const [tunnels, setTunnels] = useState<TunnelRow[]>(
@@ -35,6 +36,10 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
   useEffect(() => {
     api.listCredentials().then(setCredentials).catch(() => {});
   }, []);
+  // Un bastion est une connexion SSH sans rebond elle-même (une seule étape).
+  const jumpHosts = folders
+    .flatMap((f) => f.connections)
+    .filter((c) => c.protocol === "ssh" && c.id !== connection?.id && !c.jumpId);
   const shared = credentials.find((k) => k.id === form.credentialId);
   const [password, setPassword] = useState("");
   const [clearPassword, setClearPassword] = useState(false);
@@ -66,6 +71,7 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
         ...form,
         credentialId: form.credentialId || null,
         tunnels: form.protocol === "ssh" ? parsed : [],
+        jumpId: form.protocol === "ssh" ? form.jumpId || null : null,
         port: form.port ? Number(form.port) : undefined,
         password: form.credentialId ? undefined : clearPassword ? "" : password || (connection ? undefined : ""),
         privateKey: form.credentialId ? undefined : form.protocol !== "ssh" || clearKey ? (connection?.hasPrivateKey ? "" : undefined) : privateKey || undefined,
@@ -148,6 +154,17 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
               </div>
             )}
           </>
+        )}
+        {form.protocol === "ssh" && (
+          <label>
+            {tr("Bastion (rebond)")}
+            <select value={form.jumpId} onChange={set("jumpId")}>
+              <option value="">{tr("Aucun, connexion directe")}</option>
+              {jumpHosts.map((c) => (
+                <option key={c.id} value={c.id}>{c.name} ({c.host})</option>
+              ))}
+            </select>
+          </label>
         )}
         {form.protocol === "ssh" && (
           <div className="tunnels">

@@ -24,6 +24,8 @@ pub struct SshSession {
     tunnels: Vec<tokio::task::JoinHandle<()>>,
     /// Connexion d'origine (sans mot de passe), pour le journal.
     conn: Connection,
+    /// Session vers le bastion, à garder ouverte tant que cette session vit.
+    _jump: Option<std::sync::Arc<russh::client::Handle<ssh::Handler>>>,
 }
 
 impl Drop for SshSession {
@@ -243,6 +245,10 @@ pub fn save_connection(state: State<AppState>, input: ConnectionInput) -> Res<Co
         if name.is_empty() || host.is_empty() {
             return Err("Le nom et l'hôte sont obligatoires.".into());
         }
+        // Un hôte ne contient ni espace ni caractère de contrôle (fichiers .rdp, arguments).
+        if host.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            return Err("L'hôte ne doit pas contenir d'espace.".into());
+        }
         if !v.data.folders.iter().any(|f| f.id == input.folder_id) {
             return Err("Dossier introuvable.".into());
         }
@@ -288,6 +294,12 @@ pub fn save_connection(state: State<AppState>, input: ConnectionInput) -> Res<Co
             credential_id: input
                 .credential_id
                 .filter(|id| v.data.credentials.iter().any(|k| &k.id == id)),
+            // Bastion : une autre connexion SSH du coffre, sans rebond imbriqué.
+            jump_id: input.jump_id.filter(|id| {
+                input.protocol == Protocol::Ssh
+                    && Some(id) != input.id.as_ref()
+                    && v.data.find(id).is_some_and(|j| j.protocol == Protocol::Ssh && j.jump_id.is_none())
+            }),
         };
         let view = ConnectionView::new(&v.data.resolved(&conn), &v.data);
         let list = &mut v.data.folders.iter_mut().find(|f| f.id == input.folder_id).unwrap().connections;
@@ -443,7 +455,32 @@ pub async fn ssh_open(
         keepalive_secs: keepalive_secs.unwrap_or(30),
         timeout_secs: timeout_secs.unwrap_or(15),
     };
-    let connected = match ssh::connect(target, cols, rows, on_event).await {
+    // Bastion éventuel : ses propres identifiants et sa propre empreinte.
+    let jump = match &c.jump_id {
+        None => None,
+        Some(id) => {
+            let (j, j_fp) = connection(&state, id).map_err(|_| "Bastion introuvable : modifiez la fiche de la connexion.".to_string())?;
+            Some((
+                ssh::SshTarget {
+                    username: j.username.clone().ok_or("Bastion : indiquez un nom d'utilisateur dans sa fiche.")?,
+                    host: j.host.clone(),
+                    port: j.port,
+                    password: j.password.clone(),
+                    private_key: j.private_key.clone(),
+                    known_fingerprint: j_fp,
+                    keepalive_secs: keepalive_secs.unwrap_or(30),
+                    timeout_secs: timeout_secs.unwrap_or(15),
+                },
+                host_key(&j.host, j.port),
+            ))
+        }
+    };
+    let (jump_target, jump_key) = match jump {
+        Some((t, k)) => (Some(t), Some(k)),
+        None => (None, None),
+    };
+    let jump_known = jump_target.as_ref().is_some_and(|t| t.known_fingerprint.is_some());
+    let connected = match ssh::connect(target, jump_target, cols, rows, on_event).await {
         Ok(c) => c,
         Err(e) => {
             let msg = e.to_string();
@@ -460,6 +497,12 @@ pub async fn ssh_open(
             save(v)
         })?;
     }
+    if let (false, Some(key), Some(fp)) = (jump_known, jump_key, connected.jump_fingerprint.clone()) {
+        with_vault(&state, |v| {
+            v.data.known_hosts.insert(key, fp);
+            save(v)
+        })?;
+    }
     let (tunnels, tasks) = tunnel::start(connected.handle.clone(), &c.tunnels).await;
     let session_id = new_id();
     state.ssh_sessions.lock().map_err(|e| e.to_string())?.insert(
@@ -469,6 +512,7 @@ pub async fn ssh_open(
             handle: connected.handle,
             tunnels: tasks,
             conn: without_secrets(&c),
+            _jump: connected.jump,
         },
     );
     let detail = (!c.tunnels.is_empty()).then(|| format!("{} tunnel(s)", c.tunnels.len()));
