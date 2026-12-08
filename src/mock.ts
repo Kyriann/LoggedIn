@@ -20,6 +20,7 @@ let folders: Folder[] = [
     name: "Recette",
     connections: [
       { id: "srv-app-rec", name: "SRV-APP-REC", protocol: "rdp", host: "10.10.0.15", port: 3389, username: "REC\\admin", description: "Serveur applicatif", hasPassword: true, hasPrivateKey: false },
+      { id: "ilo-srv01", name: "ilo-srv01", protocol: "web", host: "https://ilo-srv01.corp.local", port: 443, username: "Administrator", description: "Console de gestion du serveur", hasPassword: true, hasPrivateKey: false },
       { id: "kiosk", name: "kiosk-accueil", protocol: "vnc", host: "10.10.2.40", port: 5900, username: null, description: "Borne d'accueil", hasPassword: false, hasPrivateKey: false },
     ],
   },

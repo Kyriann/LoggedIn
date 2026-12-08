@@ -4,6 +4,8 @@ import { listen } from "@tauri-apps/api/event";
 import type { Found, GeneratedKey, HelloStatus, LogEntry, Snippet, TunnelStatus, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, RdpOptions, Settings, SshEvent, VaultStatus } from "./types";
 import { mock } from "./mock";
 
+export type Rect = { x: number; y: number; width: number; height: number };
+
 /**
  * Accès au cœur Rust. Dans un simple navigateur (npm run dev), une version
  * de démonstration en mémoire prend le relais : rien n'y est chiffré.
@@ -64,6 +66,13 @@ export const api = {
     const off = listen("vault-locked", cb);
     return () => void off.then((f) => f());
   },
+  webOpen: (connectionId: string, r: Rect): Promise<string> => invoke("web_open", { connectionId, ...r }),
+  webBounds: (label: string, r: Rect, visible: boolean): Promise<void> => invoke("web_bounds", { label, ...r, visible }),
+  webReload: (label: string): Promise<void> => invoke("web_reload", { label }),
+  webClose: (label: string): Promise<void> => invoke("web_close", { label }),
+  /** Copie l'utilisateur ou le mot de passe sans le faire passer par l'interface. */
+  copySecret: (connectionId: string, what: "username" | "password"): Promise<void> =>
+    isTauri() ? invoke("copy_secret", { connectionId, what }) : Promise.resolve(),
   wakeOnLan: (connectionId: string): Promise<void> =>
     isTauri() ? invoke("wake_on_lan", { connectionId }) : new Promise((r) => setTimeout(r, 300)),
   discoverScan: (range: string, ports: number[]): Promise<Found[]> =>

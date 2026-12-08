@@ -126,7 +126,7 @@ export function DiscoverDialog({ folders, onClose, onAdded }: { folders: Folder[
                 </span>
                 {r.ports.length > 0 && mode === "scan" && <span className="muted small">{r.ports.join(", ")}</span>}
                 <select value={r.protocol} onChange={(e) => update(i, { protocol: e.target.value as Protocol })}>
-                  {(["ssh", "rdp", "vnc"] as Protocol[]).map((p) => <option key={p} value={p}>{p.toUpperCase()}</option>)}
+                  {(["ssh", "rdp", "vnc", "web"] as Protocol[]).map((p) => <option key={p} value={p}>{p.toUpperCase()}</option>)}
                 </select>
               </label>
             ))}

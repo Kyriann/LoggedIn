@@ -40,6 +40,7 @@ mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal p
 - **Découverte de machines** : scan d'une plage d'adresses (ports SSH, RDP, VNC, 1024 adresses au plus, simple ouverture de connexion TCP) ou lecture des ordinateurs actifs d'Active Directory avec la session Windows, sans mot de passe. Les machines déjà présentes sont signalées, les autres s'ajoutent en un clic dans le dossier choisi.
 - **Wake-on-LAN** : renseignez l'adresse MAC d'une machine (reprise aussi depuis mRemoteNG) et réveillez-la d'un clic depuis le panneau d'informations.
 - **Onglets glissables et détachables** : réorganisez les onglets à la souris, fermez-les d'un clic molette, et glissez-en un hors de la fenêtre (ou cliquez sur le bouton fenêtre) pour l'ouvrir dans sa propre fenêtre. Verrouiller le coffre verrouille aussi les fenêtres détachées.
+- **Consoles web** (iLO, iDRAC, IPMI, routeurs, NAS…) : nouveau type de connexion WEB, ouvert dans l'onglet. Boutons pour copier l'utilisateur et le mot de passe : le mot de passe ne passe jamais par l'interface et s'efface du presse-papiers après 30 secondes. La page distante n'a accès à aucune fonction de LoggedIn.
 - **Snippets** : commandes enregistrées, à coller ou exécuter en un clic.
 - **RDP affiché dans l'onglet** (IronRDP) : TLS + NLA, ouverture de session automatique, clavier AZERTY, Ctrl+Alt+Suppr, **copier-coller de texte** dans les deux sens (désactivable). Ou, au choix, le client Windows (mstsc).
 - **VNC** intégré (noVNC).
@@ -74,6 +75,7 @@ mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal p
 | ![Bastion](docs/screenshots/fr-jump.png) Rebond SSH par un bastion | ![Clé SSH](docs/screenshots/fr-cle.png) Génération d'une clé SSH |
 | ![Saisie simultanée](docs/screenshots/fr-broadcast.png) Saisie simultanée dans plusieurs terminaux | ![Découverte](docs/screenshots/fr-discover-ad.png) Découverte : Active Directory et scan réseau |
 | ![Wake-on-LAN](docs/screenshots/fr-wol.png) Réveil d'une machine (Wake-on-LAN) | ![Fenêtre détachée](docs/screenshots/detached-window.png) Onglet détaché dans sa fenêtre |
+| ![Console web](docs/screenshots/fr-web.png) Console web dans un onglet | |
 
 ### Installation
 1. Téléchargez `LoggedIn_x.y.z_x64-setup.exe` depuis les [Releases](https://github.com/Kyriann/LoggedIn/releases/latest).
@@ -84,7 +86,8 @@ Les mises à jour suivantes s'installent depuis l'application (barre du bas ou P
 
 ### Prise en main
 - **Ajouter une connexion** : bouton **+** en haut de l'arbre. Choisissez SSH, RDP ou VNC, l'hôte, les identifiants.
-- **Se connecter** : double-clic sur la connexion, ou **Ctrl+K** puis tapez son nom.
+- **Consulter ou modifier** : un simple clic sélectionne la connexion et affiche sa fiche à droite, sans ouvrir d'onglet.
+- **Se connecter** : double-clic sur la connexion, bouton « Se connecter » de la fiche, ou **Ctrl+K** puis tapez son nom.
 - **Importer depuis mRemoteNG** : icône Coffre dans la barre de gauche > Importer, choisissez `confCons.xml`.
 - **Windows Hello** : Paramètres > Sécurité.
 - **Langue** : Paramètres > Général.
@@ -130,6 +133,7 @@ mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn kee
 - **Machine discovery**: scan an address range (SSH, RDP, VNC ports, 1024 addresses at most, plain TCP connection attempt) or read enabled computers from Active Directory with your Windows session, no password needed. Machines already in the vault are flagged, the others are added in one click to the chosen folder.
 - **Wake-on-LAN**: enter a machine's MAC address (also imported from mRemoteNG) and wake it up in one click from the info panel.
 - **Draggable, detachable tabs**: reorder tabs with the mouse, close them with a middle click, and drag one out of the window (or click the window button) to open it in its own window. Locking the vault also locks detached windows.
+- **Web consoles** (iLO, iDRAC, IPMI, routers, NAS…): new WEB connection type, opened in the tab. Buttons copy the username and password: the password never goes through the UI and is cleared from the clipboard after 30 seconds. The remote page has no access to any LoggedIn feature.
 - **Snippets**: saved commands, pasted or run in one click.
 - **RDP inside the tab** (IronRDP): TLS + NLA, automatic logon, physical keyboard layout, Ctrl+Alt+Del, two-way **text copy-paste** (can be turned off). Or the Windows client (mstsc) if you prefer.
 - Built-in **VNC** (noVNC).
@@ -164,6 +168,7 @@ mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn kee
 | ![Jump host](docs/screenshots/en-jump.png) SSH through a jump host | ![SSH key](docs/screenshots/en-cle.png) SSH key generation |
 | ![Simultaneous input](docs/screenshots/en-broadcast.png) Simultaneous input to several terminals | ![Discovery](docs/screenshots/en-discover-scan.png) Discovery: network scan and Active Directory |
 | ![Wake-on-LAN](docs/screenshots/en-wol.png) Waking a machine up (Wake-on-LAN) | ![Detached window](docs/screenshots/detached-window.png) Tab detached into its own window |
+| ![Web console](docs/screenshots/en-web.png) Web console in a tab | |
 
 ### Install
 1. Download `LoggedIn_x.y.z_x64-setup.exe` from the [Releases](https://github.com/Kyriann/LoggedIn/releases/latest).
@@ -174,7 +179,8 @@ Later updates install from inside the app (bottom bar or Settings > General).
 
 ### Getting started
 - **Add a connection**: **+** button above the tree. Pick SSH, RDP or VNC, the host and credentials.
-- **Connect**: double-click the connection, or **Ctrl+K** and type its name.
+- **View or edit**: a single click selects the connection and shows its details on the right, without opening a tab.
+- **Connect**: double-click the connection, use the Connect button in its details, or **Ctrl+K** and type its name.
 - **Import from mRemoteNG**: Vault icon in the left bar > Import, pick `confCons.xml`.
 - **Windows Hello**: Settings > Security.
 - **Language**: Settings > General.

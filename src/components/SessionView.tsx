@@ -8,6 +8,7 @@ import type { Connection, Settings } from "../types";
 import { ProtocolBadge } from "./ProtocolBadge";
 import { Terminal, type SessionStatus } from "./Terminal";
 import { VncView } from "./VncView";
+import { WebConsole, webUrl } from "./WebConsole";
 import { SftpPanel } from "./SftpPanel";
 import { RdpView } from "./RdpView";
 import { SnippetsMenu } from "./SnippetsMenu";
@@ -28,10 +29,12 @@ interface Props {
   pane?: "main" | "split";
   focused?: boolean;
   onFocusPane?: () => void;
+  /** Une fenêtre de dialogue recouvre l'onglet (les vues web natives s'effacent). */
+  covered?: boolean;
 }
 
 /** Contenu d'un onglet : carte de connexion, puis terminal / visionneuse. */
-export function SessionView({ connection, active, startSignal, settings, onStatus, onConnected, onManageSnippets, snippetsVersion, pane, focused = true, onFocusPane }: Props) {
+export function SessionView({ connection, active, startSignal, settings, onStatus, onConnected, onManageSnippets, snippetsVersion, pane, focused = true, onFocusPane, covered = false }: Props) {
   // `run` change à chaque (re)connexion pour recréer la session.
   const [run, setRun] = useState(0);
   const [status, setStatus] = useState<SessionStatus | "idle">("idle");
@@ -109,6 +112,7 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
           )}
         </>
       )}
+      {live && connection.protocol === "web" && <WebConsole key={run} connection={connection} active={active} covered={covered} onStatus={update} />}
       {live && connection.protocol === "vnc" && <VncView key={run} connectionId={connection.id} settings={settings} onStatus={update} />}
 
       {live && (status === "closed" || status === "error") && (
@@ -126,8 +130,7 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
           <ProtocolBadge protocol={connection.protocol} />
           <h2>{connection.name}</h2>
           <p className="muted">
-            {connection.username ? `${connection.username}@` : ""}
-            {connection.host}:{connection.port}
+            {connection.protocol === "web" ? webUrl(connection) : `${connection.username ? `${connection.username}@` : ""}${connection.host}:${connection.port}`}
           </p>
           <button className="primary" onClick={start} disabled={rdpBusy} autoFocus>
             {rdpBusy ? tr("Ouverture…") : tr("Se connecter")}

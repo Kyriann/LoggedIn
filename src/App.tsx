@@ -42,6 +42,8 @@ export default function App() {
   const [folders, setFolders] = useState<Folder[]>([]);
   const [tabIds, setTabIds] = useState<string[]>([]);
   const [activeId, setActiveId] = useState<string>();
+  /** Connexion sélectionnée dans l'arbre (un clic) : affichée dans le panneau, sans ouvrir d'onglet. */
+  const [selectedId, setSelectedId] = useState<string>();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [toast, setToast] = useState<string>();
@@ -135,12 +137,19 @@ export default function App() {
   const byId = useMemo(() => new Map(all.map((c) => [c.id, c])), [all]);
   const tabs = tabIds.map((id) => byId.get(id)).filter((c): c is Connection => !!c);
   const active = activeId ? byId.get(activeId) : undefined;
-  const activeFolder = folders.find((f) => f.connections.some((c) => c.id === activeId));
+  const infoConn = (selectedId ? byId.get(selectedId) : undefined) ?? active;
+  const infoFolder = folders.find((f) => f.connections.some((c) => c.id === infoConn?.id));
 
   const open = (c: Connection) => {
     setTabIds((t) => (t.includes(c.id) ? t : [...t, c.id]));
     setActiveId(c.id);
+    setSelectedId(c.id);
     setPaletteOpen(false);
+  };
+  /** Un clic dans l'arbre : sélectionne (et affiche l'onglet s'il est déjà ouvert). */
+  const select = (c: Connection) => {
+    setSelectedId(c.id);
+    if (tabIds.includes(c.id)) setActiveId(c.id);
   };
 
   const [recentIds, setRecentIds] = useState<string[]>(() => {
@@ -392,11 +401,11 @@ export default function App() {
 
         <Sidebar
           folders={folders}
-          selectedId={activeId}
+          selectedId={selectedId ?? activeId}
           openIds={new Set(tabIds)}
           recentIds={recentIds}
           availability={availability}
-          onOpen={open}
+          onOpen={select}
           onConnect={connect}
           onConnectAll={connectAll}
           onToggleFavorite={toggleFavorite}
@@ -421,6 +430,7 @@ export default function App() {
                 onAuxClick={(e) => e.button === 1 && close(t.id)}
                 onClick={() => {
                   if (draggingTab) return;
+                  setSelectedId(t.id);
                   if (splitId && focusedPane === "split" && t.id !== activeId) setSplitId(t.id);
                   else if (t.id !== splitId) setActiveId(t.id);
                 }}
@@ -470,7 +480,7 @@ export default function App() {
                 <Columns2 size={16} />
               </button>
             )}
-            {active && (
+            {infoConn && (
               <button className={`info-toggle${showInfo ? " on" : ""}`} title={tr("Afficher / masquer le panneau d'informations")} onClick={() => setShowInfo((v) => !v)}>
                 ⓘ
               </button>
@@ -485,6 +495,7 @@ export default function App() {
                 pane={splitId ? (t.id === splitId ? "split" : t.id === activeId ? "main" : undefined) : undefined}
                 focused={!splitId || (t.id === splitId ? focusedPane === "split" : focusedPane === "main")}
                 onFocusPane={() => splitId && setFocusedPane(t.id === splitId ? "split" : "main")}
+                covered={!!dialog || paletteOpen}
                 startSignal={startSignals[t.id] ?? 0}
                 settings={settings}
                 onStatus={(st) => (live.current[t.id] = st)}
@@ -492,19 +503,20 @@ export default function App() {
                 snippetsVersion={snippetsVersion}
                 onConnected={() => {
                   remember([t.id]);
-                  if (!t.fingerprint && t.protocol !== "vnc") refresh();
+                  if (!t.fingerprint && (t.protocol === "ssh" || t.protocol === "rdp")) refresh();
                 }}
               />
             ))}
             {!active && <EmptyState empty={all.length === 0} onAdd={() => setDialog({ kind: "connection" })} onImport={() => setDialog({ kind: "vault" })} />}
-            {active && showInfo && (
+            {infoConn && showInfo && (
               <InfoPanel
-                connection={active}
-                folderName={activeFolder?.name}
-                onEdit={() => setDialog({ kind: "connection", connection: active, folderId: activeFolder?.id })}
-                onDelete={() => deleteConnection(active)}
+                connection={infoConn}
+                folderName={infoFolder?.name}
+                onConnect={tabIds.includes(infoConn.id) ? undefined : () => connect(infoConn)}
+                onEdit={() => setDialog({ kind: "connection", connection: infoConn, folderId: infoFolder?.id })}
+                onDelete={() => deleteConnection(infoConn)}
                 onForgetFingerprint={async () => {
-                  await api.forgetFingerprint(active.id);
+                  await api.forgetFingerprint(infoConn.id);
                   await refresh();
                   notify(tr("Empreinte oubliée : la prochaine connexion mémorisera la nouvelle."));
                 }}

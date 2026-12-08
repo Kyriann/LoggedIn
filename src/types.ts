@@ -1,6 +1,6 @@
-export type Protocol = "rdp" | "ssh" | "vnc";
+export type Protocol = "rdp" | "ssh" | "vnc" | "web";
 
-export const DEFAULT_PORTS: Record<Protocol, number> = { rdp: 3389, ssh: 22, vnc: 5900 };
+export const DEFAULT_PORTS: Record<Protocol, number> = { rdp: 3389, ssh: 22, vnc: 5900, web: 443 };
 
 export interface Connection {
   id: string;

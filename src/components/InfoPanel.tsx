@@ -1,18 +1,21 @@
-import { Check, Copy, Pencil, Power, Trash2 } from "lucide-react";
+import { Check, Copy, Pencil, Play, Power, Trash2 } from "lucide-react";
 import { api, errorMessage } from "../api";
 import { useState } from "react";
 import type { Connection } from "../types";
 import { tr } from "../i18n";
+import { webUrl } from "./WebConsole";
 
 interface Props {
   connection: Connection;
   folderName?: string;
   onEdit: () => void;
+  /** Ouvrir un onglet et se connecter (absent si l'onglet est déjà ouvert). */
+  onConnect?: () => void;
   onDelete: () => void;
   onForgetFingerprint: () => void;
 }
 
-export function InfoPanel({ connection, folderName, onEdit, onDelete, onForgetFingerprint }: Props) {
+export function InfoPanel({ connection, folderName, onEdit, onConnect, onDelete, onForgetFingerprint }: Props) {
   const [confirming, setConfirming] = useState(false);
   const [pubKey, setPubKey] = useState<string>();
   const [woke, setWoke] = useState<string>();
@@ -36,7 +39,7 @@ export function InfoPanel({ connection, folderName, onEdit, onDelete, onForgetFi
   };
   const rows: [string, string][] = [
     [tr("Protocole"), connection.protocol.toUpperCase()],
-    [tr("Hôte"), `${connection.host}:${connection.port}`],
+    connection.protocol === "web" ? [tr("Adresse"), webUrl(connection)] : [tr("Hôte"), `${connection.host}:${connection.port}`],
     ...(connection.credentialName ? [[tr("Identifiants"), connection.credentialName] as [string, string]] : []),
     ...(connection.jumpName ? [[tr("Bastion"), connection.jumpName] as [string, string]] : []),
     [tr("Utilisateur"), connection.username || "—"],
@@ -58,7 +61,7 @@ export function InfoPanel({ connection, folderName, onEdit, onDelete, onForgetFi
           <span>{v}</span>
         </div>
       ))}
-      {connection.protocol !== "vnc" && (
+      {(connection.protocol === "ssh" || connection.protocol === "rdp") && (
         <div className="fingerprint">
           <span className="muted">{connection.protocol === "rdp" ? tr("Empreinte du certificat") : tr("Empreinte du serveur")}</span>
           {connection.fingerprint ? (
@@ -80,6 +83,9 @@ export function InfoPanel({ connection, folderName, onEdit, onDelete, onForgetFi
         <button className="link pubkey" onClick={wake}>
           {woke ? <><Check size={12} /> {woke}</> : <><Power size={12} /> {tr("Réveiller (Wake-on-LAN)")}</>}
         </button>
+      )}
+      {onConnect && (
+        <button className="primary info-connect" onClick={onConnect}><Play size={14} /> {tr("Se connecter")}</button>
       )}
       <div className="actions">
         <button className="secondary" onClick={onEdit}><Pencil size={14} /> {tr("Modifier")}</button>

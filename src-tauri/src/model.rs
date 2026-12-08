@@ -11,6 +11,8 @@ pub enum Protocol {
     Rdp,
     Ssh,
     Vnc,
+    /// Console web (iLO, iDRAC, IPMI, routeurs…) affichée dans l'onglet.
+    Web,
 }
 
 impl Protocol {
@@ -19,6 +21,7 @@ impl Protocol {
             Protocol::Rdp => 3389,
             Protocol::Ssh => 22,
             Protocol::Vnc => 5900,
+            Protocol::Web => 443,
         }
     }
 
@@ -28,6 +31,7 @@ impl Protocol {
             "rdp" => Some(Protocol::Rdp),
             "ssh" | "ssh1" | "ssh2" => Some(Protocol::Ssh),
             "vnc" => Some(Protocol::Vnc),
+            "web" | "http" | "https" => Some(Protocol::Web),
             _ => None,
         }
     }

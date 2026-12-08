@@ -875,7 +875,14 @@ pub fn delete_snippet(state: State<AppState>, id: String) -> Res<()> {
 #[tauri::command]
 pub async fn check_hosts(state: State<'_, AppState>) -> Res<HashMap<String, Option<u32>>> {
     let targets: Vec<(String, String, u16)> = with_vault(&state, |v| {
-        Ok(v.data.folders.iter().flat_map(|f| f.connections.iter()).map(|c| (c.id.clone(), c.host.clone(), c.port)).collect())
+        Ok(v.data.folders.iter().flat_map(|f| f.connections.iter()).map(|c| {
+            // Console web : l'hôte peut être une adresse complète.
+            let web = (c.protocol == Protocol::Web).then(|| crate::web::url_of(c).ok()).flatten();
+            match web.as_ref().and_then(|u| Some((u.host_str()?.trim_matches(['[', ']']).to_string(), u.port_or_known_default()?))) {
+                Some((h, p)) => (c.id.clone(), h, p),
+                None => (c.id.clone(), c.host.clone(), c.port),
+            }
+        }).collect())
     })?;
     let checks = targets.into_iter().map(|(id, host, port)| async move {
         let start = std::time::Instant::now();
@@ -1026,5 +1033,86 @@ pub async fn detach_tab(app: AppHandle, state: State<'_, AppState>, connection_i
         .min_inner_size(640.0, 400.0)
         .build()
         .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Ouvre la console web d'une connexion dans une vue posée sur l'onglet
+/// (coordonnées logiques fournies par l'interface). Renvoie l'étiquette de la vue.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn web_open(window: tauri::Window, state: State<'_, AppState>, connection_id: String, x: f64, y: f64, width: f64, height: f64) -> Res<String> {
+    let (c, _) = connection(&state, &connection_id)?;
+    if c.protocol != Protocol::Web {
+        return Err("Cette connexion n'est pas une console web.".into());
+    }
+    let url = crate::web::url_of(&c)?;
+    log_event(&state, &c, crate::model::LogEvent::Opened, None);
+    let label = format!("webc-{}", uuid::Uuid::new_v4().simple());
+    window
+        .add_child(
+            tauri::webview::WebviewBuilder::new(&label, tauri::WebviewUrl::External(url)),
+            tauri::LogicalPosition::new(x, y),
+            tauri::LogicalSize::new(width.max(1.0), height.max(1.0)),
+        )
+        .map_err(|e| e.to_string())?;
+    Ok(label)
+}
+
+fn web_view(app: &AppHandle, label: &str) -> Res<tauri::Webview> {
+    if !label.starts_with("webc-") {
+        return Err("Vue web inconnue.".into());
+    }
+    app.get_webview(label).ok_or_else(|| "Vue web fermée.".into())
+}
+
+/// Place, affiche ou masque une console web.
+#[tauri::command]
+pub fn web_bounds(app: AppHandle, label: String, x: f64, y: f64, width: f64, height: f64, visible: bool) -> Res<()> {
+    let w = web_view(&app, &label)?;
+    if !visible {
+        return w.hide().map_err(|e| e.to_string());
+    }
+    w.set_position(tauri::LogicalPosition::new(x, y)).map_err(|e| e.to_string())?;
+    w.set_size(tauri::LogicalSize::new(width.max(1.0), height.max(1.0))).map_err(|e| e.to_string())?;
+    w.show().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn web_reload(app: AppHandle, label: String) -> Res<()> {
+    web_view(&app, &label)?.reload().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn web_close(app: AppHandle, label: String) -> Res<()> {
+    match web_view(&app, &label) {
+        Ok(w) => w.close().map_err(|e| e.to_string()),
+        Err(_) => Ok(()),
+    }
+}
+
+/// Copie l'identifiant ou le mot de passe d'une connexion dans le
+/// presse-papiers, sans passer par l'interface. Le mot de passe est effacé
+/// du presse-papiers après 30 secondes s'il y est encore.
+#[tauri::command]
+pub fn copy_secret(state: State<'_, AppState>, connection_id: String, what: String) -> Res<()> {
+    let (c, _) = connection(&state, &connection_id)?;
+    let (value, clear) = match what.as_str() {
+        "username" => (c.username.clone().ok_or("Aucun nom d'utilisateur.")?, false),
+        "password" => (c.password.clone().filter(|p| !p.is_empty()).ok_or("Aucun mot de passe enregistré.")?, true),
+        _ => return Err("Valeur inconnue.".into()),
+    };
+    let value = Zeroizing::new(value);
+    let mut board = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+    board.set_text(value.as_str()).map_err(|e| e.to_string())?;
+    if clear {
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(30));
+            if let Ok(mut b) = arboard::Clipboard::new()
+                && b.get_text().is_ok_and(|t| Zeroizing::new(t).as_str() == value.as_str())
+            {
+                let _ = b.clear();
+            }
+        });
+    }
     Ok(())
 }

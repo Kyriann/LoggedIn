@@ -102,7 +102,7 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
     <Modal title={connection ? tr("Modifier {name}", { name: connection.name }) : tr("Nouvelle connexion")} onClose={onClose}>
       <form className="form" onSubmit={submit}>
         <div className="protocols">
-          {(["ssh", "rdp", "vnc"] as Protocol[]).map((p) => (
+          {(["ssh", "rdp", "vnc", "web"] as Protocol[]).map((p) => (
             <button type="button" key={p} className={`proto badge-${p}${form.protocol === p ? " on" : ""}`} onClick={() => setForm({ ...form, protocol: p })}>
               {p.toUpperCase()}
             </button>
@@ -110,7 +110,7 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
         </div>
         <label>{tr("Nom")}<input autoFocus required value={form.name} onChange={set("name")} placeholder="web-prod-01" /></label>
         <div className="row">
-          <label className="grow">{tr("Hôte")}<input required value={form.host} onChange={set("host")} placeholder={tr("10.0.1.21 ou serveur.domaine.fr")} /></label>
+          <label className="grow">{tr("Hôte")}<input required value={form.host} onChange={set("host")} placeholder={form.protocol === "web" ? "https://ilo-srv01.corp.local" : tr("10.0.1.21 ou serveur.domaine.fr")} /></label>
           <label className="port">{tr("Port")}<input inputMode="numeric" value={form.port} onChange={set("port")} placeholder={String(DEFAULT_PORTS[form.protocol])} /></label>
         </div>
         <label>
