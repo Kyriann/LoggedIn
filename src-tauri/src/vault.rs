@@ -221,6 +221,7 @@ mod tests {
                     favorite: false,
                     tunnels: Vec::new(),
                     jump_id: None,
+                    mac: None,
                     id: "c".into(),
                     name: "srv".into(),
                     protocol: Protocol::Ssh,

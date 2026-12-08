@@ -446,7 +446,11 @@ export default function App() {
         <span>{tr(all.length > 1 ? "{n} connexions" : "{n} connexion", { n: all.length })}</span>
         <span className="vibe" title={tr("Ce logiciel a été entièrement écrit avec l'IA")}>
           <Star className="vibe-star" size={12} strokeWidth={2.4} />
-          {tr("Entièrement Vibecodé")}
+          <span className="vibe-text" aria-label={tr("Entièrement Vibecodé")}>
+            {[...tr("Entièrement Vibecodé")].map((ch, i) => (
+              <span key={i} aria-hidden style={{ animationDelay: `${i * 0.08}s` }}>{ch === " " ? "\u00a0" : ch}</span>
+            ))}
+          </span>
         </span>
         {update ? (
           <button className="right update-btn" disabled={updating !== undefined} onClick={installUpdate}>

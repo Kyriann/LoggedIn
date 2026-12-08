@@ -19,6 +19,8 @@ export interface Connection {
   /** Bastion SSH (rebond) utilisé pour joindre ce serveur. */
   jumpId?: string | null;
   jumpName?: string | null;
+  /** Adresse MAC pour le Wake-on-LAN. */
+  mac?: string | null;
   favorite?: boolean;
   /** Redirections de ports locales (SSH) */
   tunnels?: Tunnel[];
@@ -89,6 +91,7 @@ export interface ConnectionInput {
   description?: string;
   credentialId?: string | null;
   jumpId?: string | null;
+  mac?: string;
   tunnels?: Tunnel[];
 }
 

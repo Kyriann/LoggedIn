@@ -9,7 +9,7 @@ let folders: Folder[] = [
     id: "prod",
     name: "Production",
     connections: [
-      { id: "srv-ad01", name: "SRV-AD01", protocol: "rdp", host: "10.0.0.10", port: 3389, username: "CORP\\admin", description: "Contrôleur de domaine", hasPassword: true, hasPrivateKey: false },
+      { id: "srv-ad01", name: "SRV-AD01", protocol: "rdp", host: "10.0.0.10", port: 3389, username: "CORP\\admin", description: "Contrôleur de domaine", hasPassword: true, hasPrivateKey: false, mac: "00:1A:2B:3C:4D:5E" },
       { id: "web-prod-01", name: "web-prod-01", protocol: "ssh", host: "10.0.1.21", port: 22, username: "admin", description: "Serveur web Nginx", hasPassword: false, hasPrivateKey: true, fingerprint: "SHA256:q1Y8m0bVd3cJx9kE2t4Pz7wR5nH6uL0aG3fS8vB1iKo" },
       { id: "db-prod-01", name: "db-prod-01", protocol: "ssh", host: "10.0.1.30", port: 22, username: "admin", description: "PostgreSQL 17", hasPassword: false, hasPrivateKey: false, jumpId: "bastion", jumpName: "bastion" },
       { id: "bastion", name: "bastion", protocol: "ssh", host: "203.0.113.10", port: 22, username: "admin", description: "Point d'entrée SSH", hasPassword: false, hasPrivateKey: true },
@@ -86,6 +86,7 @@ export const mock = {
       favorite,
       tunnels: input.tunnels ?? [],
       jumpId: input.jumpId ?? null,
+      mac: input.mac?.trim().toUpperCase().replace(/-/g, ":") || null,
       jumpName: folders.flatMap((f) => f.connections).find((j) => j.id === input.jumpId)?.name ?? null,
     };
     folders.find((f) => f.id === input.folderId)?.connections.push(c);

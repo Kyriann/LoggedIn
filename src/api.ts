@@ -55,6 +55,8 @@ export const api = {
     const { sshKeepalive, sshTimeout, sshAgent } = loadSettings();
     return invoke("ssh_open", { connectionId, cols, rows, keepaliveSecs: sshKeepalive, timeoutSecs: sshTimeout, useAgent: sshAgent, onEvent: channel });
   },
+  wakeOnLan: (connectionId: string): Promise<void> =>
+    isTauri() ? invoke("wake_on_lan", { connectionId }) : new Promise((r) => setTimeout(r, 300)),
   discoverScan: (range: string, ports: number[]): Promise<Found[]> =>
     isTauri() ? invoke("discover_scan", { range, ports }) : mock.discoverScan(range, ports),
   discoverAd: (base: string | null): Promise<Found[]> => (isTauri() ? invoke("discover_ad", { base }) : mock.discoverAd()),

@@ -11,6 +11,7 @@ mod transfer;
 mod tunnel;
 mod vault;
 mod vnc;
+mod wol;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -47,6 +48,7 @@ pub fn run() {
             commands::ssh_open,
             commands::ssh_generate_key,
             commands::discover_scan,
+            commands::wake_on_lan,
             commands::discover_ad,
             commands::ssh_public_key,
             commands::ssh_write,

@@ -1,4 +1,4 @@
-import { Check, Copy, Pencil, Trash2 } from "lucide-react";
+import { Check, Copy, Pencil, Power, Trash2 } from "lucide-react";
 import { api, errorMessage } from "../api";
 import { useState } from "react";
 import type { Connection } from "../types";
@@ -15,6 +15,16 @@ interface Props {
 export function InfoPanel({ connection, folderName, onEdit, onDelete, onForgetFingerprint }: Props) {
   const [confirming, setConfirming] = useState(false);
   const [pubKey, setPubKey] = useState<string>();
+  const [woke, setWoke] = useState<string>();
+  const wake = async () => {
+    try {
+      await api.wakeOnLan(connection.id);
+      setWoke(tr("Paquet de réveil envoyé."));
+    } catch (e) {
+      setWoke(errorMessage(e));
+    }
+    setTimeout(() => setWoke(undefined), 4000);
+  };
   const copyPublicKey = async () => {
     try {
       await navigator.clipboard.writeText(await api.sshPublicKey(connection.id));
@@ -35,6 +45,7 @@ export function InfoPanel({ connection, folderName, onEdit, onDelete, onForgetFi
     ...(connection.tunnels?.length
       ? [[tr("Tunnels"), connection.tunnels.map((t) => `${t.localPort} → ${t.remoteHost}:${t.remotePort}`).join("\n")] as [string, string]]
       : []),
+    ...(connection.mac ? [[tr("Adresse MAC"), connection.mac] as [string, string]] : []),
     [tr("Dossier"), folderName ?? "—"],
   ];
   return (
@@ -63,6 +74,11 @@ export function InfoPanel({ connection, folderName, onEdit, onDelete, onForgetFi
       {connection.protocol === "ssh" && connection.hasPrivateKey && (
         <button className="link pubkey" onClick={copyPublicKey}>
           {pubKey ? <><Check size={12} /> {pubKey}</> : <><Copy size={12} /> {tr("Copier la clé publique")}</>}
+        </button>
+      )}
+      {connection.mac && (
+        <button className="link pubkey" onClick={wake}>
+          {woke ? <><Check size={12} /> {woke}</> : <><Power size={12} /> {tr("Réveiller (Wake-on-LAN)")}</>}
         </button>
       )}
       <div className="actions">

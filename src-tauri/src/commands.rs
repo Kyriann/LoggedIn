@@ -295,6 +295,7 @@ pub fn save_connection(state: State<AppState>, input: ConnectionInput) -> Res<Co
                 .credential_id
                 .filter(|id| v.data.credentials.iter().any(|k| &k.id == id)),
             // Bastion : une autre connexion SSH du coffre, sans rebond imbriqué.
+            mac: crate::wol::normalize_mac(input.mac.as_deref().unwrap_or(""))?,
             jump_id: input.jump_id.filter(|id| {
                 input.protocol == Protocol::Ssh
                     && Some(id) != input.id.as_ref()
@@ -997,4 +998,12 @@ pub async fn discover_ad(state: State<'_, AppState>, base: Option<String>) -> Re
     tauri::async_runtime::spawn_blocking(move || crate::discover::ad_computers(base.as_deref()))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// Réveille la machine d'une connexion (Wake-on-LAN).
+#[tauri::command]
+pub fn wake_on_lan(state: State<'_, AppState>, connection_id: String) -> Res<()> {
+    let (c, _) = connection(&state, &connection_id)?;
+    let mac = c.mac.as_deref().ok_or("Indiquez l'adresse MAC dans la fiche de la connexion.")?;
+    crate::wol::wake(mac, &c.host)
 }

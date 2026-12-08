@@ -100,6 +100,7 @@ fn walk(node: roxmltree::Node, path: &mut Vec<String>, data: &mut VaultData, pw:
             favorite: false,
             tunnels: Vec::new(),
             jump_id: None,
+            mac: attr("MacAddress").and_then(|m| crate::wol::normalize_mac(&m).ok().flatten()),
             id: new_id(),
             name,
             protocol,

@@ -62,6 +62,9 @@ pub struct Connection {
     /// Connexion SSH du coffre servant de bastion (rebond, comme ProxyJump).
     #[serde(default)]
     pub jump_id: Option<String>,
+    /// Adresse MAC pour le Wake-on-LAN (AA:BB:CC:DD:EE:FF).
+    #[serde(default)]
+    pub mac: Option<String>,
 }
 
 /// Redirection de port locale : 127.0.0.1:local_port → remote_host:remote_port (vu du serveur SSH).
@@ -238,6 +241,7 @@ pub struct ConnectionView {
     pub tunnels: Vec<Tunnel>,
     pub jump_id: Option<String>,
     pub jump_name: Option<String>,
+    pub mac: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -269,6 +273,7 @@ impl ConnectionView {
             favorite: c.favorite,
             tunnels: c.tunnels.clone(),
             jump_id: c.jump_id.clone(),
+            mac: c.mac.clone(),
             jump_name: c.jump_id.as_deref().and_then(|id| data.find(id)).map(|j| j.name.clone()),
         }
     }
@@ -354,6 +359,9 @@ pub struct ConnectionInput {
     /// Bastion SSH (identifiant d'une autre connexion SSH du coffre).
     #[serde(default)]
     pub jump_id: Option<String>,
+    /// Adresse MAC (Wake-on-LAN). Vide : aucune.
+    #[serde(default)]
+    pub mac: Option<String>,
 }
 
 pub fn host_key(host: &str, port: u16) -> String {
@@ -380,6 +388,7 @@ mod tests {
             favorite: false,
             tunnels: Vec::new(),
             jump_id: None,
+            mac: None,
             id: "c".into(), name: "srv".into(), protocol: Protocol::Rdp, host: "h".into(), port: 3389,
             username: Some("local".into()), password: None, private_key: None, description: None, credential_id: Some("k".into()),
         });
@@ -398,6 +407,7 @@ mod tests {
             favorite: false,
             tunnels: Vec::new(),
             jump_id: None,
+            mac: None,
             id: "c".into(), name: "srv".into(), protocol: Protocol::Ssh, host: "h".into(), port: 22,
             username: None, password: Some("secret".into()), private_key: None, description: None, credential_id: None,
         };

@@ -26,6 +26,7 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
     description: connection?.description ?? "",
     credentialId: connection?.credentialId ?? "",
     jumpId: connection?.jumpId ?? "",
+    mac: connection?.mac ?? "",
   });
   type TunnelRow = { localPort: string; remoteHost: string; remotePort: string };
   const [tunnels, setTunnels] = useState<TunnelRow[]>(
@@ -86,6 +87,7 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
         credentialId: form.credentialId || null,
         tunnels: form.protocol === "ssh" ? parsed : [],
         jumpId: form.protocol === "ssh" ? form.jumpId || null : null,
+        mac: form.mac,
         port: form.port ? Number(form.port) : undefined,
         password: form.credentialId ? undefined : clearPassword ? "" : password || (connection ? undefined : ""),
         privateKey: form.credentialId ? undefined : form.protocol !== "ssh" || clearKey ? (connection?.hasPrivateKey ? "" : undefined) : privateKey || undefined,
@@ -229,6 +231,7 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
           </select>
         </label>
         <label>{tr("Description")}<input value={form.description} onChange={set("description")} placeholder={tr("Facultatif")} /></label>
+        <label>{tr("Adresse MAC (Wake-on-LAN)")}<input value={form.mac} onChange={set("mac")} placeholder={tr("Facultatif, pour réveiller la machine")} spellCheck={false} /></label>
         {error && <p className="error">{error}</p>}
         <footer>
           <button type="button" className="ghost" onClick={onClose}>{tr("Annuler")}</button>
