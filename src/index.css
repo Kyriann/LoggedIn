@@ -403,3 +403,20 @@ div.node { cursor: default; user-select: none; position: relative; }
 
 .update-btn { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 600; }
 .update-btn:hover { text-decoration: underline; }
+
+/* Badge « Entièrement Vibecodé » */
+.statusbar { position: relative; }
+.vibe { position: absolute; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 6px; font-weight: 700; letter-spacing: .02em;
+  background: linear-gradient(90deg, #ff4d4d, #ff9f1c, #ffe14d, #4dff88, #4dc3ff, #8a5cff, #ff4dd2, #ff4d4d);
+  background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: vibe-flow 4s linear infinite; }
+.vibe-star { color: #ffe14d; fill: #ffe14d; animation: vibe-star 2.4s ease-in-out infinite; filter: drop-shadow(0 0 3px rgba(255, 225, 77, .7)); }
+@keyframes vibe-flow { to { background-position: 200% 0; } }
+@keyframes vibe-star {
+  0% { transform: translateY(0) rotate(0deg) scale(1); color: #ffe14d; fill: #ffe14d; }
+  25% { transform: translateY(-3px) rotate(90deg) scale(1.2); color: #4dc3ff; fill: #4dc3ff; }
+  50% { transform: translateY(0) rotate(180deg) scale(.9); color: #ff4dd2; fill: #ff4dd2; }
+  75% { transform: translateY(-2px) rotate(270deg) scale(1.15); color: #4dff88; fill: #4dff88; }
+  100% { transform: translateY(0) rotate(360deg) scale(1); color: #ffe14d; fill: #ffe14d; }
+}
+@media (prefers-reduced-motion: reduce) { .vibe, .vibe-star { animation: none; } }

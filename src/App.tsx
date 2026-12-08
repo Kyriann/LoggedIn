@@ -1,4 +1,4 @@
-import { Columns2, Download, History, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
+import { Columns2, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage, loadSettings, storeSettings } from "./api";
 import type { Connection, Folder, Settings, VaultStatus } from "./types";
@@ -428,6 +428,10 @@ export default function App() {
         </button>
         <span>{tabs.length} onglet{tabs.length > 1 ? "s" : ""} ouvert{tabs.length > 1 ? "s" : ""}</span>
         <span>{all.length} connexion{all.length > 1 ? "s" : ""}</span>
+        <span className="vibe" title="Ce logiciel a été entièrement écrit avec l'IA">
+          <Star className="vibe-star" size={12} strokeWidth={2.4} />
+          Entièrement Vibecodé
+        </span>
         {update ? (
           <button className="right update-btn" disabled={updating !== undefined} onClick={installUpdate}>
             <Download size={13} />
