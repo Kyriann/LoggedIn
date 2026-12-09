@@ -71,18 +71,14 @@ export function Sidebar(props: Props) {
   const [drag, setDrag] = useState<Drag>();
   const dragRef = useRef<Drag>(undefined);
   const justDropped = useRef(false);
+  const all = useMemo(() => folders.flatMap((f) => f.connections), [folders]);
+  const byId = useMemo(() => new Map(all.map((c) => [c.id, c])), [all]);
   const [menu, setMenu] = useState<Menu>();
   // Sélection multiple : Ctrl+clic ajoute ou retire, Maj+clic prend la plage depuis le dernier clic.
   const [multi, setMulti] = useState<Set<string>>(new Set());
   const anchor = useRef<string>(undefined);
 
-  // Les connexions supprimées ou filtrées sortent de la sélection ; Échap la vide.
-  useEffect(() => {
-    setMulti((prev) => {
-      const next = new Set([...prev].filter((id) => byIdRef.current.has(id)));
-      return next.size === prev.size ? prev : next;
-    });
-  }, [folders]);
+  // Échap vide la sélection (une connexion supprimée y reste sans effet : elle n'est plus affichée).
   useEffect(() => {
     if (multi.size === 0) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMulti(new Set());
@@ -142,10 +138,6 @@ export function Sidebar(props: Props) {
     setMenu({ ...m, x: Math.min(e.clientX, window.innerWidth - 200), y: Math.min(e.clientY, window.innerHeight - 160) });
   };
 
-  const all = useMemo(() => folders.flatMap((f) => f.connections), [folders]);
-  const byId = useMemo(() => new Map(all.map((c) => [c.id, c])), [all]);
-  const byIdRef = useRef(byId);
-  byIdRef.current = byId;
   const favorites = all.filter((c) => c.favorite);
   const recents = recentIds.map((id) => byId.get(id)).filter((c): c is Connection => !!c).slice(0, 5);
 
@@ -296,7 +288,8 @@ export function Sidebar(props: Props) {
         onClick={(e) => clickNode(e, c)}
         onDoubleClick={() => onConnect(c)}
         onContextMenu={(e) => {
-          const picked = multi.has(c.id) && multi.size > 1 ? [...multi].map((id) => byId.get(id)).filter((x): x is Connection => !!x) : undefined;
+          const sel = [...multi].map((id) => byId.get(id)).filter((x): x is Connection => !!x);
+          const picked = multi.has(c.id) && sel.length > 1 ? sel : undefined;
           if (!picked) setMulti(new Set());
           openMenu(e, picked ? { conns: picked } : { conn: c });
         }}
