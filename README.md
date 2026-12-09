@@ -66,7 +66,7 @@ mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal p
 
 **Confort**
 - Thème sombre ou clair, couleur d'accent, interface en **français ou anglais**.
-- **Mises à jour automatiques** signées.
+- **Mises à jour automatiques** signées : au démarrage, une fenêtre propose d'installer la nouvelle version (ou plus tard).
 
 ### Captures d'écran
 
@@ -86,7 +86,7 @@ mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal p
 2. Lancez-le. L'exe n'est pas encore signé : si Windows SmartScreen s'affiche, cliquez sur **Informations complémentaires** puis **Exécuter quand même**.
 3. Au premier lancement, créez votre **mot de passe maître**. Il ne peut pas être récupéré : notez-le en lieu sûr.
 
-Les mises à jour suivantes s'installent depuis l'application (barre du bas ou Paramètres > Général).
+Les mises à jour suivantes s'installent depuis l'application (fenêtre au démarrage, barre du bas ou Paramètres > Général).
 
 ### Prise en main
 - **Ajouter une connexion** : bouton **+** en haut de l'arbre. Choisissez SSH, RDP, VNC, WEB, Telnet ou Série, l'hôte, les identifiants.
@@ -164,7 +164,7 @@ mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn kee
 
 **Comfort**
 - Dark or light theme, accent color, UI in **English or French**.
-- Signed **automatic updates**.
+- Signed **automatic updates**: at startup, a window offers to install the new version (or later).
 
 ### Screenshots
 
@@ -184,7 +184,7 @@ mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn kee
 2. Run it. The .exe is not code-signed yet: if Windows SmartScreen shows up, click **More info** then **Run anyway**.
 3. On first launch, create your **master password**. It cannot be recovered: keep it somewhere safe.
 
-Later updates install from inside the app (bottom bar or Settings > General).
+Later updates install from inside the app (startup window, bottom bar or Settings > General).
 
 ### Getting started
 - **Add a connection**: **+** button above the tree. Pick SSH, RDP, VNC, WEB, Telnet or Serial, the host and credentials.
