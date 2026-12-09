@@ -13,6 +13,7 @@ import { SftpPanel } from "./SftpPanel";
 import { RdpView } from "./RdpView";
 import { SnippetsMenu } from "./SnippetsMenu";
 import { tr } from "../i18n";
+import { setRdpControls } from "../rdpControls";
 
 interface Props {
   connection: Connection;
@@ -78,6 +79,15 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
 
   const live = run > 0;
 
+  // Ctrl+Alt+Suppr et « Client Windows » sont dans le panneau d'informations.
+  const externalRef = useRef(launchExternal);
+  externalRef.current = launchExternal;
+  useEffect(() => {
+    if (!rdpCtl || status !== "connected") return;
+    setRdpControls(connection.id, { ctrlAltDel: rdpCtl.ctrlAltDel, openExternal: () => externalRef.current() });
+    return () => setRdpControls(connection.id, undefined);
+  }, [rdpCtl, status, connection.id]);
+
   // Connexion demandée depuis l'arbre ou la connexion rapide.
   const handled = useRef(0);
   useEffect(() => {
@@ -111,14 +121,6 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
       {live && connection.protocol === "rdp" && (
         <>
           <RdpView key={run} connectionId={connection.id} clipboard={settings.rdp.clipboard} redirect={{ audio: settings.rdp.audio === "local", drives: settings.rdp.drives, printers: settings.rdp.printers }} active={active} onStatus={onRdpStatus} onReady={setRdpCtl} />
-          {rdpCtl && status === "connected" && (
-            <div className="rdp-tools">
-              <button title={tr("Envoyer Ctrl+Alt+Suppr au serveur")} onClick={rdpCtl.ctrlAltDel}>{tr("Ctrl+Alt+Suppr")}</button>
-              <button title={tr("Ouvrir aussi dans le client Bureau à distance de Windows")} onClick={launchExternal}>
-                <ExternalLink size={13} /> {tr("Client Windows")}
-              </button>
-            </div>
-          )}
         </>
       )}
       {live && connection.protocol === "web" && <WebConsole key={run} connection={connection} active={active} covered={covered} onStatus={update} />}

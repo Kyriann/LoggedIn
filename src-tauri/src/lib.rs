@@ -35,6 +35,24 @@ pub fn run() {
             )?;
             Ok(())
         })
+        // La vue principale suit la taille de sa fenêtre : avec les vues enfants (consoles web),
+        // Windows peut la laisser à l'ancienne taille après un déplacement entre deux écrans
+        // ou une mise en plein écran, et le bas de l'interface passe sous la barre des tâches.
+        .on_window_event(|window, event| {
+            use tauri::Manager;
+            let size = match event {
+                tauri::WindowEvent::Resized(size) => *size,
+                tauri::WindowEvent::ScaleFactorChanged { new_inner_size, .. } => *new_inner_size,
+                _ => return,
+            };
+            if size.width == 0 || size.height == 0 {
+                return; // fenêtre réduite
+            }
+            if let Some(view) = window.app_handle().get_webview(window.label()) {
+                let _ = view.set_position(tauri::PhysicalPosition::new(0, 0));
+                let _ = view.set_size(size);
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             commands::vault_status,
             commands::vault_create,
