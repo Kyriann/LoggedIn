@@ -113,8 +113,24 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
       .then((id) => {
         if (disposed) return void api.rdpClose(id);
         session = id;
+        if (document.activeElement === cv) api.rdpFocus(id, true).catch(() => {});
       })
       .catch((err) => statusRef.current("error", errorMessage(err))), 0);
+
+    // L'onglet change de taille (fenêtre déplacée ou redimensionnée, arbre ou panneau
+    // masqué) : on demande au serveur la nouvelle résolution, une fois le geste terminé.
+    let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+    const observer = new ResizeObserver(() => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        const r = box.current?.getBoundingClientRect();
+        if (!session || !r || r.width < 50 || r.height < 50) return;
+        const w = Math.round(r.width);
+        const h = Math.round(r.height);
+        if (Math.abs(w - cv.width) > 2 || Math.abs(h - cv.height) > 2) api.rdpResize(session, w, h).catch(() => {});
+      }, 400);
+    });
+    observer.observe(box.current!);
 
     const pos = (e: MouseEvent) => {
       const r = cv.getBoundingClientRect();
@@ -152,7 +168,12 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
     };
     const keydown = key(true);
     const keyup = key(false);
-    const blur = () => send([{ t: "releaseAll" }]);
+    // Tant que la session a le focus, la touche Windows lui est réservée (pas au PC).
+    const focus = () => session && api.rdpFocus(session, true).catch(() => {});
+    const blur = () => {
+      send([{ t: "releaseAll" }]);
+      if (session) api.rdpFocus(session, false).catch(() => {});
+    };
     const menu = (e: Event) => e.preventDefault();
 
     cv.addEventListener("mousemove", move);
@@ -161,19 +182,26 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
     cv.addEventListener("wheel", wheel, { passive: false });
     cv.addEventListener("keydown", keydown);
     cv.addEventListener("keyup", keyup);
+    cv.addEventListener("focus", focus);
     cv.addEventListener("blur", blur);
     cv.addEventListener("contextmenu", menu);
     return () => {
       disposed = true;
       clearTimeout(timer);
+      clearTimeout(resizeTimer);
+      observer.disconnect();
       readyRef.current?.(undefined);
-      if (session) api.rdpClose(session);
+      if (session) {
+        if (document.activeElement === cv) api.rdpFocus(session, false).catch(() => {});
+        api.rdpClose(session);
+      }
       cv.removeEventListener("mousemove", move);
       cv.removeEventListener("mousedown", down);
       cv.removeEventListener("mouseup", up);
       cv.removeEventListener("wheel", wheel);
       cv.removeEventListener("keydown", keydown);
       cv.removeEventListener("keyup", keyup);
+      cv.removeEventListener("focus", focus);
       cv.removeEventListener("blur", blur);
       cv.removeEventListener("contextmenu", menu);
     };

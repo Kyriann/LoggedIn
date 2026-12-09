@@ -1,6 +1,6 @@
 [package]
 name = "loggedin"
-version = "0.6.4"
+version = "0.6.5"
 description = "Gestionnaire de connexions à distance moderne et sécurisé"
 authors = ["Kyrian"]
 license = "MIT"
@@ -51,6 +51,8 @@ ironrdp-cliprdr = "0.9"
 ironrdp-rdpsnd = "0.11"
 ironrdp-rdpdr = "0.9"
 ironrdp-svc = "0.10"
+ironrdp-dvc = "0.10"
+ironrdp-displaycontrol = "0.10"
 arboard = { version = "3", default-features = false }
 serialport = { version = "4.10", default-features = false }
 
