@@ -109,26 +109,34 @@ pub fn vault_status(app: AppHandle, state: State<AppState>) -> Res<VaultStatus> 
 
 #[tauri::command]
 pub async fn vault_create(app: AppHandle, state: State<'_, AppState>, password: String) -> Res<()> {
-    let data = VaultData {
-        known_hosts: Default::default(),
-        credentials: vec![],
-        snippets: vec![],
-        history: vec![],
+    let mut data = VaultData {
         folders: vec![Folder {
             id: new_id(),
             name: "Mes connexions".into(),
             parent_id: None,
             connections: vec![],
         }],
+        ..Default::default()
     };
+    data.seed_snippets();
     let vault = Vault::create(&vault_path(&app)?, &password, data).map_err(|e| e.to_string())?;
     *state.vault.lock().map_err(|e| e.to_string())? = Some(vault);
     Ok(())
 }
 
+/// Ajoute une fois les commandes courantes au coffre ouvert (coffres créés avant leur arrivée).
+fn seed_snippets(vault: &mut Vault) {
+    if vault.data.seed_snippets() {
+        if let Err(e) = vault.save() {
+            log::warn!("Commandes courantes non enregistrées : {e}");
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn vault_unlock(app: AppHandle, state: State<'_, AppState>, password: String) -> Res<()> {
-    let vault = Vault::unlock(&vault_path(&app)?, &password).map_err(|e| e.to_string())?;
+    let mut vault = Vault::unlock(&vault_path(&app)?, &password).map_err(|e| e.to_string())?;
+    seed_snippets(&mut vault);
     *state.vault.lock().map_err(|e| e.to_string())? = Some(vault);
     Ok(())
 }
@@ -232,12 +240,13 @@ pub async fn vault_unlock_hello(app: AppHandle, state: State<'_, AppState>) -> R
     let key = tauri::async_runtime::spawn_blocking(move || hello::open(&file, hello::derive))
         .await
         .map_err(|e| e.to_string())??;
-    let vault = Vault::unlock_with_key(&vault_path(&app)?, key).map_err(|e| match e {
+    let mut vault = Vault::unlock_with_key(&vault_path(&app)?, key).map_err(|e| match e {
         crate::vault::VaultError::WrongPassword => {
             "Windows Hello : la clé ne correspond plus, saisissez le mot de passe maître.".to_string()
         }
         e => e.to_string(),
     })?;
+    seed_snippets(&mut vault);
     *state.vault.lock().map_err(|e| e.to_string())? = Some(vault);
     Ok(())
 }

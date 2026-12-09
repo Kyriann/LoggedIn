@@ -30,43 +30,27 @@ mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal p
 ### Fonctionnalités
 
 **Connexions**
-- **SSH** avec terminal intégré (xterm.js) : mot de passe, clé privée, keyboard-interactive. Empreinte du serveur mémorisée puis vérifiée.
-- **SFTP** : explorateur de fichiers à côté du terminal (envoi par glisser-déposer, téléchargement, renommage, suppression).
-- **Tunnels SSH** : redirections de ports locales ouvertes avec la session.
-- **Rebond SSH (bastion)** : joindre un serveur interne en passant par une autre connexion SSH, comme `ProxyJump`. Le bastion s'authentifie avec ses propres identifiants, son empreinte est vérifiée et mémorisée comme pour toute connexion, et rien n'est ouvert en local.
-- **Agent SSH** : les clés de l'agent OpenSSH de Windows ou de Pageant sont essayées automatiquement (désactivable). Les clés restent dans l'agent, et l'agent n'est jamais transmis au serveur.
-- **Génération de clés** : une clé Ed25519 se crée depuis la fiche de connexion. La clé privée va dans le coffre chiffré, la clé publique se copie en un clic pour `authorized_keys`.
-- **Saisie simultanée** : un bouton de la barre d'onglets envoie ce que vous tapez (et les snippets) à tous les terminaux SSH ouverts. Les terminaux concernés sont encadrés en orange, et chacun peut être exclu d'un clic. Elle repart désactivée à chaque lancement.
-- **Découverte de machines** : scan d'une plage d'adresses (ports SSH, RDP, VNC, HTTPS, Telnet, 1024 adresses au plus, simple ouverture de connexion TCP) ou lecture des ordinateurs actifs d'Active Directory avec la session Windows, sans mot de passe. Les machines déjà présentes sont signalées, les autres s'ajoutent en un clic dans le dossier choisi.
-- **Wake-on-LAN** : renseignez l'adresse MAC d'une machine (reprise aussi depuis mRemoteNG) et réveillez-la d'un clic depuis le panneau d'informations.
-- **Onglets glissables et détachables** : réorganisez les onglets à la souris, fermez-les d'un clic molette, et glissez-en un hors de la fenêtre (ou cliquez sur le bouton fenêtre) pour l'ouvrir dans sa propre fenêtre. Verrouiller le coffre verrouille aussi les fenêtres détachées.
-- **Consoles web** (iLO, iDRAC, IPMI, routeurs, NAS…) : nouveau type de connexion WEB, ouvert dans l'onglet. Boutons pour copier l'utilisateur et le mot de passe : le mot de passe ne passe jamais par l'interface, n'apparaît ni dans l'historique du presse-papiers Windows (Win+V) ni dans sa synchronisation cloud, et s'efface après 30 secondes. La page distante n'a accès à aucune fonction de LoggedIn.
-- **Telnet et port série** : pour les vieux switchs, onduleurs et consoles d'équipements, dans le même terminal que SSH (snippets et saisie simultanée compris). Port série en 8N1, vitesse au choix, ports détectés automatiquement. Telnet n'étant pas chiffré, LoggedIn le rappelle à chaque ouverture.
-- **Snippets** : commandes enregistrées, à coller ou exécuter en un clic.
-- **RDP affiché dans l'onglet** (IronRDP) : TLS + NLA, ouverture de session automatique, clavier AZERTY, Ctrl+Alt+Suppr, **copier-coller de texte, d'images et de fichiers** dans les deux sens (désactivable), **son du serveur joué sur le PC** (activé par défaut), **lecteurs et imprimante du PC** partagés sur demande (désactivés par défaut). Les boutons Ctrl+Alt+Suppr et « Client Windows » sont dans le panneau d'informations. La **touche Windows** va à la machine distante (pas au PC) quand la session a le focus. La **résolution suit la taille de l'onglet** (fenêtre déplacée ou redimensionnée, arbre ou panneau masqué), sans reconnexion. Ou, au choix, le client Windows (mstsc).
-  - Comptes de domaine en **Kerberos** (contrôleur trouvé automatiquement), NTLM sinon. TLS de Windows (Schannel) : compatible avec les vieux serveurs comme 2012 R2.
-  - Les comptes protégés (groupe Protected Users, NTLM interdit) se connectent en Kerberos. Un identifiant saisi avec deux préfixes (`DOMAINE\domaine.local\compte`) est corrigé tout seul.
-  - Si le client intégré n'arrive pas à se connecter, un bandeau donne la cause exacte, avec les boutons **Reconnecter** et **Client Windows** (mstsc, mêmes identifiants). Le bandeau se ferme avec sa croix.
-- **VNC** intégré (noVNC).
-- **Vue partagée** : deux sessions côte à côte.
+- **SSH** avec terminal intégré, **SFTP** à côté du terminal, tunnels, rebond par un bastion, agent SSH (Pageant, OpenSSH) et génération de clés.
+- **RDP dans l'onglet** : copier-coller de texte, d'images et de fichiers, son du serveur, résolution adaptée à la fenêtre, Kerberos pour les comptes de domaine. Le client Windows (mstsc) reste disponible.
+- **VNC**, **consoles web** (iLO, iDRAC, routeurs, NAS…), **Telnet** et **port série**.
+- **Snippets** (commandes courantes fournies) et **saisie simultanée** dans plusieurs terminaux.
+- **Onglets** glissables et détachables, **vue partagée** de deux sessions.
+- **Découverte de machines** (scan réseau ou Active Directory) et **Wake-on-LAN**.
 
 **Organisation**
-- Arbre de dossiers et **sous-dossiers** sur autant de niveaux que voulu (comme mRemoteNG), avec **glisser-déposer** des connexions et des dossiers (pour les ranger ou les réordonner), **menu du clic droit** (se connecter, modifier, supprimer), **sélection multiple** (Ctrl+clic, Maj+clic) pour supprimer ou ouvrir plusieurs connexions d'un coup, **favoris**, **récents**, recherche, **connexion rapide** (Ctrl+K). L'arbre et le panneau d'informations se masquent pour laisser toute la place à la session (Ctrl+B, bouton ⓘ).
-- **Ouvrir tout un dossier** d'un clic.
-- **Disponibilité des serveurs** : pastille verte ou rouge mise à jour chaque minute.
-- **Identifiants partagés** : un compte (ex. administrateur du domaine) lié à plusieurs connexions.
-- **Journal des connexions** : ouvertures, fermetures, échecs.
-- **Import / export** JSON, CSV et **confCons.xml de mRemoteNG** (dossiers, sous-dossiers et mots de passe compris).
+- Arbre de **dossiers et sous-dossiers** comme mRemoteNG : glisser-déposer, clic droit, sélection multiple, favoris, récents, recherche et connexion rapide (Ctrl+K).
+- **Ouvrir tout un dossier** d'un clic, **disponibilité** des serveurs en direct.
+- **Identifiants partagés** entre plusieurs connexions, **journal des connexions**.
+- **Import / export** JSON, CSV et **mRemoteNG** (dossiers et mots de passe compris).
 
 **Sécurité**
-- **Coffre chiffré** AES-256-GCM, clé dérivée du mot de passe maître par Argon2id. Résistant aux ordinateurs quantiques.
-- **Windows Hello** (visage, empreinte, PIN) pour déverrouiller.
-- Verrouillage automatique, générateur de mots de passe, mots de passe jamais envoyés à l'interface.
-- Détails et audit : [SECURITY.md](SECURITY.md).
+- **Coffre chiffré** AES-256-GCM (Argon2id), résistant aux ordinateurs quantiques.
+- **Windows Hello** pour déverrouiller, verrouillage automatique, générateur de mots de passe.
+- Détails : [SECURITY.md](SECURITY.md).
 
 **Confort**
-- Thème sombre ou clair, couleur d'accent, interface en **français ou anglais**.
-- **Mises à jour automatiques** signées : au démarrage, une fenêtre propose d'installer la nouvelle version (ou plus tard).
+- Thème sombre ou clair, interface en **français ou anglais**.
+- **Mises à jour automatiques** signées.
 
 ### Captures d'écran
 
@@ -128,43 +112,27 @@ mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn kee
 ### Features
 
 **Connections**
-- **SSH** with a built-in terminal (xterm.js): password, private key, keyboard-interactive. Server fingerprint pinned and checked.
-- **SFTP**: file browser next to the terminal (drag-and-drop upload, download, rename, delete).
-- **SSH tunnels**: local port forwarding opened with the session.
-- **SSH jump host (bastion)**: reach an internal server through another SSH connection, like `ProxyJump`. The jump host uses its own credentials, its fingerprint is checked and remembered like any connection, and nothing is opened locally.
-- **SSH agent**: keys from the Windows OpenSSH agent or Pageant are tried automatically (can be turned off). Keys stay in the agent, and the agent is never forwarded to the server.
-- **Key generation**: create an Ed25519 key from the connection form. The private key goes into the encrypted vault, and the public key is copied in one click for `authorized_keys`.
-- **Simultaneous input**: a tab bar button sends what you type (and snippets) to every open SSH terminal. Terminals that receive it get an orange frame, and each one can be excluded in one click. It is always off at startup.
-- **Machine discovery**: scan an address range (SSH, RDP, VNC, HTTPS, Telnet ports, 1024 addresses at most, plain TCP connection attempt) or read enabled computers from Active Directory with your Windows session, no password needed. Machines already in the vault are flagged, the others are added in one click to the chosen folder.
-- **Wake-on-LAN**: enter a machine's MAC address (also imported from mRemoteNG) and wake it up in one click from the info panel.
-- **Draggable, detachable tabs**: reorder tabs with the mouse, close them with a middle click, and drag one out of the window (or click the window button) to open it in its own window. Locking the vault also locks detached windows.
-- **Web consoles** (iLO, iDRAC, IPMI, routers, NAS…): new WEB connection type, opened in the tab. Buttons copy the username and password: the password never goes through the UI, stays out of Windows clipboard history (Win+V) and cloud sync, and is cleared after 30 seconds. The remote page has no access to any LoggedIn feature.
-- **Telnet and serial port**: for old switches, UPSes and device consoles, in the same terminal as SSH (snippets and simultaneous input included). Serial port in 8N1, selectable speed, ports detected automatically. Since Telnet is not encrypted, LoggedIn reminds you each time it opens.
-- **Snippets**: saved commands, pasted or run in one click.
-- **RDP inside the tab** (IronRDP): TLS + NLA, automatic logon, physical keyboard layout, Ctrl+Alt+Del, two-way **copy-paste of text, images and files** (can be turned off), **server sound played on the PC** (on by default), **PC drives and printer** shared on request (off by default). The Ctrl+Alt+Del and "Windows client" buttons are in the info panel. The **Windows key** goes to the remote machine (not the PC) when the session has focus. The **resolution follows the tab size** (window moved or resized, tree or panel hidden), without reconnecting. Or the Windows client (mstsc) if you prefer.
-  - Domain accounts use **Kerberos** (domain controller found automatically), NTLM otherwise. Windows TLS (Schannel): works with older servers such as 2012 R2.
-  - Protected accounts (Protected Users group, NTLM forbidden) connect with Kerberos. A username typed with two prefixes (`DOMAIN\domain.local\account`) is fixed automatically.
-  - If the built-in client cannot connect, a banner gives the exact cause, with **Reconnect** and **Windows client** (mstsc, same credentials) buttons. Close the banner with its cross.
-- Built-in **VNC** (noVNC).
-- **Split view**: two sessions side by side.
+- **SSH** with a built-in terminal, **SFTP** next to the terminal, tunnels, jump hosts, SSH agent (Pageant, OpenSSH) and key generation.
+- **RDP inside the tab**: copy-paste of text, images and files, server sound, resolution that fits the window, Kerberos for domain accounts. The Windows client (mstsc) is still available.
+- **VNC**, **web consoles** (iLO, iDRAC, routers, NAS…), **Telnet** and **serial port**.
+- **Snippets** (common commands included) and **simultaneous input** to several terminals.
+- Draggable, detachable **tabs**, **split view** of two sessions.
+- **Machine discovery** (network scan or Active Directory) and **Wake-on-LAN**.
 
 **Organization**
-- Tree of folders and **subfolders**, as deep as you like (as in mRemoteNG), with **drag-and-drop** of connections and folders (to file or reorder them), a **right-click menu** (connect, edit, delete), **multiple selection** (Ctrl+click, Shift+click) to delete or open several connections at once, **favorites**, **recent**, search, **quick connect** (Ctrl+K). The tree and the info panel can be hidden to give the session the whole window (Ctrl+B, ⓘ button).
-- **Open a whole folder** in one click.
-- **Server availability**: green or red dot refreshed every minute.
-- **Shared credentials**: one account (e.g. domain admin) linked to many connections.
-- **Connection log**: opened, closed and failed sessions.
-- **Import / export** JSON, CSV and **mRemoteNG confCons.xml** (folders, subfolders and passwords included).
+- Tree of **folders and subfolders** as in mRemoteNG: drag-and-drop, right-click menu, multiple selection, favorites, recent, search and quick connect (Ctrl+K).
+- **Open a whole folder** in one click, live server **availability**.
+- **Shared credentials** across connections, **connection log**.
+- **Import / export** JSON, CSV and **mRemoteNG** (folders and passwords included).
 
 **Security**
-- **Encrypted vault**: AES-256-GCM, key derived from the master password with Argon2id. Quantum-resistant.
-- **Windows Hello** (face, fingerprint, PIN) to unlock.
-- Auto-lock, password generator, passwords never sent to the UI.
-- Details and audit: [SECURITY.md](SECURITY.md).
+- **Encrypted vault**: AES-256-GCM (Argon2id), quantum-resistant.
+- **Windows Hello** to unlock, auto-lock, password generator.
+- Details: [SECURITY.md](SECURITY.md).
 
 **Comfort**
-- Dark or light theme, accent color, UI in **English or French**.
-- Signed **automatic updates**: at startup, a window offers to install the new version (or later).
+- Dark or light theme, UI in **English or French**.
+- Signed **automatic updates**.
 
 ### Screenshots
 

@@ -212,7 +212,26 @@ pub struct VaultData {
     /// Journal des connexions (les plus récentes à la fin), chiffré avec le reste du coffre.
     #[serde(default)]
     pub history: Vec<LogEntry>,
+    /// Commandes courantes déjà proposées une fois : une commande supprimée par
+    /// l'utilisateur ne revient pas.
+    #[serde(default)]
+    pub snippets_seeded: bool,
 }
+
+/// Commandes Linux courantes ajoutées une fois aux snippets (lecture seule : aucune ne modifie le serveur).
+pub const DEFAULT_SNIPPETS: &[(&str, &str)] = &[
+    ("Espace disque", "df -h"),
+    ("Mémoire", "free -h"),
+    ("Charge et durée de fonctionnement", "uptime"),
+    ("Processus les plus gourmands", "ps aux --sort=-%cpu | head -n 15"),
+    ("Plus gros dossiers ici", "du -sh -- * 2>/dev/null | sort -rh | head -n 15"),
+    ("Services en échec", "systemctl --failed"),
+    ("Ports en écoute", "ss -tulpn"),
+    ("Adresses IP", "ip -brief address"),
+    ("Erreurs système depuis le démarrage", "journalctl -p err -b --no-pager | tail -n 50"),
+    ("Dernières connexions", "last -n 10"),
+    ("Version du système", "cat /etc/os-release"),
+];
 
 /// Profondeur maximale des sous-dossiers : borne le coût des parcours face à
 /// un fichier importé ou un coffre modifié qui imbriquerait des milliers de dossiers.
@@ -246,6 +265,20 @@ pub struct LogEntry {
 }
 
 impl VaultData {
+    /// Ajoute une fois les commandes courantes absentes ; renvoie vrai si le coffre a changé.
+    pub fn seed_snippets(&mut self) -> bool {
+        if self.snippets_seeded {
+            return false;
+        }
+        for (name, command) in DEFAULT_SNIPPETS {
+            if !self.snippets.iter().any(|s| s.command == *command) {
+                self.snippets.push(Snippet { id: new_id(), name: (*name).into(), command: (*command).into() });
+            }
+        }
+        self.snippets_seeded = true;
+        true
+    }
+
     /// Ajoute une entrée au journal, en ne gardant que les `HISTORY_MAX` dernières.
     pub fn log(&mut self, c: &Connection, event: LogEvent, detail: Option<String>) {
         let at = std::time::SystemTime::now()
@@ -807,6 +840,16 @@ mod tests {
         d.folders[0].parent_id = Some(id.clone());
         assert!(d.view().iter().any(|f| f.parent_id.is_none()));
         assert!(!d.folder_path(&id).is_empty());
+    }
+
+    #[test]
+    fn default_snippets_are_added_once() {
+        let mut d = VaultData::default();
+        assert!(d.seed_snippets());
+        assert_eq!(d.snippets.len(), DEFAULT_SNIPPETS.len());
+        d.snippets.clear();
+        assert!(!d.seed_snippets(), "une commande supprimée ne revient pas");
+        assert!(d.snippets.is_empty());
     }
 
     #[test]
