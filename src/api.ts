@@ -148,6 +148,8 @@ export const api = {
   },
   rdpInput: (sessionId: string, ops: RdpInputOp[]): Promise<void> =>
     isTauri() ? invoke("rdp_input", { sessionId, ops }) : Promise.resolve(),
+  rdpResize: (sessionId: string, width: number, height: number): Promise<void> =>
+    isTauri() ? invoke("rdp_resize", { sessionId, width, height }) : Promise.resolve(),
   rdpClose: (sessionId: string): Promise<void> => (isTauri() ? invoke("rdp_close", { sessionId }) : Promise.resolve()),
 
   helloStatus: (): Promise<HelloStatus> => (isTauri() ? invoke("hello_status") : mock.helloStatus()),

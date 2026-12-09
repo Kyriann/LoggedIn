@@ -58,6 +58,8 @@ pub enum InputOp {
 
 pub enum Command {
     Input(Vec<InputOp>),
+    /// Nouvelle taille de l'onglet : le bureau distant suit, sans reconnexion.
+    Resize(u16, u16),
     Close,
 }
 
@@ -302,6 +304,11 @@ async fn connect_once(
     if let Some(channel) = clip.channel() {
         connector.attach_static_channel(channel);
     }
+    // Canal « Display Control » : le serveur adapte sa résolution à la taille de l'onglet.
+    connector.attach_static_channel(
+        ironrdp_dvc::DrdynvcClient::new()
+            .with_dynamic_channel(ironrdp_displaycontrol::client::DisplayControlClient::new(|_| Ok(Vec::new()))),
+    );
     if p.audio {
         connector.attach_static_channel(ironrdp_rdpsnd::client::Rdpsnd::new(audio_backend()));
     }
@@ -765,6 +772,13 @@ fn clip_frames(
     stage.process_svc_processor_messages(messages).ok()
 }
 
+/// Taille acceptée par le canal Display Control : largeur paire, de 200 à 8192 pixels.
+fn fit_size(width: u16, height: u16) -> (u32, u32) {
+    let width = u32::from(width).clamp(200, 8192) & !1;
+    let height = u32::from(height).clamp(200, 8192);
+    (width, height)
+}
+
 fn rect_message(image: &DecodedImage, r: &InclusiveRectangle) -> Vec<u8> {
     let (w, h) = (r.width(), r.height());
     let mut out = Vec::with_capacity(12 + usize::from(w) * usize::from(h) * 4);
@@ -954,6 +968,24 @@ async fn session(
                     }
                     stage.process_fastpath_input(&mut image, &events).map_err(|e| err("Entrée", e))?
                 }
+                Some(Command::Resize(width, height)) => {
+                    let (width, height) = fit_size(width, height);
+                    if (width, height) == (u32::from(image.width()), u32::from(image.height())) {
+                        Vec::new()
+                    } else {
+                        match stage.encode_resize(width, height, None, None) {
+                            Some(Ok(frame)) => vec![ActiveStageOutput::ResponseFrame(frame)],
+                            Some(Err(e)) => {
+                                log::warn!("Redimensionnement RDP : {e}");
+                                Vec::new()
+                            }
+                            None => {
+                                log::info!("Redimensionnement RDP non pris en charge par ce serveur.");
+                                Vec::new()
+                            }
+                        }
+                    }
+                }
             },
             Some(ev) = clip_rx.recv() => {
                 let frame = match ev {
@@ -1139,6 +1171,52 @@ mod tests {
             }
         }
         assert!(frames > 0);
+        tx.send(Command::Close).unwrap();
+    }
+
+    /// Redimensionnement sans reconnexion (Display Control), contre xrdp 0.10 ou plus
+    /// (la 0.9 reçoit la demande mais ne change pas la taille) :
+    /// `cargo test -- --ignored rdp_live_resize`
+    #[tokio::test]
+    #[ignore]
+    async fn rdp_live_resize() {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let (etx, mut erx) = mpsc::unbounded_channel::<(u16, u16, bool)>();
+        let p = RdpParams {
+            host: "127.0.0.1".into(),
+            port: 3389,
+            username: "tester".into(),
+            password: "Test1234!".into(),
+            width: 1024,
+            height: 768,
+            known_fingerprint: None,
+            clipboard: false,
+            audio: false,
+            drives: false,
+            printers: false,
+        };
+        spawn(p, rx, move |e| {
+            let _ = etx.send(match e {
+                Event::Connected { width, height, .. } => (width, height, false),
+                Event::Frame(f) => (u16::from_le_bytes([f[0], f[1]]), u16::from_le_bytes([f[2], f[3]]), false),
+                Event::Closed(_) => (0, 0, true),
+            });
+        });
+        // Laisse le temps au serveur d'envoyer ses capacités Display Control.
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(8);
+        while let Ok(Some(e)) = tokio::time::timeout_at(deadline, erx.recv()).await {
+            assert!(!e.2, "session fermée");
+        }
+        tx.send(Command::Resize(1281, 720)).unwrap();
+        let mut resized = false;
+        while let Ok(Some(e)) = tokio::time::timeout(Duration::from_secs(10), erx.recv()).await {
+            assert!(!e.2, "session fermée");
+            if (e.0, e.1) == (1280, 720) {
+                resized = true;
+                break;
+            }
+        }
+        assert!(resized, "le bureau n'a pas pris la nouvelle taille");
         tx.send(Command::Close).unwrap();
     }
 

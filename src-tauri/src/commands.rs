@@ -826,6 +826,14 @@ pub fn rdp_input(
 }
 
 #[tauri::command]
+pub fn rdp_resize(state: State<AppState>, session_id: String, width: u16, height: u16) -> Res<()> {
+    let sessions = state.rdp_sessions.lock().map_err(|e| e.to_string())?;
+    let s = sessions.get(&session_id).ok_or("Session RDP fermée.")?;
+    s.send(rdp_embedded::Command::Resize(width, height))
+        .map_err(|_| "Session RDP fermée.".to_string())
+}
+
+#[tauri::command]
 pub fn rdp_close(state: State<AppState>, session_id: String) -> Res<()> {
     if let Some(s) = state
         .rdp_sessions

@@ -70,6 +70,7 @@ pub fn run() {
             commands::rdp_launch,
             commands::rdp_open,
             commands::rdp_input,
+            commands::rdp_resize,
             commands::rdp_close,
             commands::vnc_open,
             commands::list_credentials,

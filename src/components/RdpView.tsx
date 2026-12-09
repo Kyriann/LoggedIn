@@ -116,6 +116,21 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
       })
       .catch((err) => statusRef.current("error", errorMessage(err))), 0);
 
+    // L'onglet change de taille (fenêtre déplacée ou redimensionnée, arbre ou panneau
+    // masqué) : on demande au serveur la nouvelle résolution, une fois le geste terminé.
+    let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+    const observer = new ResizeObserver(() => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        const r = box.current?.getBoundingClientRect();
+        if (!session || !r || r.width < 50 || r.height < 50) return;
+        const w = Math.round(r.width);
+        const h = Math.round(r.height);
+        if (Math.abs(w - cv.width) > 2 || Math.abs(h - cv.height) > 2) api.rdpResize(session, w, h).catch(() => {});
+      }, 400);
+    });
+    observer.observe(box.current!);
+
     const pos = (e: MouseEvent) => {
       const r = cv.getBoundingClientRect();
       // Le canevas garde ses proportions (object-fit: contain).
@@ -166,6 +181,8 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
     return () => {
       disposed = true;
       clearTimeout(timer);
+      clearTimeout(resizeTimer);
+      observer.disconnect();
       readyRef.current?.(undefined);
       if (session) api.rdpClose(session);
       cv.removeEventListener("mousemove", move);
