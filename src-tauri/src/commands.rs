@@ -309,6 +309,9 @@ pub fn save_folder(state: State<AppState>, id: Option<String>, name: String, par
             if !v.data.folders.iter().any(|f| &f.id == p) {
                 return Err("Dossier parent introuvable.".into());
             }
+            if v.data.folder_depth(p) >= crate::model::FOLDER_MAX_DEPTH {
+                return Err(format!("Au plus {} niveaux de dossiers.", crate::model::FOLDER_MAX_DEPTH));
+            }
             if id.as_ref().is_some_and(|id| v.data.is_within(p, id)) {
                 return Err("Un dossier ne peut pas être rangé dans lui-même ni dans un de ses sous-dossiers.".into());
             }

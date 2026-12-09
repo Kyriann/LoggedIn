@@ -214,6 +214,10 @@ pub struct VaultData {
     pub history: Vec<LogEntry>,
 }
 
+/// Profondeur maximale des sous-dossiers : borne le coût des parcours face à
+/// un fichier importé ou un coffre modifié qui imbriquerait des milliers de dossiers.
+pub const FOLDER_MAX_DEPTH: usize = 32;
+
 /// Nombre maximal d'entrées gardées dans le journal.
 pub const HISTORY_MAX: usize = 1000;
 
@@ -361,7 +365,7 @@ impl VaultData {
         let mut cur = Some(parent.clone());
         let mut steps = 0;
         while let Some(id) = cur {
-            if id == f.id || steps > self.folders.len() {
+            if id == f.id || steps >= FOLDER_MAX_DEPTH {
                 return None;
             }
             cur = self.folders.iter().find(|x| x.id == id)?.parent_id.clone();
@@ -378,13 +382,27 @@ impl VaultData {
             if c == ancestor {
                 return true;
             }
-            if steps > self.folders.len() {
+            if steps > FOLDER_MAX_DEPTH {
                 return false;
             }
             cur = self.folders.iter().find(|f| f.id == c).and_then(|f| self.checked_parent(f));
             steps += 1;
         }
         false
+    }
+
+    /// Niveau d'un dossier (1 à la racine).
+    pub fn folder_depth(&self, id: &str) -> usize {
+        let mut depth = 0;
+        let mut cur = self.folders.iter().find(|f| f.id == id);
+        while let Some(f) = cur {
+            depth += 1;
+            if depth > FOLDER_MAX_DEPTH {
+                break;
+            }
+            cur = self.checked_parent(f).and_then(|p| self.folders.iter().find(|x| x.id == p));
+        }
+        depth
     }
 
     /// Chemin « Parent / Enfant » d'un dossier (export CSV).
@@ -394,7 +412,7 @@ impl VaultData {
         while let Some(c) = cur {
             let Some(f) = self.folders.iter().find(|f| f.id == c) else { break };
             names.push(f.name.clone());
-            if names.len() > self.folders.len() {
+            if names.len() > FOLDER_MAX_DEPTH {
                 break;
             }
             cur = self.checked_parent(f);
@@ -416,7 +434,7 @@ impl VaultData {
         let path = if path.iter().all(|p| p.trim().is_empty()) { &fallback[..] } else { path };
         let mut parent: Option<String> = None;
         let mut index = 0;
-        for name in path.iter().map(|p| p.trim()).filter(|p| !p.is_empty()) {
+        for name in path.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).take(FOLDER_MAX_DEPTH) {
             let found = self.folders.iter().position(|f| f.name.eq_ignore_ascii_case(name) && self.checked_parent(f) == parent);
             index = match found {
                 Some(i) => i,
@@ -756,5 +774,15 @@ mod tests {
         d.folders[0].parent_id = Some(id.clone());
         assert!(d.view().iter().any(|f| f.parent_id.is_none()));
         assert!(!d.folder_path(&id).is_empty());
+    }
+
+    #[test]
+    fn subfolder_depth_is_capped() {
+        let mut d = VaultData::default();
+        let deep: Vec<String> = (0..1000).map(|i| format!("n{i}")).collect();
+        let id = d.folder_mut_by_path(&deep).id.clone();
+        assert_eq!(d.folders.len(), FOLDER_MAX_DEPTH);
+        assert_eq!(d.folder_depth(&id), FOLDER_MAX_DEPTH);
+        assert!(d.view().iter().all(|f| f.parent_id.is_none() || d.folder_depth(&f.id) <= FOLDER_MAX_DEPTH));
     }
 }
