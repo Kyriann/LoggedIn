@@ -159,6 +159,8 @@ pub fn vault_lock(app: AppHandle, state: State<AppState>) -> Res<()> {
     {
         let _ = s.send(rdp_embedded::Command::Close);
     }
+    // Plus aucune session : la touche Windows revient au PC.
+    crate::keyhook::set_target(None);
     // Les fenêtres détachées se verrouillent aussi.
     let _ = tauri::Emitter::emit(&app, "vault-locked", ());
     Ok(())
@@ -768,14 +770,18 @@ pub fn rdp_resize(state: State<AppState>, session_id: String, width: u16, height
 /// La session RDP prend ou perd le focus clavier : elle reçoit alors la touche Windows.
 #[tauri::command]
 pub fn rdp_focus(state: State<AppState>, session_id: String, focused: bool) -> Res<()> {
-    let target = if focused {
-        let sessions = state.rdp_sessions.lock().map_err(|e| e.to_string())?;
-        sessions.get(&session_id).cloned()
-    } else {
-        None
-    };
-    log::info!("Session RDP {} : touche Windows {}", if focused { "au premier plan" } else { "en arrière-plan" }, if target.is_some() { "réservée à la session" } else { "rendue au PC" });
-    crate::keyhook::set_target(target);
+    let session = state.rdp_sessions.lock().map_err(|e| e.to_string())?.get(&session_id).cloned();
+    log::info!(
+        "Session RDP {} : touche Windows {}",
+        if focused { "au premier plan" } else { "en arrière-plan" },
+        if focused && session.is_some() { "réservée à la session" } else { "rendue au PC" }
+    );
+    match (focused, session) {
+        (true, Some(tx)) => crate::keyhook::set_target(Some(tx)),
+        // Une session qui perd le focus ne retire la touche Windows qu'à elle-même.
+        (false, Some(tx)) => crate::keyhook::release(&tx),
+        _ => crate::keyhook::set_target(None),
+    }
     Ok(())
 }
 
@@ -1081,6 +1087,16 @@ pub fn copy_secret(state: State<'_, AppState>, connection_id: String, what: Stri
     };
     let value = Zeroizing::new(value);
     let mut board = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+    // Sous Windows, le mot de passe est exclu de l'historique (Win+V) et de la
+    // synchronisation cloud du presse-papiers : l'effacer après 30 s ne suffirait pas.
+    #[cfg(windows)]
+    {
+        use arboard::SetExtWindows;
+        let set = board.set();
+        let set = if clear { set.exclude_from_monitoring() } else { set };
+        set.text(value.as_str()).map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(windows))]
     board.set_text(value.as_str()).map_err(|e| e.to_string())?;
     if clear {
         std::thread::spawn(move || {

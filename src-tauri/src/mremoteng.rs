@@ -14,12 +14,13 @@ use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use sha1::Sha1;
 
 use crate::{
-    model::{new_id, Connection, Protocol, VaultData},
+    model::{new_id, valid_host, Connection, Protocol, VaultData},
     transfer::ImportReport,
 };
 
 type MrngCipher = AesGcm<Aes256, U16>;
 pub const DEFAULT_PASSWORD: &str = "mR3m";
+const MAX_KDF_ITERATIONS: u32 = 1_000_000;
 
 fn derive(password: &str, salt: &[u8], iterations: u32) -> [u8; 32] {
     let mut key = [0u8; 32];
@@ -56,6 +57,11 @@ pub fn import(data: &mut VaultData, xml: &str, password: Option<&str>) -> Result
     let mut doc = roxmltree::Document::parse(&xml).map_err(|e| format!("XML invalide : {e}"))?;
     let root = doc.root_element();
     let iterations: u32 = root.attribute("KdfIterations").and_then(|v| v.parse().ok()).unwrap_or(1000);
+    // mRemoteNG propose 1 000 à 50 000 itérations : au-delà, un fichier piégé
+    // bloquerait LoggedIn pendant des heures (calcul refait pour chaque mot de passe).
+    if !(1..=MAX_KDF_ITERATIONS).contains(&iterations) {
+        return Err(format!("Fichier mRemoteNG invalide : {iterations} itérations (maximum {MAX_KDF_ITERATIONS})."));
+    }
 
     // Vérifie le mot de passe grâce à l'attribut « Protected ».
     if let Some(protected) = root.attribute("Protected")
@@ -93,7 +99,7 @@ fn walk(node: roxmltree::Node, path: &mut Vec<String>, data: &mut VaultData, pw:
             path.pop();
             continue;
         }
-        let (Some(host), Some(protocol)) = (attr("Hostname"), attr("Protocol").and_then(|p| Protocol::parse(&p))) else {
+        let (Some(host), Some(protocol)) = (attr("Hostname").filter(|h| valid_host(h)), attr("Protocol").and_then(|p| Protocol::parse(&p))) else {
             report.skipped += 1;
             continue;
         };
@@ -163,6 +169,12 @@ mod tests {
         assert_eq!(prod.connections[0].password.as_deref(), Some("S3cret!"));
         let linux = d.folders.iter().find(|f| f.name == "Production / Linux").unwrap();
         assert_eq!(linux.connections[0].protocol, Protocol::Ssh);
+    }
+
+    #[test]
+    fn refuses_absurd_kdf_iterations() {
+        let xml = sample(DEFAULT_PASSWORD).replace(r#"KdfIterations="1000""#, r#"KdfIterations="4000000000""#);
+        assert!(import(&mut VaultData::default(), &xml, None).is_err());
     }
 
     #[test]

@@ -82,7 +82,7 @@ fn err(context: &str, e: impl std::fmt::Display) -> String {
 }
 
 /// Nettoie un identifiant à plusieurs préfixes, par exemple
-/// `ADCGROUPE\\adcgroupe.local\\adm-k.villette` : on garde le nom de compte et le
+/// `CORP\\corp.example\\adm-jdupont` : on garde le nom de compte et le
 /// préfixe le plus précis (le nom DNS du domaine s'il y en a un).
 fn clean_user(user: &str) -> String {
     let parts: Vec<&str> = user.trim().split('\\').filter(|p| !p.is_empty()).collect();
@@ -1107,15 +1107,15 @@ mod tests {
         );
         assert_eq!(split_user("admin"), ("admin".into(), None));
         assert_eq!(
-            split_user("ADCGROUPE\\adcgroupe.local\\adm-k.villette"),
-            ("adm-k.villette".into(), Some("adcgroupe.local".into()))
+            split_user("CORP\\corp.example\\adm-jdupont"),
+            ("adm-jdupont".into(), Some("corp.example".into()))
         );
-        assert_eq!(kerberos_realm("ADCGROUPE\\adcgroupe.local\\adm-k.villette").as_deref(), Some("adcgroupe.local"));
+        assert_eq!(kerberos_realm("CORP\\corp.example\\adm-jdupont").as_deref(), Some("corp.example"));
     }
 
     #[test]
     fn realms() {
-        assert_eq!(kerberos_realm("adcgroupe.local\\adm-k.villette").as_deref(), Some("adcgroupe.local"));
+        assert_eq!(kerberos_realm("corp.example\\adm-jdupont").as_deref(), Some("corp.example"));
         assert_eq!(kerberos_realm("adm@corp.example").as_deref(), Some("corp.example"));
         assert_eq!(kerberos_realm("admin"), None);
     }

@@ -46,7 +46,8 @@ impl Protocol {
 }
 
 /// Connexion telle que stockée dans le coffre (mot de passe inclus).
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+/// Son `Debug` masque les secrets : rien ne doit finir en clair dans un journal.
+#[derive(Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Connection {
     pub id: String,
@@ -92,7 +93,8 @@ pub struct Tunnel {
 }
 
 /// Identifiants partagés : un même compte réutilisé par plusieurs connexions.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+/// Son `Debug` masque les secrets.
+#[derive(Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Credential {
     pub id: String,
@@ -103,6 +105,40 @@ pub struct Credential {
     pub password: Option<String>,
     #[serde(default)]
     pub private_key: Option<String>,
+}
+
+/// Remplace un secret par une mention, pour `Debug`.
+fn masked(secret: &Option<String>) -> &'static str {
+    if secret.is_some() { "Some(<masqué>)" } else { "None" }
+}
+
+impl std::fmt::Debug for Credential {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Credential")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("username", &self.username)
+            .field("password", &format_args!("{}", masked(&self.password)))
+            .field("private_key", &format_args!("{}", masked(&self.private_key)))
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for Connection {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Connection")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("protocol", &self.protocol)
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("username", &self.username)
+            .field("password", &format_args!("{}", masked(&self.password)))
+            .field("private_key", &format_args!("{}", masked(&self.private_key)))
+            .field("credential_id", &self.credential_id)
+            .field("jump_id", &self.jump_id)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Drop for Credential {
@@ -127,7 +163,8 @@ pub struct CredentialView {
     pub used_by: usize,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+/// Pas de `Debug` : mot de passe en clair.
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CredentialInput {
     pub id: Option<String>,
@@ -352,8 +389,8 @@ impl VaultData {
     }
 }
 
-/// Données envoyées par le formulaire de l'interface.
-#[derive(Debug, Clone, Deserialize)]
+/// Données envoyées par le formulaire de l'interface (pas de `Debug` : mot de passe en clair).
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionInput {
     pub id: Option<String>,
@@ -391,6 +428,12 @@ pub fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
+/// Un hôte valide n'est pas vide et ne contient ni espace ni caractère de contrôle
+/// (il finit dans un fichier .rdp, une adresse ou des arguments).
+pub fn valid_host(host: &str) -> bool {
+    !host.is_empty() && !host.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
 pub fn non_empty(s: Option<String>) -> Option<String> {
     s.map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
 }
@@ -403,8 +446,7 @@ impl VaultData {
         if name.is_empty() || host.is_empty() {
             return Err("Le nom et l'hôte sont obligatoires.".into());
         }
-        // Un hôte ne contient ni espace ni caractère de contrôle (fichiers .rdp, arguments).
-        if host.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        if !valid_host(&host) {
             return Err("L'hôte ne doit pas contenir d'espace.".into());
         }
         if !self.folders.iter().any(|f| f.id == input.folder_id) {
@@ -477,6 +519,13 @@ impl VaultData {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn debug_hides_secrets() {
+        let k = Credential { id: "k".into(), name: "admin".into(), username: Some("root".into()), password: Some("S3cr3t!".into()), private_key: Some("CLE".into()) };
+        let text = format!("{k:?}");
+        assert!(text.contains("root") && !text.contains("S3cr3t!") && !text.contains("CLE"));
+    }
 
     #[test]
     fn shared_credentials_are_applied() {

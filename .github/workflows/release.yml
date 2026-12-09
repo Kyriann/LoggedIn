@@ -24,6 +24,8 @@ jobs:
         run: |
           git clone --depth 1 --branch "$BRANCH" \
             "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
+          # Le jeton (droit d'écriture) ne reste pas dans .git/config pour les étapes suivantes.
+          git remote set-url origin "https://github.com/${{ github.repository }}.git"
       # Arrêt immédiat si cette version est déjà publiée (au lieu d'échouer après la compilation).
       - name: Vérifier que la version est nouvelle
         shell: bash
@@ -39,16 +41,20 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
+      # Rust installé avec rustup (déjà présent sur le runner) plutôt qu'avec une action
+      # tierce, et sans cache partagé : la version publiée est compilée de zéro.
+      - name: Rust stable
+        shell: bash
+        run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: npm ci
-      - name: Build installeur signé
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npx tauri build --bundles nsis
+      # La clé de signature des mises à jour n'est PAS donnée à la compilation :
+      # les scripts de build des centaines de dépendances (npm, crates) ne la voient
+      # jamais. L'installeur est signé ensuite, dans une étape à part.
+      - name: Build installeur
+        shell: bash
+        run: |
+          echo '{"bundle":{"createUpdaterArtifacts":false}}' > "$RUNNER_TEMP/sans-cle.json"
+          npx tauri build --bundles nsis --config "$RUNNER_TEMP/sans-cle.json"
       # Signature Authenticode par SignPath Foundation (supprime l'alerte SmartScreen).
       # Inactive tant que la variable SIGNPATH_ORGANIZATION_ID n'est pas définie
       # (Settings > Secrets and variables > Actions > Variables), avec le secret
@@ -83,20 +89,24 @@ jobs:
       - name: Remplacer par l'installeur signé
         if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
         shell: bash
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           dir=src-tauri/target/release/bundle/nsis
           signed=$(ls signed/*-setup.exe | head -1)
           exe=$(ls "$dir"/*-setup.exe | head -1)
           cp "$signed" "$exe"
-          # La signature Authenticode modifie le fichier : on refait la signature
-          # de mise à jour (.sig) sur l'installeur final.
+          powershell -NoProfile -Command "\$s = Get-AuthenticodeSignature '$exe'; if (\$s.Status -ne 'Valid') { throw \"Signature Authenticode invalide : \$(\$s.Status)\" }"
+      # Signature de mise à jour (.sig, minisign) sur l'installeur final, après
+      # l'éventuelle signature Authenticode qui modifie le fichier.
+      - name: Signer la mise à jour
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          exe=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe | head -1)
           rm -f "$exe.sig"
           npx tauri signer sign "$exe"
           test -s "$exe.sig"
-          powershell -NoProfile -Command "\$s = Get-AuthenticodeSignature '$exe'; if (\$s.Status -ne 'Valid') { throw \"Signature Authenticode invalide : \$(\$s.Status)\" }"
       - name: Publier la version
         shell: bash
         env:
