@@ -88,10 +88,11 @@ pub fn export(data: &VaultData, format: Format, include_passwords: bool) -> Resu
                 .map_err(|e| e.to_string())?;
             let resolver = VaultData { folders: vec![], known_hosts: Default::default(), credentials, snippets: vec![], history: vec![] };
             for f in &folders {
+                let path = data.folder_path(&f.id);
                 for c in &f.connections {
                     let c = &resolver.resolved(c);
                     w.write_record([
-                        f.name.as_str(),
+                        path.as_str(),
                         &c.name,
                         &format!("{:?}", c.protocol).to_uppercase(),
                         &c.host,
@@ -144,8 +145,24 @@ fn import_json(data: &mut VaultData, content: &str) -> Result<ImportReport, Stri
         .flat_map(|f| f.connections.iter())
         .map(|c| (c.id.clone(), new_id()))
         .collect();
+    // Chemin de chaque dossier du fichier, pour recréer les sous-dossiers.
+    let source = VaultData { folders: parsed.folders.clone(), ..Default::default() };
+    let paths: HashMap<String, Vec<String>> = parsed
+        .folders
+        .iter()
+        .map(|f| {
+            let mut names = Vec::new();
+            let mut cur = Some(f.clone());
+            while let Some(x) = cur {
+                names.push(x.name.clone());
+                cur = source.checked_parent(&x).and_then(|p| source.folders.iter().find(|y| y.id == p).cloned());
+            }
+            names.reverse();
+            (f.id.clone(), names)
+        })
+        .collect();
     for f in parsed.folders {
-        let target = data.folder_mut_by_name(&f.name);
+        let target = data.folder_mut_by_path(&paths[&f.id]);
         for c in &f.connections {
             // Même contrôle que la fiche : un fichier piégé ne doit pas glisser
             // un hôte avec espaces ou sauts de ligne.
@@ -387,5 +404,21 @@ mod tests {
         assert_eq!(r, ImportReport { imported: 6, skipped: 0 });
         let protos: Vec<_> = dst.folders[0].connections.iter().map(|c| c.protocol).collect();
         assert_eq!(protos, [Protocol::Rdp, Protocol::Ssh, Protocol::Vnc, Protocol::Web, Protocol::Telnet, Protocol::Serial]);
+    }
+
+    #[test]
+    fn subfolders_survive_json_and_csv() {
+        let mut src = sample();
+        let mut c = src.folders[0].connections[0].clone();
+        c.id = "2".into();
+        src.folder_mut_by_name("Prod / Linux").connections.push(c);
+        for format in [Format::Json, Format::Csv] {
+            let mut dst = VaultData::default();
+            import(&mut dst, format, &export(&src, format, false).unwrap(), None).unwrap();
+            let prod = dst.folders.iter().find(|f| f.name == "Prod").unwrap();
+            let linux = dst.folders.iter().find(|f| f.name == "Linux").unwrap();
+            assert_eq!(linux.parent_id.as_deref(), Some(prod.id.as_str()), "{format:?}");
+            assert_eq!(linux.connections.len(), 1);
+        }
     }
 }

@@ -75,6 +75,8 @@ export interface SftpListing {
 export interface Folder {
   id: string;
   name: string;
+  /** Dossier parent (sous-dossier) ; absent ou null à la racine. */
+  parentId?: string | null;
   connections: Connection[];
 }
 

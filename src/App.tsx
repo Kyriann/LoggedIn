@@ -10,6 +10,7 @@ import { ProtocolBadge } from "./components/ProtocolBadge";
 import { VaultGate } from "./components/VaultGate";
 import { ConnectionDialog } from "./components/ConnectionDialog";
 import { FolderDialog } from "./components/FolderDialog";
+import { folderPath } from "./folders";
 import { VaultPanel } from "./components/VaultPanel";
 import { CredentialsDialog } from "./components/CredentialsDialog";
 import { SnippetsDialog } from "./components/SnippetsDialog";
@@ -29,7 +30,7 @@ const RECENTS_KEY = "loggedin.recents";
 
 type Dialog =
   | { kind: "connection"; connection?: Connection; folderId?: string }
-  | { kind: "folder"; folder?: Folder }
+  | { kind: "folder"; folder?: Folder; parentId?: string }
   | { kind: "vault" }
   | { kind: "credentials" }
   | { kind: "snippets" }
@@ -378,6 +379,15 @@ export default function App() {
     }
   };
 
+  const moveFolder = async (f: Folder, parentId: string | null) => {
+    try {
+      await api.saveFolder(f.id, f.name, parentId);
+      await refresh();
+    } catch (e) {
+      notify(errorMessage(e));
+    }
+  };
+
   const deleteFolder = async (f: Folder) => {
     try {
       await api.deleteFolder(f.id);
@@ -442,7 +452,8 @@ export default function App() {
           onToggleFavorite={toggleFavorite}
           onMove={moveConnection}
           onNewConnection={(folderId) => setDialog({ kind: "connection", folderId })}
-          onNewFolder={() => setDialog({ kind: "folder" })}
+          onNewFolder={(parentId) => setDialog({ kind: "folder", parentId })}
+          onMoveFolder={moveFolder}
           onRenameFolder={(folder) => setDialog({ kind: "folder", folder })}
           onDeleteFolder={deleteFolder}
         />
@@ -542,7 +553,7 @@ export default function App() {
             {infoConn && showInfo && (
               <InfoPanel
                 connection={infoConn}
-                folderName={infoFolder?.name}
+                folderName={infoFolder && folderPath(folders, infoFolder.id)}
                 onConnect={tabIds.includes(infoConn.id) ? undefined : () => connect(infoConn)}
                 onEdit={() => setDialog({ kind: "connection", connection: infoConn, folderId: infoFolder?.id })}
                 onDelete={() => deleteConnection(infoConn)}
@@ -592,7 +603,7 @@ export default function App() {
         />
       )}
       {dialog?.kind === "folder" && (
-        <FolderDialog folder={dialog.folder} onClose={() => setDialog(null)} onSaved={saved(dialog.folder ? tr("Dossier renommé.") : tr("Dossier créé."))} />
+        <FolderDialog folders={folders} folder={dialog.folder} parentId={dialog.parentId} onClose={() => setDialog(null)} onSaved={saved(dialog.folder ? tr("Dossier enregistré.") : tr("Dossier créé."))} />
       )}
       {dialog?.kind === "vault" && (
         <VaultPanel connectionCount={all.length} onClose={() => setDialog(null)} onChanged={refresh} onLock={lock} notify={notify} />

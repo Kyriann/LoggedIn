@@ -217,6 +217,7 @@ mod tests {
             folders: vec![Folder {
                 id: "f".into(),
                 name: "Prod".into(),
+                parent_id: None,
                 connections: vec![Connection {
                     favorite: false,
                     tunnels: Vec::new(),

@@ -1,8 +1,9 @@
-import { Clock, FolderPlus, Pencil, Play, Plus, Star, Trash2 } from "lucide-react";
+import { Clock, FolderInput, FolderPlus, Pencil, Play, Plus, Star, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Connection, Folder } from "../types";
 import { ProtocolBadge } from "./ProtocolBadge";
 import { tr } from "../i18n";
+import { childFolders, folderPath, isWithin, totalConnections } from "../folders";
 
 interface Props {
   /** Arbre masqué (Ctrl+B) : il reste monté pour garder la recherche et les dossiers repliés. */
@@ -19,12 +20,16 @@ interface Props {
   onToggleFavorite: (c: Connection) => void;
   onMove: (id: string, folderId: string, beforeId?: string) => void;
   onNewConnection: (folderId?: string) => void;
-  onNewFolder: () => void;
+  onNewFolder: (parentId?: string) => void;
+  /** Range un dossier dans un autre (null : à la racine). */
+  onMoveFolder: (f: Folder, parentId: string | null) => void;
   onRenameFolder: (f: Folder) => void;
   onDeleteFolder: (f: Folder) => void;
 }
 
 interface Drag {
+  /** Connexion ou dossier déplacé. */
+  kind: "conn" | "folder";
   id: string;
   name: string;
   startX: number;
@@ -32,6 +37,7 @@ interface Drag {
   x: number;
   y: number;
   active: boolean;
+  /** Dossier visé ; "" pour la racine (dossier déplacé seulement). */
   folderId?: string;
   beforeId?: string;
 }
@@ -60,8 +66,9 @@ export function Sidebar(props: Props) {
     return folders
       .map((f) => ({
         ...f,
+        name: folderPath(folders, f.id),
         connections: f.connections.filter((c) =>
-          [c.name, c.host, c.protocol, c.description ?? "", f.name].some((v) => v.toLowerCase().includes(q)),
+          [c.name, c.host, c.protocol, c.description ?? "", folderPath(folders, f.id)].some((v) => v.toLowerCase().includes(q)),
         ),
       }))
       .filter((f) => f.connections.length > 0);
@@ -89,7 +96,11 @@ export function Sidebar(props: Props) {
         const node = el?.closest<HTMLElement>("[data-conn-id]");
         const folder = el?.closest<HTMLElement>("[data-folder-id]");
         folderId = folder?.dataset.folderId;
-        if (node && node.dataset.connId !== d.id) {
+        if (d.kind === "folder") {
+          // Un dossier ne se range ni dans lui-même ni dans un de ses sous-dossiers.
+          if (folderId && isWithin(folders, folderId, d.id)) folderId = undefined;
+          else if (!folderId && el?.closest(".tree")) folderId = "";
+        } else if (node && node.dataset.connId !== d.id) {
           const r = node.getBoundingClientRect();
           const after = e.clientY > r.top + r.height / 2;
           const list = folders.find((f) => f.id === folderId)?.connections ?? [];
@@ -109,7 +120,12 @@ export function Sidebar(props: Props) {
       if (d?.active) {
         justDropped.current = true;
         setTimeout(() => (justDropped.current = false), 0);
-        if (d.folderId) onMove(d.id, d.folderId, d.beforeId);
+        if (d.kind === "conn" && d.folderId) onMove(d.id, d.folderId, d.beforeId);
+        if (d.kind === "folder" && d.folderId !== undefined) {
+          const f = folders.find((x) => x.id === d.id);
+          const parent = d.folderId || null;
+          if (f && (f.parentId ?? null) !== parent) props.onMoveFolder(f, parent);
+        }
       }
     };
     window.addEventListener("mousemove", move);
@@ -123,9 +139,49 @@ export function Sidebar(props: Props) {
   const startDrag = (e: React.MouseEvent, c: Connection) => {
     if (e.button !== 0 || query) return;
     e.preventDefault();
-    const d = { id: c.id, name: c.name, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, active: false };
+    const d: Drag = { kind: "conn", id: c.id, name: c.name, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, active: false };
     dragRef.current = d;
     setDrag(d);
+  };
+
+  const startFolderDrag = (e: React.MouseEvent, f: Folder) => {
+    if (e.button !== 0 || query) return;
+    e.preventDefault();
+    const d: Drag = { kind: "folder", id: f.id, name: f.name, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, active: false };
+    dragRef.current = d;
+    setDrag(d);
+  };
+
+  const folderBlock = (f: Folder, nested: boolean) => {
+    const isCollapsed = collapsed.has(f.id) && !query;
+    const dropHere = drag?.active && drag.folderId === f.id;
+    const children = nested ? childFolders(folders, f.id) : [];
+    const count = nested ? totalConnections(folders, f.id) : f.connections.length;
+    return (
+      <div key={f.id} data-folder-id={f.id} className={`folder-block${dropHere ? " drop-target" : ""}${drag?.active && drag.kind === "folder" && drag.id === f.id ? " dragging" : ""}`}>
+        <div className="folder" onMouseDown={(e) => startFolderDrag(e, f)}>
+          <button className="folder-toggle" onClick={() => !justDropped.current && toggle(f.id)}>
+            <span className="chevron">{isCollapsed ? "▸" : "▾"}</span>
+            {f.name}
+          </button>
+          <span className="folder-tools" onMouseDown={(e) => e.stopPropagation()}>
+            {f.connections.length > 0 && (
+              <button title={tr("Se connecter à tout le dossier")} onClick={() => onConnectAll(f)}><Play size={12} /></button>
+            )}
+            <button title={tr("Ajouter une connexion ici")} onClick={() => props.onNewConnection(f.id)}><Plus size={13} /></button>
+            <button title={tr("Nouveau sous-dossier")} onClick={() => props.onNewFolder(f.id)}><FolderPlus size={12} /></button>
+            <button title={tr("Renommer ou déplacer")} onClick={() => props.onRenameFolder(f)}><Pencil size={12} /></button>
+            <button title={tr("Supprimer le dossier")} onClick={() => props.onDeleteFolder(f)}><Trash2 size={12} /></button>
+          </span>
+          <span className="count">{count}</span>
+        </div>
+        {!isCollapsed && children.length > 0 && <div className="folder-children">{children.map((c) => folderBlock(c, true))}</div>}
+        {!isCollapsed && f.connections.map((c) => node(c, { draggable: true }))}
+        {!isCollapsed && f.connections.length === 0 && children.length === 0 && !query && (
+          <button className="node empty-node" onClick={() => props.onNewConnection(f.id)}>{tr("Dossier vide · ajouter une connexion")}</button>
+        )}
+      </div>
+    );
   };
 
   const node = (c: Connection, opts: { draggable: boolean; indent?: boolean }) => {
@@ -183,7 +239,7 @@ export function Sidebar(props: Props) {
       <header className="sidebar-head">
         <span>{tr("CONNEXIONS")}</span>
         <span>
-          <button className="icon-btn" title={tr("Nouveau dossier")} onClick={props.onNewFolder}><FolderPlus size={15} /></button>
+          <button className="icon-btn" title={tr("Nouveau dossier")} onClick={() => props.onNewFolder()}><FolderPlus size={15} /></button>
           <button className="icon-btn" title={tr("Nouvelle connexion")} onClick={() => props.onNewConnection()}><Plus size={15} /></button>
         </span>
       </header>
@@ -201,38 +257,15 @@ export function Sidebar(props: Props) {
             {recents.map((c) => node(c, { draggable: false }))}
           </section>
         )}
-        {filtered.map((f) => {
-          const isCollapsed = collapsed.has(f.id) && !query;
-          const dropHere = drag?.active && drag.folderId === f.id;
-          return (
-            <div key={f.id} data-folder-id={f.id} className={`folder-block${dropHere ? " drop-target" : ""}`}>
-              <div className="folder">
-                <button className="folder-toggle" onClick={() => toggle(f.id)}>
-                  <span className="chevron">{isCollapsed ? "▸" : "▾"}</span>
-                  {f.name}
-                </button>
-                <span className="folder-tools">
-                  {f.connections.length > 0 && (
-                    <button title={tr("Se connecter à tout le dossier")} onClick={() => onConnectAll(f)}><Play size={12} /></button>
-                  )}
-                  <button title={tr("Ajouter une connexion ici")} onClick={() => props.onNewConnection(f.id)}><Plus size={13} /></button>
-                  <button title={tr("Renommer")} onClick={() => props.onRenameFolder(f)}><Pencil size={12} /></button>
-                  <button title={tr("Supprimer le dossier")} onClick={() => props.onDeleteFolder(f)}><Trash2 size={12} /></button>
-                </span>
-                <span className="count">{f.connections.length}</span>
-              </div>
-              {!isCollapsed && f.connections.map((c) => node(c, { draggable: true }))}
-              {!isCollapsed && f.connections.length === 0 && !query && (
-                <button className="node empty-node" onClick={() => props.onNewConnection(f.id)}>{tr("Dossier vide · ajouter une connexion")}</button>
-              )}
-            </div>
-          );
-        })}
+        {query ? filtered.map((f) => folderBlock(f, false)) : childFolders(folders, null).map((f) => folderBlock(f, true))}
+        {drag?.active && drag.kind === "folder" && (
+          <div className={`root-drop${drag.folderId === "" ? " drop-target" : ""}`}><FolderInput size={13} /> {tr("Déposer ici pour mettre à la racine")}</div>
+        )}
         {filtered.length === 0 && query && <p className="empty">{tr("Aucune connexion ne correspond.")}</p>}
       </nav>
       {drag?.active && (
         <div className="drag-ghost" style={{ left: drag.x + 12, top: drag.y + 8 }}>
-          {byId.get(drag.id) && <ProtocolBadge protocol={byId.get(drag.id)!.protocol} />}
+          {drag.kind === "conn" && byId.get(drag.id) && <ProtocolBadge protocol={byId.get(drag.id)!.protocol} />}
           {drag.name}
         </div>
       )}
