@@ -16,6 +16,7 @@ import { SnippetsDialog } from "./components/SnippetsDialog";
 import { HistoryDialog } from "./components/HistoryDialog";
 import { DiscoverDialog } from "./components/DiscoverDialog";
 import { APP_VERSION, checkForUpdate, type UpdateInfo } from "./updater";
+import { UpdateDialog } from "./components/UpdateDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Logo } from "./components/Logo";
 import { tr } from "./i18n";
@@ -77,10 +78,21 @@ export default function App() {
 
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const [updating, setUpdating] = useState<number | null | undefined>(undefined);
+  /** Fenêtre « mise à jour disponible » proposée au démarrage. */
+  const [updatePrompt, setUpdatePrompt] = useState(false);
   useEffect(() => {
     if (!settings.autoUpdate || DETACHED) return;
     // Vérification discrète quelques secondes après le lancement.
-    const t = setTimeout(() => checkForUpdate().then(setUpdate).catch(() => {}), 4000);
+    const t = setTimeout(
+      () =>
+        checkForUpdate()
+          .then((u) => {
+            setUpdate(u);
+            setUpdatePrompt(!!u);
+          })
+          .catch(() => {}),
+      4000,
+    );
     return () => clearTimeout(t);
   }, [settings.autoUpdate]);
   const installUpdate = async () => {
@@ -90,6 +102,7 @@ export default function App() {
       await update.install(setUpdating);
     } catch (e) {
       setUpdating(undefined);
+      setUpdatePrompt(false);
       notify(tr("Mise à jour impossible : {e}", { e: errorMessage(e) }));
     }
   };
@@ -513,7 +526,7 @@ export default function App() {
                 pane={splitId ? (t.id === splitId ? "split" : t.id === activeId ? "main" : undefined) : undefined}
                 focused={!splitId || (t.id === splitId ? focusedPane === "split" : focusedPane === "main")}
                 onFocusPane={() => splitId && setFocusedPane(t.id === splitId ? "split" : "main")}
-                covered={!!dialog || paletteOpen}
+                covered={!!dialog || paletteOpen || (updatePrompt && !!update)}
                 startSignal={startSignals[t.id] ?? 0}
                 settings={settings}
                 onStatus={(st) => (live.current[t.id] = st)}
@@ -608,6 +621,9 @@ export default function App() {
       )}
       {dialog?.kind === "snippets" && <SnippetsDialog onClose={() => setDialog(null)} onChanged={() => setSnippetsVersion((v) => v + 1)} />}
       {dialog?.kind === "credentials" && <CredentialsDialog onClose={() => setDialog(null)} onChanged={refresh} notify={notify} />}
+      {updatePrompt && update && (
+        <UpdateDialog update={update} progress={updating} onInstall={installUpdate} onLater={() => setUpdatePrompt(false)} />
+      )}
       {dialog?.kind === "settings" && <SettingsDialog settings={settings} onChange={updateSettings} onClose={() => setDialog(null)} notify={notify} />}
       {toast && <div className="toast">{toast}</div>}
     </div>
