@@ -24,6 +24,15 @@ Merci de ne pas ouvrir d'issue publique : utilisez **Security > Report a vulnera
 | Interface | CSP stricte (aucun script externe ni inline), aucun rendu HTML de données. |
 | Mises à jour | Signées (minisign) et vérifiées avant installation. |
 
+### Audit du 9 décembre 2026
+Relecture des ajouts v0.6.x, de l'import/export, du coffre, des protocoles et du workflow de publication. `cargo audit` et `npm audit` : rien de nouveau.
+
+**Corrigé** : une fuite de données sensibles dans l'export, un durcissement de la chaîne de publication des mises à jour, la protection des mots de passe copiés, la validation des fichiers d'import et quelques points de défense en profondeur. Mettez à jour vers la prochaine version.
+
+**Risques connus (acceptés)**
+- Presse-papiers RDP partagé : comme avec mstsc, le serveur peut lire ce que vous copiez sur le PC pendant la session. Désactivez le partage du presse-papiers pour un serveur peu fiable.
+- Partage des lecteurs (désactivé par défaut) : quand il est activé, tous les lecteurs du PC sont visibles par le serveur.
+
 ### Audit du 8 décembre 2026
 Relecture du code Rust et de l'interface, `cargo audit`, `npm audit`, recherche de secrets dans tout l'historique git.
 
@@ -69,6 +78,15 @@ Please do not open a public issue: use **Security > Report a vulnerability** on 
 | Connection log | Stored inside the encrypted vault. |
 | UI | Strict CSP (no external or inline scripts), no HTML rendering of data. |
 | Updates | Signed (minisign) and verified before install. |
+
+### Audit of December 9, 2026
+Review of the v0.6.x additions, import/export, vault, protocols and the release workflow. `cargo audit` and `npm audit`: nothing new.
+
+**Fixed**: a sensitive data leak in export, hardening of the update release pipeline, protection of copied passwords, import file validation and a few defense-in-depth items. Update to the next release.
+
+**Known, accepted risks**
+- Shared RDP clipboard: as with mstsc, the server can read what you copy on the PC during the session. Turn clipboard sharing off for an untrusted server.
+- Drive sharing (off by default): when on, all the PC's drives are visible to the server.
 
 ### Audit of December 8, 2026
 Review of the Rust core and UI, `cargo audit`, `npm audit`, secret scan of the whole git history.

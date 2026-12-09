@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use std::collections::HashMap;
 
-use crate::model::{new_id, non_empty, Connection, Credential, Folder, Protocol, VaultData};
+use crate::model::{new_id, non_empty, valid_host, Connection, Credential, Folder, Protocol, VaultData};
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -53,6 +53,8 @@ fn without_passwords(data: &VaultData) -> Vec<Folder> {
     let mut folders = data.folders.clone();
     for c in folders.iter_mut().flat_map(|f| f.connections.iter_mut()) {
         c.password = None;
+        // Une clé privée SSH est un secret au même titre qu'un mot de passe.
+        c.private_key = None;
     }
     folders
 }
@@ -134,12 +136,27 @@ fn import_json(data: &mut VaultData, content: &str) -> Result<ImportReport, Stri
         k.id = id;
         data.credentials.push(k);
     }
+    // Nouveaux identifiants pour les connexions, pour garder les liens vers les bastions.
+    let ids: HashMap<String, String> = parsed
+        .folders
+        .iter()
+        .flat_map(|f| f.connections.iter())
+        .map(|c| (c.id.clone(), new_id()))
+        .collect();
     for f in parsed.folders {
         let target = data.folder_mut_by_name(&f.name);
         for c in &f.connections {
+            // Même contrôle que la fiche : un fichier piégé ne doit pas glisser
+            // un hôte avec espaces ou sauts de ligne.
+            if !valid_host(c.host.trim()) {
+                report.skipped += 1;
+                continue;
+            }
             let mut c = c.clone();
-            c.id = new_id();
+            c.host = c.host.trim().to_string();
+            c.id = ids.get(&c.id).cloned().unwrap_or_else(new_id);
             c.credential_id = c.credential_id.take().and_then(|id| remap.get(&id).cloned());
+            c.jump_id = c.jump_id.take().and_then(|id| ids.get(&id).cloned());
             target.connections.push(c);
             report.imported += 1;
         }
@@ -167,7 +184,7 @@ fn import_csv(data: &mut VaultData, content: &str) -> Result<ImportReport, Strin
     for rec in r.records() {
         let rec = rec.map_err(|e| e.to_string())?;
         let get = |i: Option<usize>| non_empty(i.and_then(|i| rec.get(i)).map(str::to_string));
-        let (Some(host), Some(protocol)) = (get(Some(c_host)), get(c_proto).and_then(|p| Protocol::parse(&p))) else {
+        let (Some(host), Some(protocol)) = (get(Some(c_host)).filter(|h| valid_host(h)), get(c_proto).and_then(|p| Protocol::parse(&p))) else {
             report.skipped += 1;
             continue;
         };
@@ -234,6 +251,38 @@ mod tests {
 
         let without = export(&src, Format::Json, false).unwrap();
         assert!(!without.contains("pw;"));
+    }
+
+    #[test]
+    fn export_without_passwords_drops_private_keys() {
+        let mut src = sample();
+        src.folders[0].connections[0].private_key = Some("-----BEGIN OPENSSH PRIVATE KEY-----secret".into());
+        let without = export(&src, Format::Json, false).unwrap();
+        assert!(!without.contains("PRIVATE KEY"), "la clé privée ne doit pas sortir sans les mots de passe");
+        let with = export(&src, Format::Json, true).unwrap();
+        assert!(with.contains("PRIVATE KEY"));
+    }
+
+    #[test]
+    fn json_import_checks_hosts_and_keeps_jump_hosts() {
+        let json = r#"{"folders":[{"id":"f","name":"Prod","connections":[
+            {"id":"b","name":"bastion","protocol":"ssh","host":"10.0.0.1","port":22},
+            {"id":"c","name":"cible","protocol":"ssh","host":"10.0.0.2","port":22,"jumpId":"b"},
+            {"id":"x","name":"piège","protocol":"rdp","host":"10.0.0.3\r\ndrivestoredirect:s:*","port":3389}
+        ]}]}"#;
+        let mut d = VaultData::default();
+        let r = import(&mut d, Format::Json, json, None).unwrap();
+        assert_eq!(r, ImportReport { imported: 2, skipped: 1 });
+        let list = &d.folders[0].connections;
+        assert_eq!(list[1].jump_id.as_deref(), Some(list[0].id.as_str()));
+        assert_ne!(list[0].id, "b");
+    }
+
+    #[test]
+    fn csv_import_skips_bad_hosts() {
+        let mut d = VaultData::default();
+        let r = import(&mut d, Format::Csv, "name;host;protocol\nok;1.2.3.4;ssh\nko;\"1.2.3.4 /admin\";rdp\n", None).unwrap();
+        assert_eq!(r, ImportReport { imported: 1, skipped: 1 });
     }
 
     #[test]
