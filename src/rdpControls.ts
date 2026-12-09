@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 /** Actions d'une session RDP ouverte, affichées dans le panneau d'informations. */
 export interface RdpControls {
   ctrlAltDel: () => void;
-  openExternal: () => void;
+  openExternal: () => Promise<void>;
 }
 
 const controls = new Map<string, RdpControls>();
