@@ -109,6 +109,7 @@ npm install
 npm run tauri dev     # application de bureau
 npm run dev           # interface seule dans le navigateur, avec données de démo
 npm run tauri build   # installeur
+npm test              # tests de l'interface (Vitest)
 cd src-tauri && cargo test                 # tests unitaires
 cargo test -- --ignored live               # tests contre de vrais serveurs SSH / VNC / RDP locaux
 ```
@@ -206,6 +207,7 @@ npm install
 npm run tauri dev     # desktop app
 npm run dev           # UI only in the browser, with demo data
 npm run tauri build   # installer
+npm test              # UI tests (Vitest)
 cd src-tauri && cargo test                 # unit tests
 cargo test -- --ignored live               # tests against real local SSH / VNC / RDP servers
 ```
