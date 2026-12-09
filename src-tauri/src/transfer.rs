@@ -128,6 +128,10 @@ fn import_json(data: &mut VaultData, content: &str) -> Result<ImportReport, Stri
         credentials: Vec<Credential>,
     }
     let parsed: Any = serde_json::from_str(content).map_err(|e| format!("JSON invalide : {e}"))?;
+    // Un vrai coffre compte quelques centaines de dossiers : au-delà, le fichier est suspect.
+    if parsed.folders.len() > 5000 {
+        return Err("Fichier refusé : plus de 5000 dossiers.".into());
+    }
     let mut report = ImportReport::default();
     // Les identifiants partagés reçoivent de nouveaux identifiants internes.
     let mut remap = HashMap::new();
