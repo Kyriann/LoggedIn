@@ -126,10 +126,10 @@ pub async fn vault_create(app: AppHandle, state: State<'_, AppState>, password: 
 
 /// Ajoute une fois les commandes courantes au coffre ouvert (coffres créés avant leur arrivée).
 fn seed_snippets(vault: &mut Vault) {
-    if vault.data.seed_snippets() {
-        if let Err(e) = vault.save() {
-            log::warn!("Commandes courantes non enregistrées : {e}");
-        }
+    if vault.data.seed_snippets()
+        && let Err(e) = vault.save()
+    {
+        log::warn!("Commandes courantes non enregistrées : {e}");
     }
 }
 
