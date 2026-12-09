@@ -88,3 +88,5 @@ tauri-plugin-updater = "2"
 # incompatible avec IronRDP 0.12). A retirer quand IronRDP passera a sspi >= 0.23.1.
 [patch.crates-io]
 sspi = { path = "vendor/sspi" }
+# Correctif « Couper / Coller » de fichiers (SetData accepté) : à retirer quand IronRDP l'intègre.
+ironrdp-cliprdr-native = { path = "vendor/ironrdp-cliprdr-native" }

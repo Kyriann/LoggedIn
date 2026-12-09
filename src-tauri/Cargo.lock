@@ -2701,8 +2701,6 @@ dependencies = [
 [[package]]
 name = "ironrdp-cliprdr-native"
 version = "0.9.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc9657ba5549716ed9092f84c5db17a6c7754b0530f1cbb0c37fb7e47b4f8fc9"
 dependencies = [
  "ironrdp-cliprdr",
  "ironrdp-cliprdr-format",
