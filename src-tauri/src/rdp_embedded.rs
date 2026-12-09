@@ -388,7 +388,7 @@ impl ClipSetup {
             Self::Off => None,
             Self::Text(tx) => Some(CliprdrClient::new(Box::new(ClipBackend { tx: tx.clone() }))),
             #[cfg(windows)]
-            Self::Native(factory) => Some(CliprdrClient::new(factory.build_cliprdr_backend())),
+            Self::Native(factory) => Some(CliprdrClient::new(Box::new(LoggedBackend(factory.build_cliprdr_backend())))),
         }
     }
 }
@@ -399,9 +399,12 @@ impl ClipSetup {
 mod native_clip {
     use ironrdp_cliprdr::backend::{ClipboardMessage, ClipboardMessageProxy, CliprdrBackendFactory};
     use tokio::sync::mpsc;
-    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::{HWND, LPARAM, TRUE, WPARAM};
     use windows::Win32::System::Threading::GetCurrentThreadId;
-    use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, GetMessageW, MSG, PostThreadMessageW, TranslateMessage, WM_QUIT};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        DispatchMessageW, EnumThreadWindows, GetMessageW, MSG, PostThreadMessageW, SendMessageW, TranslateMessage, WM_ACTIVATEAPP, WM_QUIT,
+    };
 
     #[derive(Debug)]
     struct Proxy(mpsc::UnboundedSender<ClipboardMessage>);
@@ -429,6 +432,7 @@ mod native_clip {
                     Ok(clipboard) => {
                         // SAFETY: appel sans paramètre, toujours valide.
                         let thread_id = unsafe { GetCurrentThreadId() };
+                        mark_inactive(thread_id);
                         let _ = ready_tx.send(Ok((thread_id, clipboard.backend_factory())));
                         let mut msg = MSG::default();
                         // SAFETY: boucle de messages standard du fil qui possède la fenêtre.
@@ -451,6 +455,22 @@ mod native_clip {
             .recv()
             .map_err(|_| "Presse-papiers Windows : démarrage interrompu.".to_string())??;
         Ok((ClipThread { thread_id, join: Some(join) }, factory))
+    }
+
+    /// IronRDP n'envoie une copie faite sur le PC que si sa fenêtre cachée se croit inactive :
+    /// il s'attend à vivre sur le fil de la fenêtre principale, qui reçoit WM_ACTIVATEAPP.
+    /// Sur ce fil à part, ce message n'arrive jamais et la fenêtre resterait « active » :
+    /// aucune copie locale ne partirait vers le serveur. On la déclare donc inactive ; une
+    /// copie venant du serveur reste reconnue, car c'est alors cette fenêtre qui possède
+    /// le presse-papiers.
+    fn mark_inactive(thread_id: u32) {
+        unsafe extern "system" fn each(window: HWND, _: LPARAM) -> BOOL {
+            // SAFETY: fenêtre de ce fil, message traité tout de suite par sa procédure.
+            unsafe { SendMessageW(window, WM_ACTIVATEAPP, Some(WPARAM(0)), Some(LPARAM(0))) };
+            TRUE
+        }
+        // SAFETY: énumère les fenêtres du fil courant, la fonction de rappel ne garde rien.
+        let _ = unsafe { EnumThreadWindows(thread_id, Some(each), LPARAM(0)) };
     }
 
     impl Drop for ClipThread {
@@ -511,6 +531,91 @@ fn clip_timeouts(stage: &mut ironrdp_session::ActiveStage) -> Option<Vec<u8>> {
     let messages = clip.drive_timeouts().ok()?;
     let frame = stage.process_svc_processor_messages(messages).ok()?;
     (!frame.is_empty()).then_some(frame)
+}
+
+/// Enveloppe du presse-papiers natif qui note dans le journal ce que fait le serveur
+/// (jamais le contenu copié), pour diagnostiquer un copier-coller qui ne passe pas.
+#[cfg(windows)]
+#[derive(Debug)]
+struct LoggedBackend(Box<dyn CliprdrBackend>);
+
+#[cfg(windows)]
+impl ironrdp_pdu::AsAny for LoggedBackend {
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
+}
+
+#[cfg(windows)]
+impl CliprdrBackend for LoggedBackend {
+    fn temporary_directory(&self) -> &str {
+        self.0.temporary_directory()
+    }
+    fn client_capabilities(&self) -> ClipboardGeneralCapabilityFlags {
+        self.0.client_capabilities()
+    }
+    fn on_ready(&mut self) {
+        log::info!("Presse-papiers RDP : canal prêt");
+        self.0.on_ready()
+    }
+    fn on_request_format_list(&mut self) {
+        self.0.on_request_format_list()
+    }
+    fn on_format_list_response(&mut self, ok: bool) {
+        if !ok {
+            log::warn!("Presse-papiers RDP : le serveur a refusé notre liste de formats");
+        }
+        self.0.on_format_list_response(ok)
+    }
+    fn on_process_negotiated_capabilities(&mut self, capabilities: ClipboardGeneralCapabilityFlags) {
+        log::info!("Presse-papiers RDP : capacités négociées {capabilities:?}");
+        self.0.on_process_negotiated_capabilities(capabilities)
+    }
+    fn on_remote_copy(&mut self, available_formats: &[ClipboardFormat]) {
+        log::info!("Presse-papiers RDP : copie sur le serveur ({} formats)", available_formats.len());
+        self.0.on_remote_copy(available_formats)
+    }
+    fn on_format_data_request(&mut self, request: FormatDataRequest) {
+        log::info!("Presse-papiers RDP : le serveur colle (format {})", request.format.value());
+        self.0.on_format_data_request(request)
+    }
+    fn on_format_data_response(&mut self, response: FormatDataResponse<'_>) {
+        if response.is_error() {
+            log::warn!("Presse-papiers RDP : le serveur n'a pas fourni les données demandées");
+        }
+        self.0.on_format_data_response(response)
+    }
+    fn on_file_contents_request(&mut self, request: FileContentsRequest) {
+        self.0.on_file_contents_request(request)
+    }
+    fn on_file_contents_response(&mut self, response: FileContentsResponse<'_>) {
+        self.0.on_file_contents_response(response)
+    }
+    fn on_lock(&mut self, data_id: LockDataId) {
+        self.0.on_lock(data_id)
+    }
+    fn on_unlock(&mut self, data_id: LockDataId) {
+        self.0.on_unlock(data_id)
+    }
+    fn on_remote_file_list(&mut self, files: &[ironrdp_cliprdr::pdu::FileDescriptor], clip_data_id: Option<u32>) {
+        log::info!("Presse-papiers RDP : {} fichier(s) proposé(s) par le serveur", files.len());
+        self.0.on_remote_file_list(files, clip_data_id)
+    }
+    fn on_outgoing_locks_cleared(&mut self, clip_data_ids: &[LockDataId]) {
+        self.0.on_outgoing_locks_cleared(clip_data_ids)
+    }
+    fn on_outgoing_locks_expired(&mut self, clip_data_ids: &[LockDataId]) {
+        self.0.on_outgoing_locks_expired(clip_data_ids)
+    }
+    fn now_ms(&self) -> u64 {
+        self.0.now_ms()
+    }
+    fn elapsed_ms(&self, since: u64) -> u64 {
+        self.0.elapsed_ms(since)
+    }
 }
 
 #[derive(Debug)]
