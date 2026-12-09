@@ -68,7 +68,7 @@ pub fn import(data: &mut VaultData, xml: &str, password: Option<&str>) -> Result
     if root.attribute("FullFileEncryption").is_some_and(|v| v.eq_ignore_ascii_case("true")) {
         let inner = decrypt(root.text().unwrap_or_default(), password, iterations).ok_or("Impossible de déchiffrer le fichier mRemoteNG.")?;
         let tag = root.tag_name().name();
-        let attrs: String = root.attributes().map(|a| format!(" {}=\"{}\"", a.name(), a.value())).collect();
+        let attrs: String = root.attributes().map(|a| format!(" {}=\"{}\"", a.name(), escape_attr(a.value()))).collect();
         xml = format!("<{tag}{attrs}>{inner}</{tag}>");
         doc = roxmltree::Document::parse(&xml).map_err(|e| format!("XML invalide : {e}"))?;
     }
@@ -76,6 +76,11 @@ pub fn import(data: &mut VaultData, xml: &str, password: Option<&str>) -> Result
     let mut report = ImportReport::default();
     walk(doc.root_element(), &mut vec![], data, password, iterations, &mut report);
     Ok(report)
+}
+
+/// Échappe une valeur d'attribut XML (les valeurs lues sont déjà décodées).
+fn escape_attr(v: &str) -> String {
+    v.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;")
 }
 
 fn walk(node: roxmltree::Node, path: &mut Vec<String>, data: &mut VaultData, pw: &str, iter: u32, report: &mut ImportReport) {
@@ -165,5 +170,30 @@ mod tests {
         let mut d = VaultData::default();
         assert!(import(&mut d, &sample("monmdp"), None).is_err());
         assert_eq!(import(&mut d, &sample("monmdp"), Some("monmdp")).unwrap().imported, 3);
+    }
+
+    #[test]
+    fn full_file_encryption() {
+        let inner = r#"<Node Name="Prod &amp; Recette" Type="Container"><Node Name="srv" Type="Connection" Hostname="10.0.0.9" Protocol="SSH2" Port="0" Username="u" Domain="D" /></Node>"#;
+        let xml = format!(
+            r#"<?xml version="1.0" encoding="utf-8"?><mrng:Connections xmlns:mrng="http://mremoteng.org" Name="R&amp;D &quot;labo&quot;" KdfIterations="1000" FullFileEncryption="true" Protected="{}" ConfVersion="2.6">{}</mrng:Connections>"#,
+            encrypt("ThisIsNotProtected", DEFAULT_PASSWORD, 1000),
+            encrypt(inner, DEFAULT_PASSWORD, 1000)
+        );
+        let mut d = VaultData::default();
+        let r = import(&mut d, &xml, None).unwrap();
+        assert_eq!(r.imported, 1);
+        let c = &d.folders[0].connections[0];
+        assert_eq!(d.folders[0].name, "Prod & Recette");
+        // SSH : le domaine n'est pas ajouté ; port 0 : port par défaut.
+        assert_eq!((c.port, c.username.as_deref()), (22, Some("u")));
+    }
+
+    #[test]
+    fn invalid_files_are_refused() {
+        let mut d = VaultData::default();
+        assert!(import(&mut d, "pas du xml", None).is_err());
+        assert!(decrypt("trop-court", DEFAULT_PASSWORD, 1000).is_none());
+        assert_eq!(d.connection_count(), 0);
     }
 }
