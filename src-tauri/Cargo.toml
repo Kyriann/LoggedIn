@@ -1,6 +1,6 @@
 [package]
 name = "loggedin"
-version = "0.6.3"
+version = "0.6.4"
 description = "Gestionnaire de connexions à distance moderne et sécurisé"
 authors = ["Kyrian"]
 license = "MIT"

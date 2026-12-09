@@ -5,6 +5,8 @@ import { ProtocolBadge } from "./ProtocolBadge";
 import { tr } from "../i18n";
 
 interface Props {
+  /** Arbre masqué (Ctrl+B) : il reste monté pour garder la recherche et les dossiers repliés. */
+  hidden?: boolean;
   folders: Folder[];
   selectedId?: string;
   openIds: Set<string>;
@@ -177,7 +179,7 @@ export function Sidebar(props: Props) {
   };
 
   return (
-    <aside className={`sidebar${drag?.active ? " is-dragging" : ""}`}>
+    <aside className={`sidebar${drag?.active ? " is-dragging" : ""}`} hidden={props.hidden}>
       <header className="sidebar-head">
         <span>{tr("CONNEXIONS")}</span>
         <span>

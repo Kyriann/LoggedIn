@@ -29,6 +29,8 @@ const EN: Record<string, string> = {
   "Paramètres": "Settings",
   "Vue partagée : deux sessions côte à côte": "Split view: two sessions side by side",
   "Afficher / masquer le panneau d'informations": "Show / hide the info panel",
+  "Masquer l'arbre des connexions (Ctrl+B)": "Hide the connection tree (Ctrl+B)",
+  "Afficher l'arbre des connexions (Ctrl+B)": "Show the connection tree (Ctrl+B)",
   "Ce logiciel a été entièrement écrit avec l'IA": "This software was entirely written with AI",
   "Entièrement Vibecodé": "Fully Vibecoded",
   "Coffre verrouillé automatiquement après inactivité.": "Vault locked automatically after inactivity.",
