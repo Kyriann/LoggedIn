@@ -75,6 +75,8 @@ export function Sidebar(props: Props) {
     if (!menu) return;
     const close = (e: Event) => {
       if (e.type === "keydown" && (e as KeyboardEvent).key !== "Escape") return;
+      // En capture, « blur » arrive aussi pour chaque élément qui perd le focus : seule la fenêtre compte.
+      if (e.type === "blur" && e.target !== window) return;
       if (e.type === "mousedown" && (e.target as HTMLElement).closest?.(".ctx-menu")) return;
       setMenu(undefined);
     };
