@@ -379,6 +379,17 @@ export default function App() {
     }
   };
 
+  const deleteConnections = async (cs: Connection[]) => {
+    try {
+      await api.deleteConnections(cs.map((c) => c.id));
+      cs.forEach((c) => close(c.id, true));
+      await refresh();
+      notify(tr("{n} connexions supprimées.", { n: cs.length }));
+    } catch (e) {
+      notify(errorMessage(e));
+    }
+  };
+
   const moveFolder = async (f: Folder, parentId: string | null, beforeId?: string) => {
     try {
       await api.moveFolder(f.id, parentId, beforeId);
@@ -456,6 +467,7 @@ export default function App() {
           onMoveFolder={moveFolder}
           onEditConnection={(c) => setDialog({ kind: "connection", connection: c, folderId: folders.find((f) => f.connections.some((x) => x.id === c.id))?.id })}
           onDeleteConnection={deleteConnection}
+          onDeleteConnections={deleteConnections}
           onRenameFolder={(folder) => setDialog({ kind: "folder", folder })}
           onDeleteFolder={deleteFolder}
         />

@@ -24,6 +24,8 @@ export const api = {
     isTauri() ? invoke("set_favorite", { id, favorite }) : mock.setFavorite(id, favorite),
   moveConnection: (id: string, folderId: string, beforeId?: string): Promise<void> =>
     isTauri() ? invoke("move_connection", { id, folderId, beforeId: beforeId ?? null }) : mock.moveConnection(id, folderId, beforeId),
+  deleteConnections: (ids: string[]): Promise<void> =>
+    isTauri() ? invoke("delete_connections", { ids }) : Promise.all(ids.map((id) => mock.deleteConnection(id))).then(() => undefined),
   deleteConnection: (id: string): Promise<void> => (isTauri() ? invoke("delete_connection", { id }) : mock.deleteConnection(id)),
   saveFolder: (id: string | null, name: string, parentId: string | null = null): Promise<void> =>
     isTauri() ? invoke("save_folder", { id, name, parentId }) : mock.saveFolder(id, name, parentId),

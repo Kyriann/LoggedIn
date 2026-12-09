@@ -25,6 +25,7 @@ interface Props {
   onMoveFolder: (f: Folder, parentId: string | null, beforeId?: string) => void;
   onEditConnection: (c: Connection) => void;
   onDeleteConnection: (c: Connection) => void;
+  onDeleteConnections: (cs: Connection[]) => void;
   onRenameFolder: (f: Folder) => void;
   onDeleteFolder: (f: Folder) => void;
 }
@@ -51,6 +52,8 @@ interface Menu {
   x: number;
   y: number;
   conn?: Connection;
+  /** Plusieurs connexions sélectionnées (Ctrl+clic, Maj+clic). */
+  conns?: Connection[];
   folder?: Folder;
   /** Deuxième clic sur « Supprimer » attendu. */
   confirm?: boolean;
@@ -69,6 +72,50 @@ export function Sidebar(props: Props) {
   const dragRef = useRef<Drag>(undefined);
   const justDropped = useRef(false);
   const [menu, setMenu] = useState<Menu>();
+  // Sélection multiple : Ctrl+clic ajoute ou retire, Maj+clic prend la plage depuis le dernier clic.
+  const [multi, setMulti] = useState<Set<string>>(new Set());
+  const anchor = useRef<string>(undefined);
+
+  // Les connexions supprimées ou filtrées sortent de la sélection ; Échap la vide.
+  useEffect(() => {
+    setMulti((prev) => {
+      const next = new Set([...prev].filter((id) => byIdRef.current.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [folders]);
+  useEffect(() => {
+    if (multi.size === 0) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMulti(new Set());
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [multi.size]);
+
+  const clickNode = (e: React.MouseEvent, c: Connection) => {
+    if (justDropped.current) return;
+    if (e.ctrlKey || e.metaKey) {
+      setMulti((prev) => {
+        const next = new Set(prev.size ? prev : selectedId && selectedId !== c.id ? [selectedId] : []);
+        if (next.has(c.id)) next.delete(c.id);
+        else next.add(c.id);
+        return next;
+      });
+      anchor.current = c.id;
+      return;
+    }
+    if (e.shiftKey && (anchor.current ?? selectedId)) {
+      // Ordre affiché dans l'arbre (hors favoris et récents).
+      const order = [...document.querySelectorAll<HTMLElement>(".tree [data-conn-id]")].map((el) => el.dataset.connId!);
+      const a = order.indexOf((anchor.current ?? selectedId)!);
+      const b = order.indexOf(c.id);
+      if (a >= 0 && b >= 0) {
+        setMulti(new Set(order.slice(Math.min(a, b), Math.max(a, b) + 1)));
+        return;
+      }
+    }
+    setMulti(new Set());
+    anchor.current = c.id;
+    onOpen(c);
+  };
 
   // Le menu se ferme au clic ailleurs, à Échap, au défilement ou si la fenêtre perd le focus.
   useEffect(() => {
@@ -97,6 +144,8 @@ export function Sidebar(props: Props) {
 
   const all = useMemo(() => folders.flatMap((f) => f.connections), [folders]);
   const byId = useMemo(() => new Map(all.map((c) => [c.id, c])), [all]);
+  const byIdRef = useRef(byId);
+  byIdRef.current = byId;
   const favorites = all.filter((c) => c.favorite);
   const recents = recentIds.map((id) => byId.get(id)).filter((c): c is Connection => !!c).slice(0, 5);
 
@@ -242,11 +291,15 @@ export function Sidebar(props: Props) {
       <div
         key={c.id}
         data-conn-id={opts.draggable ? c.id : undefined}
-        className={`node${c.id === selectedId ? " selected" : ""}${drag?.active && drag.id === c.id ? " dragging" : ""}${dropBefore ? " drop-before" : ""}`}
+        className={`node${c.id === selectedId || multi.has(c.id) ? " selected" : ""}${drag?.active && drag.id === c.id ? " dragging" : ""}${dropBefore ? " drop-before" : ""}`}
         onMouseDown={opts.draggable ? (e) => startDrag(e, c) : undefined}
-        onClick={() => !justDropped.current && onOpen(c)}
+        onClick={(e) => clickNode(e, c)}
         onDoubleClick={() => onConnect(c)}
-        onContextMenu={(e) => openMenu(e, { conn: c })}
+        onContextMenu={(e) => {
+          const picked = multi.has(c.id) && multi.size > 1 ? [...multi].map((id) => byId.get(id)).filter((x): x is Connection => !!x) : undefined;
+          if (!picked) setMulti(new Set());
+          openMenu(e, picked ? { conns: picked } : { conn: c });
+        }}
         title={`${c.host}:${c.port} · double-clic pour se connecter`}
       >
         <ProtocolBadge protocol={c.protocol} />
@@ -318,6 +371,19 @@ export function Sidebar(props: Props) {
       </nav>
       {menu && (
         <div className="ctx-menu" role="menu" style={{ left: menu.x, top: menu.y }}>
+          {menu.conns && (() => {
+            const cs = menu.conns;
+            return (
+              <>
+                <div className="ctx-title">{tr("{n} connexions sélectionnées", { n: cs.length })}</div>
+                <button role="menuitem" onClick={() => { setMenu(undefined); cs.forEach((c) => onConnect(c)); }}><Play size={13} /> {tr("Se connecter à toutes")}</button>
+                <hr />
+                <button role="menuitem" className="danger" onClick={() => (menu.confirm ? (setMenu(undefined), setMulti(new Set()), props.onDeleteConnections(cs)) : setMenu({ ...menu, confirm: true }))}>
+                  <Trash2 size={13} /> {menu.confirm ? tr("Confirmer la suppression") : tr("Supprimer les {n} connexions", { n: cs.length })}
+                </button>
+              </>
+            );
+          })()}
           {menu.conn && (() => {
             const c = menu.conn;
             return (
