@@ -105,6 +105,11 @@ mod hook {
 
     unsafe extern "system" fn proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         if code == HC_ACTION as i32 {
+            // Diagnostic : prouve une fois que Windows appelle bien le crochet.
+            static FIRST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+            if FIRST.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                log::info!("Touche Windows : le crochet reçoit le clavier.");
+            }
             // SAFETY: pour WH_KEYBOARD_LL, lparam pointe sur un KBDLLHOOKSTRUCT valide.
             let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
             let scancode = match info.vkCode {
@@ -112,19 +117,18 @@ mod hook {
                 VK_RWIN => Some(0xe05c),
                 _ => None,
             };
-            if scancode.is_some() && matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN) {
-                let ours = foreground_is_ours();
-                let target = super::has_target();
-                // Cas incohérent (session au focus mais fenêtre en arrière-plan, ou l'inverse).
-                if ours != target {
-                    log::info!("Touche Windows laissée au PC (LoggedIn au premier plan : {ours}, session RDP active : {target}).");
-                }
-            }
-            if let Some(scancode) = scancode
-                && foreground_is_ours()
-            {
+            if let Some(scancode) = scancode {
                 let down = matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
-                if super::forward(scancode, down) {
+                let ours = foreground_is_ours();
+                let forwarded = ours && super::forward(scancode, down);
+                if down {
+                    // Diagnostic : seulement l'état, jamais d'autre touche.
+                    log::info!(
+                        "Touche Windows : LoggedIn au premier plan {ours}, session RDP active {}, envoyée à la session {forwarded}.",
+                        super::has_target()
+                    );
+                }
+                if forwarded {
                     // Touche gardée pour la session : le PC ne la voit pas.
                     return LRESULT(1);
                 }
