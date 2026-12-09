@@ -21,7 +21,10 @@ export function InfoPanel({ connection, folderName, onEdit, onConnect, onDelete,
   const [confirming, setConfirming] = useState(false);
   const rdp = useRdpControls(connection.id);
   const [extError, setExtError] = useState<string>();
-  const openExternal = () => (rdp ? rdp.openExternal() : api.rdpLaunch(connection.id)).catch((e) => setExtError(errorMessage(e)));
+  const openExternal = () => {
+    setExtError(undefined);
+    return (rdp ? rdp.openExternal() : api.rdpLaunch(connection.id)).catch((e) => setExtError(errorMessage(e)));
+  };
   const [pubKey, setPubKey] = useState<string>();
   const [woke, setWoke] = useState<string>();
   const wake = async () => {
