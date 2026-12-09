@@ -405,6 +405,17 @@ impl VaultData {
         depth
     }
 
+    /// Nombre de niveaux du dossier et de ses sous-dossiers (1 sans sous-dossier).
+    pub fn subtree_height(&self, id: &str) -> usize {
+        let base = self.folder_depth(id);
+        self.folders
+            .iter()
+            .filter(|f| self.is_within(&f.id, id))
+            .map(|f| self.folder_depth(&f.id).saturating_sub(base) + 1)
+            .max()
+            .unwrap_or(1)
+    }
+
     /// Chemin « Parent / Enfant » d'un dossier (export CSV).
     pub fn folder_path(&self, id: &str) -> String {
         let mut names = Vec::new();
@@ -783,6 +794,8 @@ mod tests {
         let id = d.folder_mut_by_path(&deep).id.clone();
         assert_eq!(d.folders.len(), FOLDER_MAX_DEPTH);
         assert_eq!(d.folder_depth(&id), FOLDER_MAX_DEPTH);
+        assert_eq!(d.subtree_height(&d.folders[0].id.clone()), FOLDER_MAX_DEPTH);
+        assert_eq!(d.subtree_height(&id), 1);
         assert!(d.view().iter().all(|f| f.parent_id.is_none() || d.folder_depth(&f.id) <= FOLDER_MAX_DEPTH));
     }
 }
