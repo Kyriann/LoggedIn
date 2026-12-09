@@ -24,13 +24,24 @@ pub fn set_target(target: Option<UnboundedSender<Command>>) {
     }
 }
 
+/// Retire la touche Windows à cette session, si c'est bien elle qui l'a
+/// (le focus peut déjà être passé à une autre session).
+pub fn release(target: &UnboundedSender<Command>) {
+    if let Ok(mut t) = TARGET.lock()
+        && t.as_ref().is_some_and(|current| current.same_channel(target))
+    {
+        *t = None;
+    }
+}
+
 /// Envoie une touche à la session ciblée ; `false` si aucune session n'a le focus.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn forward(code: u16, down: bool) -> bool {
     let Ok(t) = TARGET.lock() else { return false };
     match t.as_ref() {
-        Some(tx) => tx.send(Command::Input(vec![InputOp::Key { code, down }])).is_ok(),
-        None => false,
+        // Session fermée entre-temps : la touche revient au PC.
+        Some(tx) if !tx.is_closed() => tx.send(Command::Input(vec![InputOp::Key { code, down }])).is_ok(),
+        _ => false,
     }
 }
 
