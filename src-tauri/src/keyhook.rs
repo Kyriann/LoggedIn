@@ -75,7 +75,7 @@ mod hook {
                 let module = unsafe { GetModuleHandleW(None) }.ok().map(HINSTANCE::from);
                 // SAFETY: crochet bas niveau appelé sur ce fil, qui fait tourner sa boucle.
                 match unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(proc), module, 0) } {
-                    Ok(_) => log::info!("Touche Windows : crochet clavier posé."),
+                    Ok(_) => note("Touche Windows : crochet clavier posé.".into()),
                     Err(e) => {
                         log::warn!("Touche Windows : crochet clavier impossible ({e}).");
                         return;
@@ -93,6 +93,22 @@ mod hook {
         });
     }
 
+    /// Journal écrit par un autre fil : le crochet doit répondre vite, sinon Windows
+    /// le retire sans prévenir (LowLevelHooksTimeout).
+    fn note(line: String) {
+        static LOGGER: std::sync::OnceLock<std::sync::mpsc::Sender<String>> = std::sync::OnceLock::new();
+        let tx = LOGGER.get_or_init(|| {
+            let (tx, rx) = std::sync::mpsc::channel::<String>();
+            let _ = std::thread::Builder::new().name("journal touche Windows".into()).spawn(move || {
+                for line in rx {
+                    log::info!("{line}");
+                }
+            });
+            tx
+        });
+        let _ = tx.send(line);
+    }
+
     /// LoggedIn est-il l'application au premier plan ?
     fn foreground_is_ours() -> bool {
         let mut pid = 0u32;
@@ -108,7 +124,7 @@ mod hook {
             // Diagnostic : prouve une fois que Windows appelle bien le crochet.
             static FIRST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
             if FIRST.swap(false, std::sync::atomic::Ordering::Relaxed) {
-                log::info!("Touche Windows : le crochet reçoit le clavier.");
+                note("Touche Windows : le crochet reçoit le clavier.".into());
             }
             // SAFETY: pour WH_KEYBOARD_LL, lparam pointe sur un KBDLLHOOKSTRUCT valide.
             let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
@@ -121,12 +137,12 @@ mod hook {
                 let down = matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
                 let ours = foreground_is_ours();
                 let forwarded = ours && super::forward(scancode, down);
-                if down {
-                    // Diagnostic : seulement l'état, jamais d'autre touche.
-                    log::info!(
-                        "Touche Windows : LoggedIn au premier plan {ours}, session RDP active {}, envoyée à la session {forwarded}.",
-                        super::has_target()
-                    );
+                let target = super::has_target();
+                // Diagnostic, seulement quand LoggedIn est concerné : l'état, jamais d'autre touche.
+                if down && (ours || target) {
+                    note(format!(
+                        "Touche Windows : LoggedIn au premier plan {ours}, session RDP active {target}, envoyée à la session {forwarded}."
+                    ));
                 }
                 if forwarded {
                     // Touche gardée pour la session : le PC ne la voit pas.
