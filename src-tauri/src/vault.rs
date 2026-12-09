@@ -214,6 +214,7 @@ mod tests {
             credentials: vec![],
             snippets: vec![],
             history: vec![],
+            snippets_seeded: false,
             folders: vec![Folder {
                 id: "f".into(),
                 name: "Prod".into(),
