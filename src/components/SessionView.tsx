@@ -56,12 +56,19 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
   };
 
   const launchExternal = async () => {
+      // Session intégrée déjà connectée : mstsc s'ouvre en plus, sans toucher à l'onglet
+      // (sinon ses boutons du panneau d'informations disparaissent).
+      const embeddedLive = status === "connected";
       setRdpBusy(true);
       try {
         await api.rdpLaunch(connection.id);
-        update("idle", tr("Bureau à distance ouvert dans une fenêtre séparée."));
+        if (!embeddedLive) update("idle", tr("Bureau à distance ouvert dans une fenêtre séparée."));
       } catch (e) {
+        setRdpBusy(false);
+        // Affichée par le panneau d'informations, sans couper la session intégrée.
+        if (embeddedLive) throw e;
         update("error", errorMessage(e));
+        return;
       }
       setRdpBusy(false);
   };

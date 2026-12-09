@@ -20,7 +20,11 @@ interface Props {
 export function InfoPanel({ connection, folderName, onEdit, onConnect, onDelete, onForgetFingerprint }: Props) {
   const [confirming, setConfirming] = useState(false);
   const rdp = useRdpControls(connection.id);
-  const openExternal = () => (rdp ? rdp.openExternal() : api.rdpLaunch(connection.id).catch((e) => setWoke(errorMessage(e))));
+  const [extError, setExtError] = useState<string>();
+  const openExternal = () => {
+    setExtError(undefined);
+    return (rdp ? rdp.openExternal() : api.rdpLaunch(connection.id)).catch((e) => setExtError(errorMessage(e)));
+  };
   const [pubKey, setPubKey] = useState<string>();
   const [woke, setWoke] = useState<string>();
   const wake = async () => {
@@ -109,6 +113,7 @@ export function InfoPanel({ connection, folderName, onEdit, onConnect, onDelete,
           <button className="secondary" title={tr("Ouvrir dans le client Bureau à distance de Windows")} onClick={openExternal}>
             <ExternalLink size={14} /> {tr("Client Windows")}
           </button>
+          {extError && <p className="error">{extError}</p>}
         </div>
       )}
       <div className="actions">
