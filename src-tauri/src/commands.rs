@@ -296,6 +296,18 @@ pub fn delete_connection(state: State<AppState>, id: String) -> Res<()> {
     })
 }
 
+/// Supprime plusieurs connexions d'un coup (sélection multiple dans l'arbre).
+#[tauri::command]
+pub fn delete_connections(state: State<AppState>, ids: Vec<String>) -> Res<()> {
+    with_vault(&state, |v| {
+        let ids: std::collections::HashSet<String> = ids.into_iter().collect();
+        for f in &mut v.data.folders {
+            f.connections.retain(|c| !ids.contains(&c.id));
+        }
+        save(v)
+    })
+}
+
 /// Crée ou modifie un dossier. `parent_id` place le dossier dans un autre
 /// (sous-dossier) ; absent, il est à la racine.
 #[tauri::command]

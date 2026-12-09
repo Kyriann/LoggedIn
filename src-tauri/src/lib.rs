@@ -62,6 +62,7 @@ pub fn run() {
             commands::list_connections,
             commands::save_connection,
             commands::delete_connection,
+            commands::delete_connections,
             commands::set_favorite,
             commands::move_connection,
             commands::save_folder,

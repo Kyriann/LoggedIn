@@ -51,7 +51,7 @@ mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal p
 - **Vue partagée** : deux sessions côte à côte.
 
 **Organisation**
-- Arbre de dossiers et **sous-dossiers** sur autant de niveaux que voulu (comme mRemoteNG), avec **glisser-déposer** des connexions et des dossiers (pour les ranger ou les réordonner), **menu du clic droit** (se connecter, modifier, supprimer), **favoris**, **récents**, recherche, **connexion rapide** (Ctrl+K). L'arbre et le panneau d'informations se masquent pour laisser toute la place à la session (Ctrl+B, bouton ⓘ).
+- Arbre de dossiers et **sous-dossiers** sur autant de niveaux que voulu (comme mRemoteNG), avec **glisser-déposer** des connexions et des dossiers (pour les ranger ou les réordonner), **menu du clic droit** (se connecter, modifier, supprimer), **sélection multiple** (Ctrl+clic, Maj+clic) pour supprimer ou ouvrir plusieurs connexions d'un coup, **favoris**, **récents**, recherche, **connexion rapide** (Ctrl+K). L'arbre et le panneau d'informations se masquent pour laisser toute la place à la session (Ctrl+B, bouton ⓘ).
 - **Ouvrir tout un dossier** d'un clic.
 - **Disponibilité des serveurs** : pastille verte ou rouge mise à jour chaque minute.
 - **Identifiants partagés** : un compte (ex. administrateur du domaine) lié à plusieurs connexions.
@@ -149,7 +149,7 @@ mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn kee
 - **Split view**: two sessions side by side.
 
 **Organization**
-- Tree of folders and **subfolders**, as deep as you like (as in mRemoteNG), with **drag-and-drop** of connections and folders (to file or reorder them), a **right-click menu** (connect, edit, delete), **favorites**, **recent**, search, **quick connect** (Ctrl+K). The tree and the info panel can be hidden to give the session the whole window (Ctrl+B, ⓘ button).
+- Tree of folders and **subfolders**, as deep as you like (as in mRemoteNG), with **drag-and-drop** of connections and folders (to file or reorder them), a **right-click menu** (connect, edit, delete), **multiple selection** (Ctrl+click, Shift+click) to delete or open several connections at once, **favorites**, **recent**, search, **quick connect** (Ctrl+K). The tree and the info panel can be hidden to give the session the whole window (Ctrl+B, ⓘ button).
 - **Open a whole folder** in one click.
 - **Server availability**: green or red dot refreshed every minute.
 - **Shared credentials**: one account (e.g. domain admin) linked to many connections.
