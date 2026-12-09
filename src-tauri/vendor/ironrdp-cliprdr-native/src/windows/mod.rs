@@ -25,7 +25,7 @@ use ironrdp_cliprdr::pdu::{
     ClipboardFormat, ClipboardFormatId, ClipboardGeneralCapabilityFlags, FileContentsRequest, FileDescriptor,
     FormatDataRequest, FormatDataResponse, LockDataId,
 };
-use tracing::{debug, warn};
+use tracing::warn;
 pub use windows::Win32::Foundation::HWND;
 use windows::Win32::Foundation::{CLIPBRD_E_CANT_OPEN, E_ACCESSDENIED, FALSE, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Com::{APTTYPE, APTTYPE_MAINSTA, APTTYPE_STA, APTTYPEQUALIFIER, CoGetApartmentType};
@@ -383,8 +383,8 @@ fn init_ole() -> bool {
     let apartment = unsafe { CoGetApartmentType(&mut apartment_type, &mut qualifier) };
 
     if apartment.is_err() || !(apartment_type == APTTYPE_STA || apartment_type == APTTYPE_MAINSTA) {
-        debug!(
-            ?apartment_type,
+        tracing::warn!(
+            target: "loggedin_lib::presse_papiers", ?apartment_type,
             "Clipboard thread is not a single-threaded apartment; remote files can't be pasted"
         );
         return false;
@@ -394,7 +394,7 @@ fn init_ole() -> bool {
     match unsafe { OleInitialize(None) } {
         Ok(()) => true,
         Err(error) => {
-            debug!(%error, "Failed to initialize OLE; remote files can't be pasted");
+            tracing::warn!(target: "loggedin_lib::presse_papiers", %error, "Failed to initialize OLE; remote files can't be pasted");
             false
         }
     }

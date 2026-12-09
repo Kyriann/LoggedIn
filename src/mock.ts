@@ -130,6 +130,16 @@ export const mock = {
     if (f) Object.assign(f, { name, parentId });
     else folders.push({ id: crypto.randomUUID(), name, parentId, connections: [] });
   },
+  async moveFolder(id: string, parentId: string | null, beforeId?: string) {
+    guard();
+    if (parentId && isWithin(folders, parentId, id)) throw "Un dossier ne peut pas être rangé dans lui-même ni dans un de ses sous-dossiers.";
+    const i = folders.findIndex((f) => f.id === id);
+    if (i < 0) return;
+    const [f] = folders.splice(i, 1);
+    f.parentId = parentId;
+    const at = beforeId ? folders.findIndex((x) => x.id === beforeId) : -1;
+    folders.splice(at >= 0 ? at : folders.length, 0, f);
+  },
   async deleteFolder(id: string) {
     guard();
     if (folders.find((f) => f.id === id)?.connections.length || folders.some((f) => f.parentId === id))

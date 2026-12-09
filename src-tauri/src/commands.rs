@@ -334,6 +334,16 @@ pub fn save_folder(state: State<AppState>, id: Option<String>, name: String, par
     })
 }
 
+/// Déplace un dossier (glisser-déposer) : dans `parent_id` (racine si absent),
+/// juste avant le dossier `before_id` s'il est donné, sinon à la fin.
+#[tauri::command]
+pub fn move_folder(state: State<AppState>, id: String, parent_id: Option<String>, before_id: Option<String>) -> Res<()> {
+    with_vault(&state, |v| {
+        v.data.move_folder(&id, parent_id, before_id.as_deref())?;
+        save(v)
+    })
+}
+
 #[tauri::command]
 pub fn delete_folder(state: State<AppState>, id: String) -> Res<()> {
     with_vault(&state, |v| {
