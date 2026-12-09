@@ -528,7 +528,7 @@ fn clip_message_kind(message: &ironrdp_cliprdr::backend::ClipboardMessage) -> St
         M::SendInitiatePaste(format) => format!("collage demandé (format {})", format.value()),
         M::SendFileContentsRequest(_) => "lecture d'un fichier du serveur".into(),
         M::SendFileContentsResponse(_) => "envoi d'un fichier au serveur".into(),
-        M::Error(_) => "erreur".into(),
+        M::Error(e) => format!("erreur ({e})"),
     }
 }
 

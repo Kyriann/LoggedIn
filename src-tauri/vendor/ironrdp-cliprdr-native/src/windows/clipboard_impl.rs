@@ -396,6 +396,13 @@ impl WinClipboardImpl {
         filter_format_ids(&mut local_format_ids);
 
         let remote_file_list_format = formats.iter().find(|format| is_file_list_format(format));
+        // LoggedIn : diagnostic d'une copie serveur → PC (noms de formats seulement, jamais le contenu).
+        tracing::info!(
+            target: "loggedin_lib::presse_papiers", formats = ?formats.iter().map(|f| f.name().map(|n| n.value().to_owned()).unwrap_or_else(|| f.id().value().to_string())).collect::<Vec<_>>(),
+            portable = local_format_ids.len(),
+            files = remote_file_list_format.is_some() && self.file_format_ids.is_some() && self.can_receive_files(),
+            "Copie sur le serveur : formats reçus"
+        );
 
         if let (Some(remote_file_list_format), Some(ids)) = (remote_file_list_format, self.file_format_ids) {
             if self.can_receive_files() {
@@ -450,7 +457,9 @@ impl WinClipboardImpl {
         .into();
 
         // SAFETY: OLE was initialized on this thread (`can_receive_files`).
-        unsafe { OleSetClipboard(&data_object)? };
+        unsafe { OleSetClipboard(&data_object) }
+            .inspect_err(|e| tracing::warn!(target: "loggedin_lib::presse_papiers", error = %e, "Copie sur le serveur : fichiers non proposés au PC"))?;
+        tracing::info!(target: "loggedin_lib::presse_papiers", "Copie sur le serveur : fichiers proposés au PC");
 
         debug!("Remote files are available on the local clipboard");
         self.remote_data_object = Some(data_object);
@@ -858,6 +867,7 @@ pub(crate) unsafe extern "system" fn clipboard_subproc(
         // Sent by the OS when delay-rendered data is requested for rendering.
         WM_RENDERFORMAT => {
             let format = ClipboardFormatId::new(u32::try_from(wparam.0).expect("should never truncate in practice"));
+            tracing::info!(target: "loggedin_lib::presse_papiers", format = format.value(), "Collage sur le PC : Windows demande le format");
             if state
                 .with_impl(|ctx, _| ctx.handle_event(BackendEvent::RenderFormat(format)))
                 .is_none()

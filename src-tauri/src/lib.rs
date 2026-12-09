@@ -66,6 +66,7 @@ pub fn run() {
             commands::move_connection,
             commands::save_folder,
             commands::delete_folder,
+            commands::move_folder,
             commands::export_vault,
             commands::import_vault,
             commands::ssh_open,

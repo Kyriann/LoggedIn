@@ -240,6 +240,7 @@ const EN: Record<string, string> = {
   "Renommer": "Rename",
   "Supprimer": "Delete",
   "Modifier": "Edit",
+  "Confirmer la suppression": "Confirm deletion",
   "Des commandes que vous tapez souvent, à coller ou exécuter dans un terminal SSH depuis le bouton Snippets. Elles sont stockées dans le coffre chiffré.": "Commands you type often, to paste or run in an SSH terminal from the Snippets button. They are stored in the encrypted vault.",
   "Aucune commande enregistrée.": "No saved command.",
   "Aucune commande enregistrée": "No saved command",

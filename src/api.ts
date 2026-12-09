@@ -27,6 +27,8 @@ export const api = {
   deleteConnection: (id: string): Promise<void> => (isTauri() ? invoke("delete_connection", { id }) : mock.deleteConnection(id)),
   saveFolder: (id: string | null, name: string, parentId: string | null = null): Promise<void> =>
     isTauri() ? invoke("save_folder", { id, name, parentId }) : mock.saveFolder(id, name, parentId),
+  moveFolder: (id: string, parentId: string | null, beforeId?: string): Promise<void> =>
+    isTauri() ? invoke("move_folder", { id, parentId, beforeId: beforeId ?? null }) : mock.moveFolder(id, parentId, beforeId),
   deleteFolder: (id: string): Promise<void> => (isTauri() ? invoke("delete_folder", { id }) : mock.deleteFolder(id)),
 
   /** Ouvre la boîte de dialogue d'export. Renvoie le nombre de connexions exportées, ou null si annulé. */

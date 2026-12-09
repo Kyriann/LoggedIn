@@ -379,9 +379,9 @@ export default function App() {
     }
   };
 
-  const moveFolder = async (f: Folder, parentId: string | null) => {
+  const moveFolder = async (f: Folder, parentId: string | null, beforeId?: string) => {
     try {
-      await api.saveFolder(f.id, f.name, parentId);
+      await api.moveFolder(f.id, parentId, beforeId);
       await refresh();
     } catch (e) {
       notify(errorMessage(e));
@@ -454,6 +454,8 @@ export default function App() {
           onNewConnection={(folderId) => setDialog({ kind: "connection", folderId })}
           onNewFolder={(parentId) => setDialog({ kind: "folder", parentId })}
           onMoveFolder={moveFolder}
+          onEditConnection={(c) => setDialog({ kind: "connection", connection: c, folderId: folders.find((f) => f.connections.some((x) => x.id === c.id))?.id })}
+          onDeleteConnection={deleteConnection}
           onRenameFolder={(folder) => setDialog({ kind: "folder", folder })}
           onDeleteFolder={deleteFolder}
         />

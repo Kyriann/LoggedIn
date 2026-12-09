@@ -22,7 +22,9 @@ interface Props {
   onNewConnection: (folderId?: string) => void;
   onNewFolder: (parentId?: string) => void;
   /** Range un dossier dans un autre (null : à la racine). */
-  onMoveFolder: (f: Folder, parentId: string | null) => void;
+  onMoveFolder: (f: Folder, parentId: string | null, beforeId?: string) => void;
+  onEditConnection: (c: Connection) => void;
+  onDeleteConnection: (c: Connection) => void;
   onRenameFolder: (f: Folder) => void;
   onDeleteFolder: (f: Folder) => void;
 }
@@ -40,6 +42,18 @@ interface Drag {
   /** Dossier visé ; "" pour la racine (dossier déplacé seulement). */
   folderId?: string;
   beforeId?: string;
+  /** Dossier déplacé : se place juste avant ce dossier. */
+  beforeFolderId?: string;
+}
+
+/** Menu du clic droit sur une connexion ou un dossier. */
+interface Menu {
+  x: number;
+  y: number;
+  conn?: Connection;
+  folder?: Folder;
+  /** Deuxième clic sur « Supprimer » attendu. */
+  confirm?: boolean;
 }
 
 /**
@@ -54,6 +68,32 @@ export function Sidebar(props: Props) {
   const [drag, setDrag] = useState<Drag>();
   const dragRef = useRef<Drag>(undefined);
   const justDropped = useRef(false);
+  const [menu, setMenu] = useState<Menu>();
+
+  // Le menu se ferme au clic ailleurs, à Échap, au défilement ou si la fenêtre perd le focus.
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: Event) => {
+      if (e.type === "keydown" && (e as KeyboardEvent).key !== "Escape") return;
+      // En capture, « blur » arrive aussi pour chaque élément qui perd le focus : seule la fenêtre compte.
+      if (e.type === "blur" && e.target !== window) return;
+      if (e.type === "mousedown" && (e.target as HTMLElement).closest?.(".ctx-menu")) return;
+      setMenu(undefined);
+    };
+    const events = ["mousedown", "keydown", "blur", "resize"] as const;
+    events.forEach((t) => window.addEventListener(t, close, true));
+    document.addEventListener("scroll", close, true);
+    return () => {
+      events.forEach((t) => window.removeEventListener(t, close, true));
+      document.removeEventListener("scroll", close, true);
+    };
+  }, [menu]);
+
+  const openMenu = (e: React.MouseEvent, m: Omit<Menu, "x" | "y">) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setMenu({ ...m, x: Math.min(e.clientX, window.innerWidth - 200), y: Math.min(e.clientY, window.innerHeight - 160) });
+  };
 
   const all = useMemo(() => folders.flatMap((f) => f.connections), [folders]);
   const byId = useMemo(() => new Map(all.map((c) => [c.id, c])), [all]);
@@ -91,15 +131,26 @@ export function Sidebar(props: Props) {
       const active = d.active || Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > 5;
       let folderId: string | undefined;
       let beforeId: string | undefined;
+      let beforeFolderId: string | undefined;
       if (active) {
         const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
         const node = el?.closest<HTMLElement>("[data-conn-id]");
         const folder = el?.closest<HTMLElement>("[data-folder-id]");
         folderId = folder?.dataset.folderId;
         if (d.kind === "folder") {
+          // Haut de l'en-tête d'un dossier : se placer avant lui ; ailleurs : dedans.
+          const header = el?.closest<HTMLElement>(".folder");
+          const target = header ? folders.find((f) => f.id === header.parentElement?.dataset.folderId) : undefined;
+          if (header && target && !isWithin(folders, target.id, d.id)) {
+            const r = header.getBoundingClientRect();
+            if (e.clientY < r.top + r.height * 0.4) {
+              beforeFolderId = target.id;
+              folderId = target.parentId && folders.some((f) => f.id === target.parentId) ? target.parentId : "";
+            }
+          }
           // Un dossier ne se range ni dans lui-même ni dans un de ses sous-dossiers.
           if (folderId && isWithin(folders, folderId, d.id)) folderId = undefined;
-          else if (!folderId && el?.closest(".tree")) folderId = "";
+          else if (!folderId && !beforeFolderId && el?.closest(".tree")) folderId = "";
         } else if (node && node.dataset.connId !== d.id) {
           const r = node.getBoundingClientRect();
           const after = e.clientY > r.top + r.height / 2;
@@ -109,7 +160,7 @@ export function Sidebar(props: Props) {
           if (beforeId === d.id) beforeId = list[i + 2]?.id;
         }
       }
-      const next = { ...d, x: e.clientX, y: e.clientY, active, folderId, beforeId };
+      const next = { ...d, x: e.clientX, y: e.clientY, active, folderId, beforeId, beforeFolderId };
       dragRef.current = next;
       setDrag(next);
     };
@@ -124,7 +175,7 @@ export function Sidebar(props: Props) {
         if (d.kind === "folder" && d.folderId !== undefined) {
           const f = folders.find((x) => x.id === d.id);
           const parent = d.folderId || null;
-          if (f && (f.parentId ?? null) !== parent) props.onMoveFolder(f, parent);
+          if (f && (d.beforeFolderId || (f.parentId ?? null) !== parent)) props.onMoveFolder(f, parent, d.beforeFolderId);
         }
       }
     };
@@ -154,12 +205,13 @@ export function Sidebar(props: Props) {
 
   const folderBlock = (f: Folder, nested: boolean) => {
     const isCollapsed = collapsed.has(f.id) && !query;
-    const dropHere = drag?.active && drag.folderId === f.id;
+    const dropHere = drag?.active && drag.folderId === f.id && !drag.beforeFolderId;
+    const dropBefore = drag?.active && drag.beforeFolderId === f.id;
     const children = nested ? childFolders(folders, f.id) : [];
     const count = nested ? totalConnections(folders, f.id) : f.connections.length;
     return (
       <div key={f.id} data-folder-id={f.id} className={`folder-block${dropHere ? " drop-target" : ""}${drag?.active && drag.kind === "folder" && drag.id === f.id ? " dragging" : ""}`}>
-        <div className="folder" onMouseDown={(e) => startFolderDrag(e, f)}>
+        <div className={`folder${dropBefore ? " drop-before" : ""}`} onMouseDown={(e) => startFolderDrag(e, f)} onContextMenu={(e) => openMenu(e, { folder: f })}>
           <button className="folder-toggle" onClick={() => !justDropped.current && toggle(f.id)}>
             <span className="chevron">{isCollapsed ? "▸" : "▾"}</span>
             {f.name}
@@ -194,6 +246,7 @@ export function Sidebar(props: Props) {
         onMouseDown={opts.draggable ? (e) => startDrag(e, c) : undefined}
         onClick={() => !justDropped.current && onOpen(c)}
         onDoubleClick={() => onConnect(c)}
+        onContextMenu={(e) => openMenu(e, { conn: c })}
         title={`${c.host}:${c.port} · double-clic pour se connecter`}
       >
         <ProtocolBadge protocol={c.protocol} />
@@ -259,10 +312,40 @@ export function Sidebar(props: Props) {
         )}
         {query ? filtered.map((f) => folderBlock(f, false)) : childFolders(folders, null).map((f) => folderBlock(f, true))}
         {drag?.active && drag.kind === "folder" && (
-          <div className={`root-drop${drag.folderId === "" ? " drop-target" : ""}`}><FolderInput size={13} /> {tr("Déposer ici pour mettre à la racine")}</div>
+          <div className={`root-drop${drag.folderId === "" && !drag.beforeFolderId ? " drop-target" : ""}`}><FolderInput size={13} /> {tr("Déposer ici pour mettre à la racine")}</div>
         )}
         {filtered.length === 0 && query && <p className="empty">{tr("Aucune connexion ne correspond.")}</p>}
       </nav>
+      {menu && (
+        <div className="ctx-menu" role="menu" style={{ left: menu.x, top: menu.y }}>
+          {menu.conn && (() => {
+            const c = menu.conn;
+            return (
+              <>
+                <button role="menuitem" onClick={() => { setMenu(undefined); onConnect(c); }}><Play size={13} /> {tr("Se connecter")}</button>
+                <button role="menuitem" onClick={() => { setMenu(undefined); props.onEditConnection(c); }}><Pencil size={13} /> {tr("Modifier")}</button>
+                <button role="menuitem" onClick={() => { setMenu(undefined); onToggleFavorite(c); }}><Star size={13} /> {c.favorite ? tr("Retirer des favoris") : tr("Ajouter aux favoris")}</button>
+                <hr />
+                <button role="menuitem" className="danger" onClick={() => (menu.confirm ? (setMenu(undefined), props.onDeleteConnection(c)) : setMenu({ ...menu, confirm: true }))}>
+                  <Trash2 size={13} /> {menu.confirm ? tr("Confirmer la suppression") : tr("Supprimer")}
+                </button>
+              </>
+            );
+          })()}
+          {menu.folder && (() => {
+            const f = menu.folder;
+            return (
+              <>
+                <button role="menuitem" onClick={() => { setMenu(undefined); props.onNewConnection(f.id); }}><Plus size={13} /> {tr("Ajouter une connexion ici")}</button>
+                <button role="menuitem" onClick={() => { setMenu(undefined); props.onNewFolder(f.id); }}><FolderPlus size={13} /> {tr("Nouveau sous-dossier")}</button>
+                <button role="menuitem" onClick={() => { setMenu(undefined); props.onRenameFolder(f); }}><Pencil size={13} /> {tr("Renommer ou déplacer")}</button>
+                <hr />
+                <button role="menuitem" className="danger" onClick={() => { setMenu(undefined); props.onDeleteFolder(f); }}><Trash2 size={13} /> {tr("Supprimer le dossier")}</button>
+              </>
+            );
+          })()}
+        </div>
+      )}
       {drag?.active && (
         <div className="drag-ghost" style={{ left: drag.x + 12, top: drag.y + 8 }}>
           {drag.kind === "conn" && byId.get(drag.id) && <ProtocolBadge protocol={byId.get(drag.id)!.protocol} />}

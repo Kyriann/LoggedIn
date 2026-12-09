@@ -278,7 +278,9 @@ impl IDataObject_Impl for RemoteDataObject_Impl {
             aspect = format.dwAspect,
             "Clipboard data requested"
         );
-        self.check_format(format)?;
+        // LoggedIn : diagnostic d'un collage serveur → PC (numéro de format seulement).
+        tracing::info!(target: "loggedin_lib::presse_papiers", format = format.cfFormat, tymed = format.tymed, "Collage sur le PC : format demandé à l'objet du serveur");
+        self.check_format(format).inspect_err(|e| tracing::info!(target: "loggedin_lib::presse_papiers", error = %e, "Collage sur le PC : format refusé"))?;
 
         let ids = self.format_ids;
 

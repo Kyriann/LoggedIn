@@ -416,6 +416,28 @@ impl VaultData {
             .unwrap_or(1)
     }
 
+    /// Range un dossier dans `parent_id` (racine si absent), avant `before_id` ou à la fin.
+    /// L'ordre des dossiers frères est celui de la liste du coffre.
+    pub fn move_folder(&mut self, id: &str, parent_id: Option<String>, before_id: Option<&str>) -> Result<(), String> {
+        let from = self.folders.iter().position(|f| f.id == id).ok_or("Dossier introuvable.")?;
+        if let Some(p) = &parent_id {
+            if !self.folders.iter().any(|f| &f.id == p) {
+                return Err("Dossier parent introuvable.".into());
+            }
+            if self.is_within(p, id) {
+                return Err("Un dossier ne peut pas être rangé dans lui-même ni dans un de ses sous-dossiers.".into());
+            }
+            if self.folder_depth(p) + self.subtree_height(id) > FOLDER_MAX_DEPTH {
+                return Err(format!("Au plus {FOLDER_MAX_DEPTH} niveaux de dossiers."));
+            }
+        }
+        let mut folder = self.folders.remove(from);
+        folder.parent_id = parent_id;
+        let at = before_id.filter(|b| *b != id).and_then(|b| self.folders.iter().position(|f| f.id == b)).unwrap_or(self.folders.len());
+        self.folders.insert(at, folder);
+        Ok(())
+    }
+
     /// Chemin « Parent / Enfant » d'un dossier (export CSV).
     pub fn folder_path(&self, id: &str) -> String {
         let mut names = Vec::new();
@@ -785,6 +807,21 @@ mod tests {
         d.folders[0].parent_id = Some(id.clone());
         assert!(d.view().iter().any(|f| f.parent_id.is_none()));
         assert!(!d.folder_path(&id).is_empty());
+    }
+
+    #[test]
+    fn folders_can_be_reordered() {
+        let mut d = VaultData::default();
+        for n in ["A", "B", "C"] {
+            d.folder_mut_by_name(n);
+        }
+        let id = |d: &VaultData, n: &str| d.folders.iter().find(|f| f.name == n).unwrap().id.clone();
+        let (a, b, c) = (id(&d, "A"), id(&d, "B"), id(&d, "C"));
+        d.move_folder(&c, None, Some(&a)).unwrap();
+        assert_eq!(d.folders.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["C", "A", "B"]);
+        d.move_folder(&b, Some(a.clone()), None).unwrap();
+        assert_eq!(d.folders[2].parent_id.as_deref(), Some(a.as_str()));
+        assert!(d.move_folder(&a, Some(b.clone()), None).is_err(), "pas dans son propre sous-dossier");
     }
 
     #[test]
