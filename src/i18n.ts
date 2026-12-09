@@ -95,6 +95,7 @@ const EN: Record<string, string> = {
   "Envoyer Ctrl+Alt+Suppr au serveur": "Send Ctrl+Alt+Del to the server",
   "Ctrl+Alt+Suppr": "Ctrl+Alt+Del",
   "Ouvrir aussi dans le client Bureau à distance de Windows": "Also open in the Windows Remote Desktop client",
+  "Ouvrir dans le client Bureau à distance de Windows": "Open in the Windows Remote Desktop client",
   "Client Windows": "Windows client",
   "Bureau à distance ouvert dans une fenêtre séparée.": "Remote desktop opened in a separate window.",
   "Session terminée.": "Session ended.",
