@@ -833,6 +833,19 @@ pub fn rdp_resize(state: State<AppState>, session_id: String, width: u16, height
         .map_err(|_| "Session RDP fermée.".to_string())
 }
 
+/// La session RDP prend ou perd le focus clavier : elle reçoit alors la touche Windows.
+#[tauri::command]
+pub fn rdp_focus(state: State<AppState>, session_id: String, focused: bool) -> Res<()> {
+    let target = if focused {
+        let sessions = state.rdp_sessions.lock().map_err(|e| e.to_string())?;
+        sessions.get(&session_id).cloned()
+    } else {
+        None
+    };
+    crate::keyhook::set_target(target);
+    Ok(())
+}
+
 #[tauri::command]
 pub fn rdp_close(state: State<AppState>, session_id: String) -> Res<()> {
     if let Some(s) = state
