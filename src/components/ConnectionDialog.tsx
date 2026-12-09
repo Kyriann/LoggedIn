@@ -6,6 +6,7 @@ import { Modal } from "./Modal";
 import { protocolLabel } from "./ProtocolBadge";
 import { PasswordField } from "./PasswordField";
 import { tr } from "../i18n";
+import { folderOptions } from "../folders";
 
 interface Props {
   folders: Folder[];
@@ -254,7 +255,7 @@ export function ConnectionDialog({ folders, connection, folderId, onClose, onSav
         <label>
           {tr("Dossier")}
           <select value={form.folderId} onChange={set("folderId")}>
-            {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+            {folderOptions(folders).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
           </select>
         </label>
         <label>{tr("Description")}<input value={form.description} onChange={set("description")} placeholder={tr("Facultatif")} /></label>

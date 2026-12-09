@@ -117,6 +117,7 @@ pub async fn vault_create(app: AppHandle, state: State<'_, AppState>, password: 
         folders: vec![Folder {
             id: new_id(),
             name: "Mes connexions".into(),
+            parent_id: None,
             connections: vec![],
         }],
     };
@@ -295,18 +296,37 @@ pub fn delete_connection(state: State<AppState>, id: String) -> Res<()> {
     })
 }
 
+/// Crée ou modifie un dossier. `parent_id` place le dossier dans un autre
+/// (sous-dossier) ; absent, il est à la racine.
 #[tauri::command]
-pub fn save_folder(state: State<AppState>, id: Option<String>, name: String) -> Res<()> {
+pub fn save_folder(state: State<AppState>, id: Option<String>, name: String, parent_id: Option<String>) -> Res<()> {
     with_vault(&state, |v| {
         let name = name.trim().to_string();
         if name.is_empty() {
             return Err("Le nom du dossier est obligatoire.".into());
         }
+        if let Some(p) = &parent_id {
+            if !v.data.folders.iter().any(|f| &f.id == p) {
+                return Err("Dossier parent introuvable.".into());
+            }
+            // Un dossier déplacé emporte ses sous-dossiers : compter toute sa hauteur.
+            let height = id.as_deref().map_or(1, |id| v.data.subtree_height(id));
+            if v.data.folder_depth(p) + height > crate::model::FOLDER_MAX_DEPTH {
+                return Err(format!("Au plus {} niveaux de dossiers.", crate::model::FOLDER_MAX_DEPTH));
+            }
+            if id.as_ref().is_some_and(|id| v.data.is_within(p, id)) {
+                return Err("Un dossier ne peut pas être rangé dans lui-même ni dans un de ses sous-dossiers.".into());
+            }
+        }
         match id.and_then(|id| v.data.folders.iter_mut().find(|f| f.id == id)) {
-            Some(f) => f.name = name,
+            Some(f) => {
+                f.name = name;
+                f.parent_id = parent_id;
+            }
             None => v.data.folders.push(Folder {
                 id: new_id(),
                 name,
+                parent_id,
                 connections: vec![],
             }),
         }
@@ -317,12 +337,9 @@ pub fn save_folder(state: State<AppState>, id: Option<String>, name: String) -> 
 #[tauri::command]
 pub fn delete_folder(state: State<AppState>, id: String) -> Res<()> {
     with_vault(&state, |v| {
-        if v.data
-            .folders
-            .iter()
-            .any(|f| f.id == id && !f.connections.is_empty())
-        {
-            return Err("Videz le dossier avant de le supprimer.".into());
+        let has_children = v.data.folders.iter().any(|f| f.parent_id.as_deref() == Some(id.as_str()));
+        if has_children || v.data.folders.iter().any(|f| f.id == id && !f.connections.is_empty()) {
+            return Err("Videz le dossier (connexions et sous-dossiers) avant de le supprimer.".into());
         }
         v.data.folders.retain(|f| f.id != id);
         save(v)

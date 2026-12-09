@@ -4,6 +4,7 @@ import { api, errorMessage } from "../api";
 import { DEFAULT_PORTS, type Connection, type Found, type Folder, type Protocol } from "../types";
 import { Modal } from "./Modal";
 import { tr } from "../i18n";
+import { folderOptions } from "../folders";
 
 const PORT_PROTOCOL: [number, Protocol][] = [[22, "ssh"], [3389, "rdp"], [5900, "vnc"], [443, "web"], [23, "telnet"]];
 
@@ -138,7 +139,7 @@ export function DiscoverDialog({ folders, onClose, onAdded }: { folders: Folder[
           <label className="discover-folder">
             {tr("Dossier")}
             <select value={folderId} onChange={(e) => setFolderId(e.target.value)}>
-              {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+              {folderOptions(folders).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
             </select>
           </label>
           <button type="button" className="ghost" onClick={onClose}>{tr("Annuler")}</button>

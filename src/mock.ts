@@ -1,6 +1,7 @@
 // Données de démonstration pour l'aperçu dans un navigateur (sans Tauri).
 import type { LogEntry, Snippet, Connection, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, SshEvent, VaultStatus } from "./types";
 import { DEFAULT_PORTS } from "./types";
+import { isWithin } from "./folders";
 
 let unlocked = false;
 let exists = new URLSearchParams(location.search).get("vault") !== "new";
@@ -11,8 +12,15 @@ let folders: Folder[] = [
     connections: [
       { id: "srv-ad01", name: "SRV-AD01", protocol: "rdp", host: "10.0.0.10", port: 3389, username: "CORP\\admin", description: "Contrôleur de domaine", hasPassword: true, hasPrivateKey: false, mac: "00:1A:2B:3C:4D:5E" },
       { id: "web-prod-01", name: "web-prod-01", protocol: "ssh", host: "10.0.1.21", port: 22, username: "admin", description: "Serveur web Nginx", hasPassword: false, hasPrivateKey: true, fingerprint: "SHA256:q1Y8m0bVd3cJx9kE2t4Pz7wR5nH6uL0aG3fS8vB1iKo" },
-      { id: "db-prod-01", name: "db-prod-01", protocol: "ssh", host: "10.0.1.30", port: 22, username: "admin", description: "PostgreSQL 17", hasPassword: false, hasPrivateKey: false, jumpId: "bastion", jumpName: "bastion" },
       { id: "bastion", name: "bastion", protocol: "ssh", host: "203.0.113.10", port: 22, username: "admin", description: "Point d'entrée SSH", hasPassword: false, hasPrivateKey: true },
+    ],
+  },
+  {
+    id: "prod-db",
+    name: "Bases de données",
+    parentId: "prod",
+    connections: [
+      { id: "db-prod-01", name: "db-prod-01", protocol: "ssh", host: "10.0.1.30", port: 22, username: "admin", description: "PostgreSQL 17", hasPassword: false, hasPrivateKey: false, jumpId: "bastion", jumpName: "bastion" },
     ],
   },
   {
@@ -115,15 +123,17 @@ export const mock = {
     guard();
     folders.forEach((f) => (f.connections = f.connections.filter((c) => c.id !== id)));
   },
-  async saveFolder(id: string | null, name: string) {
+  async saveFolder(id: string | null, name: string, parentId: string | null = null) {
     guard();
+    if (id && parentId && isWithin(folders, parentId, id)) throw "Un dossier ne peut pas être rangé dans lui-même ni dans un de ses sous-dossiers.";
     const f = folders.find((x) => x.id === id);
-    if (f) f.name = name;
-    else folders.push({ id: crypto.randomUUID(), name, connections: [] });
+    if (f) Object.assign(f, { name, parentId });
+    else folders.push({ id: crypto.randomUUID(), name, parentId, connections: [] });
   },
   async deleteFolder(id: string) {
     guard();
-    if (folders.find((f) => f.id === id)?.connections.length) throw "Videz le dossier avant de le supprimer.";
+    if (folders.find((f) => f.id === id)?.connections.length || folders.some((f) => f.parentId === id))
+      throw "Videz le dossier (connexions et sous-dossiers) avant de le supprimer.";
     folders = folders.filter((f) => f.id !== id);
   },
   async exportVault(format: string, _includePasswords: boolean, filename: string) {

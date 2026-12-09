@@ -124,8 +124,9 @@ fn walk(node: roxmltree::Node, path: &mut Vec<String>, data: &mut VaultData, pw:
             description: attr("Descr"),
             credential_id: None,
         };
-        let folder = if path.is_empty() { "Importé de mRemoteNG".to_string() } else { path.join(" / ") };
-        data.folder_mut_by_name(&folder).connections.push(conn);
+        let root = ["Importé de mRemoteNG".to_string()];
+        // Les dossiers imbriqués de mRemoteNG deviennent des sous-dossiers.
+        data.folder_mut_by_path(if path.is_empty() { &root } else { &path[..] }).connections.push(conn);
         report.imported += 1;
     }
 }
@@ -167,7 +168,8 @@ mod tests {
         let prod = d.folders.iter().find(|f| f.name == "Production").unwrap();
         assert_eq!(prod.connections[0].username.as_deref(), Some("CORP\\admin"));
         assert_eq!(prod.connections[0].password.as_deref(), Some("S3cret!"));
-        let linux = d.folders.iter().find(|f| f.name == "Production / Linux").unwrap();
+        let linux = d.folders.iter().find(|f| f.name == "Linux").unwrap();
+        assert_eq!(linux.parent_id.as_deref(), Some(prod.id.as_str()), "sous-dossier de Production");
         assert_eq!(linux.connections[0].protocol, Protocol::Ssh);
     }
 

@@ -36,7 +36,7 @@ html, body, #root { height: 100%; overflow: hidden; }
 .icon-btn:hover { background: var(--panel-2); color: var(--text); }
 .search { margin: 0 12px 10px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; outline: none; }
 .search:focus { border-color: var(--accent); }
-.tree { padding: 0 6px 12px; overflow: auto; }
+.tree { flex: 1; min-height: 0; padding: 0 6px 12px; overflow: auto; }
 .folder { width: 100%; display: flex; align-items: center; gap: 6px; padding: 7px 8px; color: var(--muted); font-weight: 600; }
 .folder .count { margin-left: auto; font-size: 11px; font-weight: 400; }
 .chevron { width: 10px; font-size: 10px; }
@@ -493,3 +493,10 @@ div.node { cursor: default; user-select: none; position: relative; }
 .warn-hint { color: var(--warn); }
 
 .update-notes { white-space: pre-wrap; max-height: 180px; overflow: auto; font-size: 13px; color: var(--muted); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+
+/* Sous-dossiers */
+.folder-children { margin-left: 12px; padding-left: 4px; border-left: 1px solid var(--line); }
+.folder-toggle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-block.dragging > .folder { opacity: .4; }
+.root-drop { display: flex; align-items: center; gap: 6px; margin: 6px 4px; padding: 8px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); font-size: 12px; }
+.root-drop.drop-target { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 8%, transparent); }

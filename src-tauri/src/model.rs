@@ -191,6 +191,9 @@ impl Drop for Connection {
 pub struct Folder {
     pub id: String,
     pub name: String,
+    /// Dossier parent (sous-dossier) ; absent pour un dossier à la racine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<String>,
     #[serde(default)]
     pub connections: Vec<Connection>,
 }
@@ -210,6 +213,10 @@ pub struct VaultData {
     #[serde(default)]
     pub history: Vec<LogEntry>,
 }
+
+/// Profondeur maximale des sous-dossiers : borne le coût des parcours face à
+/// un fichier importé ou un coffre modifié qui imbriquerait des milliers de dossiers.
+pub const FOLDER_MAX_DEPTH: usize = 32;
 
 /// Nombre maximal d'entrées gardées dans le journal.
 pub const HISTORY_MAX: usize = 1000;
@@ -302,6 +309,7 @@ pub struct ConnectionView {
 pub struct FolderView {
     pub id: String,
     pub name: String,
+    pub parent_id: Option<String>,
     pub connections: Vec<ConnectionView>,
 }
 
@@ -340,6 +348,7 @@ impl VaultData {
             .map(|f| FolderView {
                 id: f.id.clone(),
                 name: f.name.clone(),
+                parent_id: self.checked_parent(f),
                 connections: f.connections.iter().map(|c| ConnectionView::new(&self.resolved(c), self)).collect(),
             })
             .collect()
@@ -349,14 +358,105 @@ impl VaultData {
         self.folders.iter().map(|f| f.connections.len()).sum()
     }
 
-    /// Retourne le dossier du nom donné, en le créant au besoin.
-    pub fn folder_mut_by_name(&mut self, name: &str) -> &mut Folder {
-        let name = if name.trim().is_empty() { "Importé" } else { name.trim() };
-        if let Some(i) = self.folders.iter().position(|f| f.name.eq_ignore_ascii_case(name)) {
-            return &mut self.folders[i];
+    /// Parent du dossier s'il existe et ne forme pas de boucle (un coffre abîmé
+    /// ou un import piégé ne doit pas faire tourner l'arbre à l'infini).
+    pub fn checked_parent(&self, f: &Folder) -> Option<String> {
+        let parent = f.parent_id.as_ref()?;
+        let mut cur = Some(parent.clone());
+        let mut steps = 0;
+        while let Some(id) = cur {
+            if id == f.id || steps >= FOLDER_MAX_DEPTH {
+                return None;
+            }
+            cur = self.folders.iter().find(|x| x.id == id)?.parent_id.clone();
+            steps += 1;
         }
-        self.folders.push(Folder { id: new_id(), name: name.to_string(), connections: vec![] });
-        self.folders.last_mut().unwrap()
+        Some(parent.clone())
+    }
+
+    /// Vrai si `id` est `ancestor` lui-même ou l'un de ses sous-dossiers.
+    pub fn is_within(&self, id: &str, ancestor: &str) -> bool {
+        let mut cur = Some(id.to_string());
+        let mut steps = 0;
+        while let Some(c) = cur {
+            if c == ancestor {
+                return true;
+            }
+            if steps > FOLDER_MAX_DEPTH {
+                return false;
+            }
+            cur = self.folders.iter().find(|f| f.id == c).and_then(|f| self.checked_parent(f));
+            steps += 1;
+        }
+        false
+    }
+
+    /// Niveau d'un dossier (1 à la racine).
+    pub fn folder_depth(&self, id: &str) -> usize {
+        let mut depth = 0;
+        let mut cur = self.folders.iter().find(|f| f.id == id);
+        while let Some(f) = cur {
+            depth += 1;
+            if depth > FOLDER_MAX_DEPTH {
+                break;
+            }
+            cur = self.checked_parent(f).and_then(|p| self.folders.iter().find(|x| x.id == p));
+        }
+        depth
+    }
+
+    /// Nombre de niveaux du dossier et de ses sous-dossiers (1 sans sous-dossier).
+    pub fn subtree_height(&self, id: &str) -> usize {
+        let base = self.folder_depth(id);
+        self.folders
+            .iter()
+            .filter(|f| self.is_within(&f.id, id))
+            .map(|f| self.folder_depth(&f.id).saturating_sub(base) + 1)
+            .max()
+            .unwrap_or(1)
+    }
+
+    /// Chemin « Parent / Enfant » d'un dossier (export CSV).
+    pub fn folder_path(&self, id: &str) -> String {
+        let mut names = Vec::new();
+        let mut cur = Some(id.to_string());
+        while let Some(c) = cur {
+            let Some(f) = self.folders.iter().find(|f| f.id == c) else { break };
+            names.push(f.name.clone());
+            if names.len() > FOLDER_MAX_DEPTH {
+                break;
+            }
+            cur = self.checked_parent(f);
+        }
+        names.reverse();
+        names.join(" / ")
+    }
+
+    /// Retourne le dossier du chemin donné (« Parent / Enfant »), en créant au besoin
+    /// les dossiers et sous-dossiers manquants.
+    pub fn folder_mut_by_name(&mut self, name: &str) -> &mut Folder {
+        let parts: Vec<String> = name.split(" / ").map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect();
+        self.folder_mut_by_path(&parts)
+    }
+
+    /// Comme `folder_mut_by_name`, avec le chemin déjà découpé.
+    pub fn folder_mut_by_path(&mut self, path: &[String]) -> &mut Folder {
+        let fallback = ["Importé".to_string()];
+        let path = if path.iter().all(|p| p.trim().is_empty()) { &fallback[..] } else { path };
+        let mut parent: Option<String> = None;
+        let mut index = 0;
+        for name in path.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).take(FOLDER_MAX_DEPTH) {
+            let found = self.folders.iter().position(|f| f.name.eq_ignore_ascii_case(name) && self.checked_parent(f) == parent);
+            index = match found {
+                Some(i) => i,
+                None => {
+                    self.folders.push(Folder { id: new_id(), name: name.to_string(), parent_id: parent.clone(), connections: vec![] });
+                    self.folders.len() - 1
+                }
+            };
+            parent = Some(self.folders[index].id.clone());
+        }
+        &mut self.folders[index]
     }
 
     pub fn find(&self, id: &str) -> Option<&Connection> {
@@ -578,8 +678,8 @@ mod tests {
 
     fn vault_with_folders() -> VaultData {
         let mut d = VaultData::default();
-        d.folders.push(Folder { id: "a".into(), name: "A".into(), connections: vec![] });
-        d.folders.push(Folder { id: "b".into(), name: "B".into(), connections: vec![] });
+        d.folders.push(Folder { id: "a".into(), name: "A".into(), parent_id: None, connections: vec![] });
+        d.folders.push(Folder { id: "b".into(), name: "B".into(), parent_id: None, connections: vec![] });
         d
     }
 
@@ -667,5 +767,35 @@ mod tests {
         let mut own = input(Some(&bastion), "a", "bastion", Protocol::Ssh);
         own.jump_id = Some(bastion.clone());
         assert_eq!(d.upsert_connection(own).unwrap().jump_id, None);
+    }
+
+    #[test]
+    fn subfolders_by_path_and_loops() {
+        let mut d = VaultData::default();
+        let id = d.folder_mut_by_name("Clients / Acme / Prod").id.clone();
+        assert_eq!(d.folders.len(), 3);
+        assert_eq!(d.folder_path(&id), "Clients / Acme / Prod");
+        // Le même chemin réutilise les dossiers existants.
+        assert_eq!(d.folder_mut_by_name("clients / acme / prod").id, id);
+        assert_eq!(d.folders.len(), 3);
+        let clients = d.folders[0].id.clone();
+        assert!(d.is_within(&id, &clients));
+        assert!(!d.is_within(&clients, &id));
+        // Boucle (coffre abîmé) : le dossier est ramené à la racine, sans boucle infinie.
+        d.folders[0].parent_id = Some(id.clone());
+        assert!(d.view().iter().any(|f| f.parent_id.is_none()));
+        assert!(!d.folder_path(&id).is_empty());
+    }
+
+    #[test]
+    fn subfolder_depth_is_capped() {
+        let mut d = VaultData::default();
+        let deep: Vec<String> = (0..1000).map(|i| format!("n{i}")).collect();
+        let id = d.folder_mut_by_path(&deep).id.clone();
+        assert_eq!(d.folders.len(), FOLDER_MAX_DEPTH);
+        assert_eq!(d.folder_depth(&id), FOLDER_MAX_DEPTH);
+        assert_eq!(d.subtree_height(&d.folders[0].id.clone()), FOLDER_MAX_DEPTH);
+        assert_eq!(d.subtree_height(&id), 1);
+        assert!(d.view().iter().all(|f| f.parent_id.is_none() || d.folder_depth(&f.id) <= FOLDER_MAX_DEPTH));
     }
 }

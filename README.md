@@ -51,12 +51,12 @@ mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal p
 - **Vue partagée** : deux sessions côte à côte.
 
 **Organisation**
-- Arbre de dossiers avec **glisser-déposer**, **favoris**, **récents**, recherche, **connexion rapide** (Ctrl+K). L'arbre et le panneau d'informations se masquent pour laisser toute la place à la session (Ctrl+B, bouton ⓘ).
+- Arbre de dossiers et **sous-dossiers** sur autant de niveaux que voulu (comme mRemoteNG), avec **glisser-déposer** des connexions et des dossiers, **favoris**, **récents**, recherche, **connexion rapide** (Ctrl+K). L'arbre et le panneau d'informations se masquent pour laisser toute la place à la session (Ctrl+B, bouton ⓘ).
 - **Ouvrir tout un dossier** d'un clic.
 - **Disponibilité des serveurs** : pastille verte ou rouge mise à jour chaque minute.
 - **Identifiants partagés** : un compte (ex. administrateur du domaine) lié à plusieurs connexions.
 - **Journal des connexions** : ouvertures, fermetures, échecs.
-- **Import / export** JSON, CSV et **confCons.xml de mRemoteNG** (dossiers et mots de passe compris).
+- **Import / export** JSON, CSV et **confCons.xml de mRemoteNG** (dossiers, sous-dossiers et mots de passe compris).
 
 **Sécurité**
 - **Coffre chiffré** AES-256-GCM, clé dérivée du mot de passe maître par Argon2id. Résistant aux ordinateurs quantiques.
@@ -149,12 +149,12 @@ mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn kee
 - **Split view**: two sessions side by side.
 
 **Organization**
-- Folder tree with **drag-and-drop**, **favorites**, **recent**, search, **quick connect** (Ctrl+K). The tree and the info panel can be hidden to give the session the whole window (Ctrl+B, ⓘ button).
+- Tree of folders and **subfolders**, as deep as you like (as in mRemoteNG), with **drag-and-drop** of connections and folders, **favorites**, **recent**, search, **quick connect** (Ctrl+K). The tree and the info panel can be hidden to give the session the whole window (Ctrl+B, ⓘ button).
 - **Open a whole folder** in one click.
 - **Server availability**: green or red dot refreshed every minute.
 - **Shared credentials**: one account (e.g. domain admin) linked to many connections.
 - **Connection log**: opened, closed and failed sessions.
-- **Import / export** JSON, CSV and **mRemoteNG confCons.xml** (folders and passwords included).
+- **Import / export** JSON, CSV and **mRemoteNG confCons.xml** (folders, subfolders and passwords included).
 
 **Security**
 - **Encrypted vault**: AES-256-GCM, key derived from the master password with Argon2id. Quantum-resistant.
