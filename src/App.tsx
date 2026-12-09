@@ -37,6 +37,8 @@ type Dialog =
   | { kind: "settings" }
   | null;
 
+const TREE_KEY = "loggedin.showTree";
+
 export default function App() {
   const [status, setStatus] = useState<VaultStatus>();
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -49,6 +51,9 @@ export default function App() {
   const [toast, setToast] = useState<string>();
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [showInfo, setShowInfo] = useState(() => loadSettings().showInfoPanel);
+  /** Arbre des connexions (barre de gauche) affiché ou masqué, mémorisé entre deux lancements. */
+  const [showTree, setShowTree] = useState(() => localStorage.getItem(TREE_KEY) !== "0");
+  useEffect(() => localStorage.setItem(TREE_KEY, showTree ? "1" : "0"), [showTree]);
   /** Demandes de connexion par onglet (double-clic, connexion rapide). */
   const [snippetsVersion, setSnippetsVersion] = useState(0);
   const [availability, setAvailability] = useState<Record<string, number | null>>({});
@@ -331,7 +336,12 @@ export default function App() {
       // Dans un terminal, Ctrl+K/L/W appartiennent au shell : il faut ajouter Maj.
       const inTerminal = (e.target as Element | null)?.closest?.(".terminal");
       if (inTerminal && !e.shiftKey && k !== "tab") return;
-      if (k === "k") setPaletteOpen((o) => !o);
+      // Ctrl+B sert aussi dans les sessions graphiques (gras sous Word…) : Maj obligatoire dedans.
+      const inRemote = (e.target as Element | null)?.closest?.(".rdp, .vnc");
+      if (k === "b") {
+        if (inRemote && !e.shiftKey) return;
+        setShowTree((v) => !v);
+      } else if (k === "k") setPaletteOpen((o) => !o);
       else if (k === "l") lock();
       else if (k === "w" && activeId) close(activeId);
       else if (k === "tab" && tabIds.length > 1) {
@@ -390,7 +400,14 @@ export default function App() {
 
       <div className="body">
         <nav className="rail">
-          <button className="rail-btn on" title={tr("Connexions")}><Network size={19} /></button>
+          <button
+            className={`rail-btn${showTree ? " on" : ""}`}
+            title={showTree ? tr("Masquer l'arbre des connexions (Ctrl+B)") : tr("Afficher l'arbre des connexions (Ctrl+B)")}
+            aria-pressed={showTree}
+            onClick={() => setShowTree((v) => !v)}
+          >
+            <Network size={19} />
+          </button>
           <button className="rail-btn" title={tr("Coffre : import, export, verrouillage")} onClick={() => setDialog({ kind: "vault" })}><Vault size={19} /></button>
           <button className="rail-btn" title={tr("Identifiants partagés")} onClick={() => setDialog({ kind: "credentials" })}><KeyRound size={19} /></button>
           <button className="rail-btn" title={tr("Découvrir des machines : scan du réseau, Active Directory")} onClick={() => setDialog({ kind: "discover" })}><Radar size={19} /></button>
@@ -400,6 +417,7 @@ export default function App() {
         </nav>
 
         <Sidebar
+          hidden={!showTree}
           folders={folders}
           selectedId={selectedId ?? activeId}
           openIds={new Set(tabIds)}

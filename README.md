@@ -51,7 +51,7 @@ mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal p
 - **Vue partagée** : deux sessions côte à côte.
 
 **Organisation**
-- Arbre de dossiers avec **glisser-déposer**, **favoris**, **récents**, recherche, **connexion rapide** (Ctrl+K).
+- Arbre de dossiers avec **glisser-déposer**, **favoris**, **récents**, recherche, **connexion rapide** (Ctrl+K). L'arbre et le panneau d'informations se masquent pour laisser toute la place à la session (Ctrl+B, bouton ⓘ).
 - **Ouvrir tout un dossier** d'un clic.
 - **Disponibilité des serveurs** : pastille verte ou rouge mise à jour chaque minute.
 - **Identifiants partagés** : un compte (ex. administrateur du domaine) lié à plusieurs connexions.
@@ -96,7 +96,7 @@ Les mises à jour suivantes s'installent depuis l'application (barre du bas ou P
 - **Windows Hello** : Paramètres > Sécurité.
 - **Langue** : Paramètres > Général.
 
-Raccourcis : `Ctrl+K` connexion rapide · `Ctrl+W` fermer l'onglet · `Ctrl+Tab` onglet suivant · `Ctrl+L` verrouiller. Dans un terminal, ajoutez `Maj`.
+Raccourcis : `Ctrl+K` connexion rapide · `Ctrl+B` masquer / afficher l'arbre des connexions (ou l'icône Connexions du rail) · `Ctrl+W` fermer l'onglet · `Ctrl+Tab` onglet suivant · `Ctrl+L` verrouiller. Dans un terminal, ajoutez `Maj`.
 
 ### Où sont mes données ?
 Tout est dans `%APPDATA%\fr.loggedin.app\` : `vault.lgv` (coffre chiffré) et, si activé, `hello.json` (clé du coffre protégée par Windows Hello). Sauvegardez `vault.lgv` : sans le mot de passe maître, il est illisible.
@@ -148,7 +148,7 @@ mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn kee
 - **Split view**: two sessions side by side.
 
 **Organization**
-- Folder tree with **drag-and-drop**, **favorites**, **recent**, search, **quick connect** (Ctrl+K).
+- Folder tree with **drag-and-drop**, **favorites**, **recent**, search, **quick connect** (Ctrl+K). The tree and the info panel can be hidden to give the session the whole window (Ctrl+B, ⓘ button).
 - **Open a whole folder** in one click.
 - **Server availability**: green or red dot refreshed every minute.
 - **Shared credentials**: one account (e.g. domain admin) linked to many connections.
@@ -193,7 +193,7 @@ Later updates install from inside the app (bottom bar or Settings > General).
 - **Windows Hello**: Settings > Security.
 - **Language**: Settings > General.
 
-Shortcuts: `Ctrl+K` quick connect · `Ctrl+W` close tab · `Ctrl+Tab` next tab · `Ctrl+L` lock. In a terminal, add `Shift`.
+Shortcuts: `Ctrl+K` quick connect · `Ctrl+B` hide / show the connection tree (or the Connections icon in the rail) · `Ctrl+W` close tab · `Ctrl+Tab` next tab · `Ctrl+L` lock. In a terminal, add `Shift`.
 
 ### Where is my data?
 Everything lives in `%APPDATA%\fr.loggedin.app\`: `vault.lgv` (encrypted vault) and, if enabled, `hello.json` (vault key protected by Windows Hello). Back up `vault.lgv`: without the master password it is unreadable.
