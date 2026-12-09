@@ -249,74 +249,7 @@ pub fn list_connections(state: State<AppState>) -> Res<Vec<FolderView>> {
 #[tauri::command]
 pub fn save_connection(state: State<AppState>, input: ConnectionInput) -> Res<ConnectionView> {
     with_vault(&state, |v| {
-        let name = input.name.trim().to_string();
-        let host = input.host.trim().to_string();
-        if name.is_empty() || host.is_empty() {
-            return Err("Le nom et l'hôte sont obligatoires.".into());
-        }
-        if !crate::model::valid_host(&host) {
-            return Err("L'hôte ne doit pas contenir d'espace.".into());
-        }
-        if !v.data.folders.iter().any(|f| f.id == input.folder_id) {
-            return Err("Dossier introuvable.".into());
-        }
-        // Retire l'ancienne version (elle peut changer de dossier) en gardant ses secrets
-        // et sa place dans le dossier.
-        let (mut previous_password, mut previous_key) = (None, None);
-        let (mut favorite, mut previous_tunnels, mut position) = (false, Vec::new(), None);
-        if let Some(id) = &input.id {
-            for f in &mut v.data.folders {
-                if let Some(i) = f.connections.iter().position(|c| &c.id == id) {
-                    let old = &mut f.connections[i];
-                    previous_password = old.password.take();
-                    previous_key = old.private_key.take();
-                    favorite = old.favorite;
-                    previous_tunnels = std::mem::take(&mut old.tunnels);
-                    if f.id == input.folder_id {
-                        position = Some(i);
-                    }
-                    f.connections.remove(i);
-                }
-            }
-        }
-        let keep_or_set = |new: Option<String>, old: Option<String>| match new {
-            None => old,
-            Some(p) if p.trim().is_empty() => None,
-            Some(p) => Some(p),
-        };
-        let conn = Connection {
-            favorite,
-            tunnels: input.tunnels.clone().unwrap_or(previous_tunnels),
-            id: input.id.clone().unwrap_or_else(new_id),
-            name,
-            protocol: input.protocol,
-            host,
-            port: input
-                .port
-                .filter(|p| *p != 0)
-                .unwrap_or(input.protocol.default_port()),
-            username: non_empty(input.username),
-            password: keep_or_set(input.password, previous_password),
-            private_key: keep_or_set(input.private_key, previous_key),
-            description: non_empty(input.description),
-            credential_id: input
-                .credential_id
-                .filter(|id| v.data.credentials.iter().any(|k| &k.id == id)),
-            // Bastion : une autre connexion SSH du coffre, sans rebond imbriqué.
-            mac: crate::wol::normalize_mac(input.mac.as_deref().unwrap_or(""))?,
-            baud: (input.protocol == Protocol::Serial).then(|| input.baud.filter(|b| (50..=4_000_000).contains(b)).unwrap_or(9600)),
-            jump_id: input.jump_id.filter(|id| {
-                input.protocol == Protocol::Ssh
-                    && Some(id) != input.id.as_ref()
-                    && v.data.find(id).is_some_and(|j| j.protocol == Protocol::Ssh && j.jump_id.is_none())
-            }),
-        };
-        let view = ConnectionView::new(&v.data.resolved(&conn), &v.data);
-        let list = &mut v.data.folders.iter_mut().find(|f| f.id == input.folder_id).unwrap().connections;
-        match position {
-            Some(i) if i <= list.len() => list.insert(i, conn),
-            _ => list.push(conn),
-        }
+        let view = v.data.upsert_connection(input)?;
         save(v)?;
         Ok(view)
     })

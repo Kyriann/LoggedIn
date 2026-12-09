@@ -438,6 +438,84 @@ pub fn non_empty(s: Option<String>) -> Option<String> {
     s.map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
 }
 
+impl VaultData {
+    /// Ajoute ou modifie une connexion à partir du formulaire de l'interface.
+    pub fn upsert_connection(&mut self, input: ConnectionInput) -> Result<ConnectionView, String> {
+        let name = input.name.trim().to_string();
+        let host = input.host.trim().to_string();
+        if name.is_empty() || host.is_empty() {
+            return Err("Le nom et l'hôte sont obligatoires.".into());
+        }
+        if !valid_host(&host) {
+            return Err("L'hôte ne doit pas contenir d'espace.".into());
+        }
+        if !self.folders.iter().any(|f| f.id == input.folder_id) {
+            return Err("Dossier introuvable.".into());
+        }
+        // Tout ce qui peut échouer est vérifié AVANT de retirer l'ancienne version :
+        // sinon une erreur (adresse MAC invalide…) ferait disparaître la connexion.
+        let mac = crate::wol::normalize_mac(input.mac.as_deref().unwrap_or(""))?;
+        // Retire l'ancienne version (elle peut changer de dossier) en gardant ses secrets
+        // et sa place dans le dossier.
+        let (mut previous_password, mut previous_key) = (None, None);
+        let (mut favorite, mut previous_tunnels, mut position) = (false, Vec::new(), None);
+        if let Some(id) = &input.id {
+            for f in &mut self.folders {
+                if let Some(i) = f.connections.iter().position(|c| &c.id == id) {
+                    let old = &mut f.connections[i];
+                    previous_password = old.password.take();
+                    previous_key = old.private_key.take();
+                    favorite = old.favorite;
+                    previous_tunnels = std::mem::take(&mut old.tunnels);
+                    if f.id == input.folder_id {
+                        position = Some(i);
+                    }
+                    f.connections.remove(i);
+                }
+            }
+        }
+        let keep_or_set = |new: Option<String>, old: Option<String>| match new {
+            None => old,
+            Some(p) if p.trim().is_empty() => None,
+            Some(p) => Some(p),
+        };
+        let conn = Connection {
+            favorite,
+            tunnels: input.tunnels.clone().unwrap_or(previous_tunnels),
+            id: input.id.clone().unwrap_or_else(new_id),
+            name,
+            protocol: input.protocol,
+            host,
+            port: input
+                .port
+                .filter(|p| *p != 0)
+                .unwrap_or(input.protocol.default_port()),
+            username: non_empty(input.username),
+            password: keep_or_set(input.password, previous_password),
+            private_key: keep_or_set(input.private_key, previous_key),
+            description: non_empty(input.description),
+            credential_id: input
+                .credential_id
+                .filter(|id| self.credentials.iter().any(|k| &k.id == id)),
+            mac,
+            baud: (input.protocol == Protocol::Serial).then(|| input.baud.filter(|b| (50..=4_000_000).contains(b)).unwrap_or(9600)),
+            // Bastion : une autre connexion SSH du coffre, sans rebond imbriqué.
+            jump_id: input.jump_id.filter(|id| {
+                input.protocol == Protocol::Ssh
+                    && Some(id) != input.id.as_ref()
+                    && self.find(id).is_some_and(|j| j.protocol == Protocol::Ssh && j.jump_id.is_none())
+            }),
+        };
+        let view = ConnectionView::new(&self.resolved(&conn), self);
+        let list = &mut self.folders.iter_mut().find(|f| f.id == input.folder_id).unwrap().connections;
+        match position {
+            Some(i) if i <= list.len() => list.insert(i, conn),
+            _ => list.push(conn),
+        }
+        Ok(view)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -488,5 +566,106 @@ mod tests {
         assert_eq!(d.history.len(), HISTORY_MAX);
         assert_eq!(d.history.last().unwrap().detail.as_deref(), Some((HISTORY_MAX + 4).to_string().as_str()));
         assert_eq!(d.history[0].detail.as_deref(), Some("5"));
+    }
+
+    fn input(id: Option<&str>, folder: &str, name: &str, protocol: Protocol) -> ConnectionInput {
+        ConnectionInput {
+            id: id.map(str::to_string), folder_id: folder.into(), name: name.into(), protocol, host: "10.0.0.1".into(),
+            port: None, username: Some("admin".into()), password: None, private_key: None, description: None,
+            credential_id: None, tunnels: None, jump_id: None, mac: None, baud: None,
+        }
+    }
+
+    fn vault_with_folders() -> VaultData {
+        let mut d = VaultData::default();
+        d.folders.push(Folder { id: "a".into(), name: "A".into(), connections: vec![] });
+        d.folders.push(Folder { id: "b".into(), name: "B".into(), connections: vec![] });
+        d
+    }
+
+    #[test]
+    fn invalid_mac_does_not_delete_the_connection() {
+        let mut d = vault_with_folders();
+        let mut i = input(None, "a", "srv", Protocol::Rdp);
+        i.password = Some("secret".into());
+        let id = d.upsert_connection(i).unwrap().id;
+        // Modification avec une adresse MAC invalide : erreur, mais la connexion reste là, intacte.
+        let mut bad = input(Some(&id), "b", "srv-renommé", Protocol::Rdp);
+        bad.mac = Some("pas-une-mac".into());
+        assert!(d.upsert_connection(bad).is_err());
+        let c = d.find(&id).expect("la connexion ne doit pas disparaître");
+        assert_eq!((c.name.as_str(), c.password.as_deref()), ("srv", Some("secret")));
+        assert_eq!(d.folders[0].connections.len(), 1);
+    }
+
+    #[test]
+    fn upsert_keeps_secrets_position_and_favorite() {
+        let mut d = vault_with_folders();
+        let ids: Vec<String> = ["un", "deux", "trois"].iter().map(|n| {
+            let mut i = input(None, "a", n, Protocol::Ssh);
+            i.password = Some(format!("pw-{n}"));
+            d.upsert_connection(i).unwrap().id
+        }).collect();
+        d.folders[0].connections[1].favorite = true;
+        // Modification sans retaper le mot de passe (None) : il est conservé, la place aussi.
+        let mut edit = input(Some(&ids[1]), "a", "deux-bis", Protocol::Ssh);
+        edit.port = Some(2222);
+        d.upsert_connection(edit).unwrap();
+        let c = &d.folders[0].connections[1];
+        assert_eq!((c.name.as_str(), c.port, c.password.as_deref(), c.favorite), ("deux-bis", 2222, Some("pw-deux"), true));
+        // Mot de passe vide : effacé.
+        let mut clear = input(Some(&ids[1]), "a", "deux-bis", Protocol::Ssh);
+        clear.password = Some(String::new());
+        d.upsert_connection(clear).unwrap();
+        assert_eq!(d.find(&ids[1]).unwrap().password, None);
+        // Changement de dossier : la connexion passe à la fin du dossier B, une seule fois.
+        d.upsert_connection(input(Some(&ids[0]), "b", "un", Protocol::Ssh)).unwrap();
+        assert_eq!(d.folders[0].connections.len(), 2);
+        assert_eq!(d.folders[1].connections[0].password.as_deref(), Some("pw-un"));
+        assert_eq!(d.connection_count(), 3);
+    }
+
+    #[test]
+    fn upsert_validates_input() {
+        let mut d = vault_with_folders();
+        assert!(d.upsert_connection(input(None, "a", "  ", Protocol::Ssh)).is_err());
+        let mut space = input(None, "a", "x", Protocol::Ssh);
+        space.host = "10.0.0.1 -o ProxyCommand=x".into();
+        assert!(d.upsert_connection(space).is_err());
+        assert!(d.upsert_connection(input(None, "zz", "x", Protocol::Ssh)).is_err());
+        // Port 0 ou absent : port par défaut ; série : 9600 bauds par défaut, vitesse aberrante refusée.
+        let v = d.upsert_connection(input(None, "a", "rdp", Protocol::Rdp)).unwrap();
+        assert_eq!(v.port, 3389);
+        let mut serial = input(None, "a", "com", Protocol::Serial);
+        serial.baud = Some(10);
+        assert_eq!(d.upsert_connection(serial).unwrap().baud, Some(9600));
+        // Identifiants partagés inconnus : ignorés.
+        let mut cred = input(None, "a", "c", Protocol::Ssh);
+        cred.credential_id = Some("inconnu".into());
+        assert_eq!(d.upsert_connection(cred).unwrap().credential_id, None);
+        // MAC normalisée.
+        let mut mac = input(None, "a", "wol", Protocol::Rdp);
+        mac.mac = Some("001a2b3c4d5e".into());
+        assert_eq!(d.upsert_connection(mac).unwrap().mac.as_deref(), Some("00:1A:2B:3C:4D:5E"));
+    }
+
+    #[test]
+    fn jump_host_rules() {
+        let mut d = vault_with_folders();
+        let bastion = d.upsert_connection(input(None, "a", "bastion", Protocol::Ssh)).unwrap().id;
+        let rdp = d.upsert_connection(input(None, "a", "rdp", Protocol::Rdp)).unwrap().id;
+        let mut via = input(None, "a", "db", Protocol::Ssh);
+        via.jump_id = Some(bastion.clone());
+        let db = d.upsert_connection(via).unwrap();
+        assert_eq!((db.jump_id.as_deref(), db.jump_name.as_deref()), (Some(bastion.as_str()), Some("bastion")));
+        // Rebond imbriqué, bastion non SSH, soi-même ou connexion RDP : refusés.
+        for (jump, proto) in [(db.id.clone(), Protocol::Ssh), (rdp.clone(), Protocol::Ssh), (bastion.clone(), Protocol::Rdp)] {
+            let mut i = input(None, "a", "x", proto);
+            i.jump_id = Some(jump);
+            assert_eq!(d.upsert_connection(i).unwrap().jump_id, None);
+        }
+        let mut own = input(Some(&bastion), "a", "bastion", Protocol::Ssh);
+        own.jump_id = Some(bastion.clone());
+        assert_eq!(d.upsert_connection(own).unwrap().jump_id, None);
     }
 }

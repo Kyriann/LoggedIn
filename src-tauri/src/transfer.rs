@@ -49,6 +49,7 @@ pub struct ImportReport {
     pub skipped: usize,
 }
 
+/// Copie des dossiers sans aucun secret : ni mot de passe, ni clé privée SSH.
 fn without_passwords(data: &VaultData) -> Vec<Folder> {
     let mut folders = data.folders.clone();
     for c in folders.iter_mut().flat_map(|f| f.connections.iter_mut()) {
@@ -317,5 +318,74 @@ mod tests {
         import(&mut d, Format::Csv, "name,host,protocol\nbox,1.2.3.4,vnc\n", None).unwrap();
         assert_eq!(d.folders[0].name, "Importé");
         assert_eq!(d.folders[0].connections[0].port, 5900);
+    }
+
+    #[test]
+    fn export_without_passwords_has_no_private_key() {
+        let mut src = sample();
+        src.folders[0].connections[0].private_key = Some("-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----".into());
+        src.credentials.push(Credential { id: "k".into(), name: "k".into(), username: None, password: Some("credpw".into()), private_key: Some("CREDKEY".into()) });
+        for format in [Format::Json, Format::Csv] {
+            let out = export(&src, format, false).unwrap();
+            assert!(!out.contains("PRIVATE KEY") && !out.contains("CREDKEY") && !out.contains("credpw") && !out.contains("pw;"), "{format:?} : {out}");
+        }
+        assert!(export(&src, Format::Json, true).unwrap().contains("PRIVATE KEY"));
+        assert!(export(&src, Format::Xml, true).is_err());
+    }
+
+    #[test]
+    fn json_import_keeps_jump_hosts_and_credentials_linked() {
+        let mut src = sample();
+        src.credentials.push(Credential { id: "k".into(), name: "Admin".into(), username: Some("adm".into()), password: Some("x".into()), private_key: None });
+        let mut db = src.folders[0].connections[0].clone();
+        db.id = "2".into();
+        db.name = "db".into();
+        db.jump_id = Some("1".into());
+        db.credential_id = Some("k".into());
+        src.folders[0].connections.push(db);
+        let json = export(&src, Format::Json, true).unwrap();
+        let mut dst = VaultData::default();
+        // Deux imports successifs : chaque copie pointe vers SON bastion et SES identifiants.
+        import(&mut dst, Format::Json, &json, None).unwrap();
+        import(&mut dst, Format::Json, &json, None).unwrap();
+        let conns = &dst.folders[0].connections;
+        assert_eq!(conns.len(), 4);
+        for pair in conns.chunks(2) {
+            let (web, db) = (&pair[0], &pair[1]);
+            assert_ne!(web.id, "1");
+            assert_eq!(db.jump_id.as_deref(), Some(web.id.as_str()), "le bastion doit suivre la connexion importée");
+            let cred = db.credential_id.as_ref().unwrap();
+            assert!(dst.credentials.iter().any(|k| &k.id == cred));
+        }
+        assert_ne!(conns[1].credential_id, conns[3].credential_id);
+    }
+
+    #[test]
+    fn bad_inputs_are_reported() {
+        let mut d = VaultData::default();
+        assert!(import(&mut d, Format::Json, "{pas du json", None).is_err());
+        assert!(import(&mut d, Format::Csv, "name;protocol\nbox;ssh\n", None).is_err(), "sans colonne Hostname");
+        let r = import(&mut d, Format::Csv, "host;protocol;port\n;ssh;22\n1.2.3.4;gopher;70\n1.2.3.5;ssh;abc\n", None).unwrap();
+        assert_eq!(r, ImportReport { imported: 1, skipped: 2 });
+        assert_eq!(d.folders[0].connections[0].port, 22, "port illisible : port par défaut");
+        assert_eq!(Format::from_path("C:\\export.JSON"), Some(Format::Json));
+        assert_eq!(Format::from_path("confCons.xml"), Some(Format::Xml));
+        assert_eq!(Format::from_path("notes.txt"), None);
+    }
+
+    #[test]
+    fn csv_export_keeps_every_protocol() {
+        let mut src = VaultData::default();
+        for (i, p) in [Protocol::Rdp, Protocol::Ssh, Protocol::Vnc, Protocol::Web, Protocol::Telnet, Protocol::Serial].into_iter().enumerate() {
+            let mut c = sample().folders[0].connections[0].clone();
+            c.id = i.to_string();
+            c.protocol = p;
+            src.folder_mut_by_name("Tous").connections.push(c);
+        }
+        let mut dst = VaultData::default();
+        let r = import(&mut dst, Format::Csv, &export(&src, Format::Csv, false).unwrap(), None).unwrap();
+        assert_eq!(r, ImportReport { imported: 6, skipped: 0 });
+        let protos: Vec<_> = dst.folders[0].connections.iter().map(|c| c.protocol).collect();
+        assert_eq!(protos, [Protocol::Rdp, Protocol::Ssh, Protocol::Vnc, Protocol::Web, Protocol::Telnet, Protocol::Serial]);
     }
 }
