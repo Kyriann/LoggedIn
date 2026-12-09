@@ -1,10 +1,11 @@
-import { Check, Copy, Pencil, Play, Power, Trash2 } from "lucide-react";
+import { Check, Copy, ExternalLink, Keyboard, Pencil, Play, Power, Trash2 } from "lucide-react";
 import { api, errorMessage } from "../api";
 import { useState } from "react";
 import type { Connection } from "../types";
 import { tr } from "../i18n";
 import { webUrl } from "./WebConsole";
 import { protocolLabel } from "./ProtocolBadge";
+import { useRdpControls } from "../rdpControls";
 
 interface Props {
   connection: Connection;
@@ -18,6 +19,8 @@ interface Props {
 
 export function InfoPanel({ connection, folderName, onEdit, onConnect, onDelete, onForgetFingerprint }: Props) {
   const [confirming, setConfirming] = useState(false);
+  const rdp = useRdpControls(connection.id);
+  const openExternal = () => (rdp ? rdp.openExternal() : api.rdpLaunch(connection.id).catch((e) => setWoke(errorMessage(e))));
   const [pubKey, setPubKey] = useState<string>();
   const [woke, setWoke] = useState<string>();
   const wake = async () => {
@@ -95,6 +98,18 @@ export function InfoPanel({ connection, folderName, onEdit, onConnect, onDelete,
       )}
       {onConnect && (
         <button className="primary info-connect" onClick={onConnect}><Play size={14} /> {tr("Se connecter")}</button>
+      )}
+      {connection.protocol === "rdp" && (
+        <div className="actions stack">
+          {rdp && (
+            <button className="secondary" title={tr("Envoyer Ctrl+Alt+Suppr au serveur")} onClick={rdp.ctrlAltDel}>
+              <Keyboard size={14} /> {tr("Ctrl+Alt+Suppr")}
+            </button>
+          )}
+          <button className="secondary" title={tr("Ouvrir dans le client Bureau à distance de Windows")} onClick={openExternal}>
+            <ExternalLink size={14} /> {tr("Client Windows")}
+          </button>
+        </div>
       )}
       <div className="actions">
         <button className="secondary" onClick={onEdit}><Pencil size={14} /> {tr("Modifier")}</button>

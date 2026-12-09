@@ -24,6 +24,30 @@ Merci de ne pas ouvrir d'issue publique : utilisez **Security > Report a vulnera
 | Interface | CSP stricte (aucun script externe ni inline), aucun rendu HTML de données. |
 | Mises à jour | Signées (minisign) et vérifiées avant installation. |
 
+### Audit du 9 décembre 2026
+Relecture des ajouts v0.6.x (presse-papiers RDP, résolution dynamique, crochet de la touche Windows, journal de diagnostic), de l'import/export, du coffre, de SSH/VNC/consoles web et du workflow de publication. `cargo audit` et `npm audit` : rien de nouveau.
+
+**Corrigé**
+- **Export « sans mots de passe » avec les clés SSH** (importance haute) : l'export JSON sans mots de passe contenait encore les clés privées SSH des connexions. Elles sont maintenant retirées, avec un test.
+- **Clé de signature des mises à jour** (moyenne) : elle était présente pendant toute la compilation, donc lisible par les scripts de build de centaines de dépendances. Elle n'est plus donnée qu'à une étape de signature séparée. Le jeton GitHub n'est plus gardé dans `.git/config`, Rust est installé par `rustup` (plus d'action tierce) et la version publiée est compilée sans cache partagé.
+- **Mot de passe copié dans l'historique Windows** (moyenne) : « Copier le mot de passe » l'exclut maintenant de l'historique du presse-papiers (Win+V) et de la synchronisation cloud.
+- **Fichiers d'import piégés** (faible) : hôtes avec espaces ou sauts de ligne refusés aussi à l'import JSON, CSV et mRemoteNG ; nombre d'itérations mRemoteNG limité (un fichier pouvait bloquer l'application des heures) ; liens vers les bastions conservés à l'import JSON.
+- **Secrets dans les journaux** (défense en profondeur) : l'affichage de débogage des connexions et identifiants masque mots de passe et clés.
+- **Touche Windows** (faible) : une session qui perd le focus ne retire plus la touche à une autre session, une session fermée la rend au PC, et le verrouillage du coffre la rend toujours au PC.
+
+**Vérifié sans problème**
+- Journal de diagnostic : seulement des types d'événements et des nombres (formats, fichiers), jamais de contenu copié, de mot de passe ni de touche ; dépendances limitées aux avertissements.
+- Crochet clavier : ne traite que les touches Windows, uniquement quand une session RDP a le focus et que LoggedIn est au premier plan.
+- Consoles web : Tauri 2.13 refuse toute commande de LoggedIn venant d'une page distante.
+- Fichiers reçus par le presse-papiers RDP : noms nettoyés par IronRDP (pas de `..` ni de chemin absolu). L'empreinte RDP est vérifiée avant l'envoi des identifiants (CredSSP).
+
+**Risques connus (acceptés)**
+- Presse-papiers RDP partagé : comme avec mstsc, le serveur peut lire ce que vous copiez sur le PC pendant la session (y compris un mot de passe copié depuis LoggedIn). Désactivez le partage du presse-papiers pour un serveur peu fiable.
+- Partage des lecteurs (désactivé par défaut) : quand il est activé, tous les lecteurs du PC sont visibles par le serveur.
+
+**Recommandations**
+- Épingler `actions/setup-node` et `actions/upload-artifact` (build) sur un SHA de commit.
+
 ### Audit du 8 décembre 2026
 Relecture du code Rust et de l'interface, `cargo audit`, `npm audit`, recherche de secrets dans tout l'historique git.
 
@@ -69,6 +93,30 @@ Please do not open a public issue: use **Security > Report a vulnerability** on 
 | Connection log | Stored inside the encrypted vault. |
 | UI | Strict CSP (no external or inline scripts), no HTML rendering of data. |
 | Updates | Signed (minisign) and verified before install. |
+
+### Audit of December 9, 2026
+Review of the v0.6.x additions (RDP clipboard, dynamic resolution, Windows key hook, diagnostic log), import/export, vault, SSH/VNC/web consoles and the release workflow. `cargo audit` and `npm audit`: nothing new.
+
+**Fixed**
+- **"Without passwords" export leaked SSH keys** (high): the JSON export without passwords still contained the connections' SSH private keys. They are now removed, with a test.
+- **Update signing key** (medium): it was available during the whole build, so readable by the build scripts of hundreds of dependencies. It is now only given to a separate signing step. The GitHub token is no longer kept in `.git/config`, Rust is installed with `rustup` (no third-party action) and releases are built without a shared cache.
+- **Copied password in Windows clipboard history** (medium): "Copy password" now excludes it from clipboard history (Win+V) and cloud sync.
+- **Malicious import files** (low): hosts with spaces or line breaks are also rejected by JSON, CSV and mRemoteNG imports; mRemoteNG iteration count is capped (a file could freeze the app for hours); jump host links are kept on JSON import.
+- **Secrets in logs** (defense in depth): debug output of connections and credentials masks passwords and keys.
+- **Windows key** (low): a session losing focus no longer takes the key from another session, a closed session gives it back to the PC, and locking the vault always gives it back.
+
+**Checked, no issue**
+- Diagnostic log: only event types and counts (formats, files), never copied content, passwords or keystrokes; dependencies limited to warnings.
+- Keyboard hook: only handles the Windows keys, only while an RDP session has focus and LoggedIn is in the foreground.
+- Web consoles: Tauri 2.13 rejects every LoggedIn command coming from a remote page.
+- Files received through the RDP clipboard: names sanitized by IronRDP (no `..` or absolute path). The RDP fingerprint is checked before credentials are sent (CredSSP).
+
+**Known, accepted risks**
+- Shared RDP clipboard: as with mstsc, the server can read what you copy on the PC during the session (including a password copied from LoggedIn). Turn clipboard sharing off for an untrusted server.
+- Drive sharing (off by default): when on, all the PC's drives are visible to the server.
+
+**Recommendations**
+- Pin `actions/setup-node` and `actions/upload-artifact` (build) to a commit SHA.
 
 ### Audit of December 8, 2026
 Review of the Rust core and UI, `cargo audit`, `npm audit`, secret scan of the whole git history.

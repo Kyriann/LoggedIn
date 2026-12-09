@@ -838,6 +838,11 @@ pub fn rdp_resize(state: State<AppState>, session_id: String, width: u16, height
 #[tauri::command]
 pub fn rdp_focus(state: State<AppState>, session_id: String, focused: bool) -> Res<()> {
     let session = state.rdp_sessions.lock().map_err(|e| e.to_string())?.get(&session_id).cloned();
+    log::info!(
+        "Session RDP {} : touche Windows {}",
+        if focused { "au premier plan" } else { "en arrière-plan" },
+        if focused && session.is_some() { "réservée à la session" } else { "rendue au PC" }
+    );
     match (focused, session) {
         (true, Some(tx)) => crate::keyhook::set_target(Some(tx)),
         // Une session qui perd le focus ne retire la touche Windows qu'à elle-même.

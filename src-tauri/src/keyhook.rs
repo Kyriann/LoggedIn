@@ -34,6 +34,11 @@ pub fn release(target: &UnboundedSender<Command>) {
     }
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
+fn has_target() -> bool {
+    TARGET.lock().is_ok_and(|t| t.is_some())
+}
+
 /// Envoie une touche à la session ciblée ; `false` si aucune session n'a le focus.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn forward(code: u16, down: bool) -> bool {
@@ -48,7 +53,8 @@ fn forward(code: u16, down: bool) -> bool {
 #[cfg(windows)]
 mod hook {
     use std::sync::Once;
-    use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+    use windows::Win32::Foundation::{HINSTANCE, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::System::Threading::GetCurrentProcessId;
     use windows::Win32::UI::WindowsAndMessaging::{
         CallNextHookEx, DispatchMessageW, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, HC_ACTION,
@@ -64,11 +70,16 @@ mod hook {
     pub fn install() {
         INSTALL.call_once(|| {
             let _ = std::thread::Builder::new().name("touche Windows RDP".into()).spawn(|| {
-                // SAFETY: crochet global sans DLL (bas niveau), appelé sur ce fil.
-                let hook = unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(proc), None, 0) };
-                if let Err(e) = hook {
-                    log::warn!("Touche Windows : crochet clavier impossible ({e}).");
-                    return;
+                // Un crochet global exige le module de l'application, même en bas niveau.
+                // SAFETY: module de l'exécutable courant, toujours chargé.
+                let module = unsafe { GetModuleHandleW(None) }.ok().map(HINSTANCE::from);
+                // SAFETY: crochet bas niveau appelé sur ce fil, qui fait tourner sa boucle.
+                match unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(proc), module, 0) } {
+                    Ok(_) => log::info!("Touche Windows : crochet clavier posé."),
+                    Err(e) => {
+                        log::warn!("Touche Windows : crochet clavier impossible ({e}).");
+                        return;
+                    }
                 }
                 let mut msg = MSG::default();
                 // SAFETY: boucle de messages standard, nécessaire aux crochets bas niveau.
@@ -101,6 +112,14 @@ mod hook {
                 VK_RWIN => Some(0xe05c),
                 _ => None,
             };
+            if scancode.is_some() && matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN) {
+                let ours = foreground_is_ours();
+                let target = super::has_target();
+                // Cas incohérent (session au focus mais fenêtre en arrière-plan, ou l'inverse).
+                if ours != target {
+                    log::info!("Touche Windows laissée au PC (LoggedIn au premier plan : {ours}, session RDP active : {target}).");
+                }
+            }
             if let Some(scancode) = scancode
                 && foreground_is_ours()
             {
