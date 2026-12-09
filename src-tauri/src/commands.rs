@@ -774,6 +774,7 @@ pub fn rdp_focus(state: State<AppState>, session_id: String, focused: bool) -> R
     } else {
         None
     };
+    log::info!("Session RDP {} : touche Windows {}", if focused { "au premier plan" } else { "en arrière-plan" }, if target.is_some() { "réservée à la session" } else { "rendue au PC" });
     crate::keyhook::set_target(target);
     Ok(())
 }
