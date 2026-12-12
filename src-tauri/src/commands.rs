@@ -168,8 +168,10 @@ pub fn vault_lock(app: AppHandle, state: State<AppState>) -> Res<()> {
     {
         let _ = s.send(rdp_embedded::Command::Close);
     }
-    // Plus aucune session : la touche Windows revient au PC.
+    // Plus aucune session : la touche Windows revient au PC, et le clavier à la page
+    // (le mot de passe maître ne doit pas partir vers une session).
     crate::keyhook::set_target(None);
+    crate::kbcapture::reset(&app, None);
     // Les fenêtres détachées se verrouillent aussi.
     let _ = tauri::Emitter::emit(&app, "vault-locked", ());
     Ok(())
@@ -837,7 +839,7 @@ pub fn rdp_focus(state: State<AppState>, session_id: String, focused: bool) -> R
 /// Clic dans une session RDP : une fenêtre native prend le clavier (Windows seulement,
 /// voir kbcapture.rs). Renvoie `false` ailleurs : la page garde alors le clavier.
 #[tauri::command]
-pub fn rdp_capture_keyboard(window: tauri::Window, state: State<AppState>, session_id: String) -> Res<bool> {
+pub fn rdp_capture_keyboard(app: AppHandle, window: tauri::Window, state: State<AppState>, session_id: String) -> Res<bool> {
     #[cfg(windows)]
     {
         let tx = state
@@ -849,13 +851,13 @@ pub fn rdp_capture_keyboard(window: tauri::Window, state: State<AppState>, sessi
             .ok_or("Session RDP fermée.")?;
         let parent = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
         window
-            .run_on_main_thread(move || crate::kbcapture::capture(parent, tx))
+            .run_on_main_thread(move || crate::kbcapture::capture(app, parent, tx))
             .map_err(|e| e.to_string())?;
         Ok(true)
     }
     #[cfg(not(windows))]
     {
-        let _ = (window, state, session_id);
+        let _ = (app, window, state, session_id);
         Ok(false)
     }
 }
@@ -867,7 +869,7 @@ pub fn rdp_win_mask() {
 }
 
 #[tauri::command]
-pub fn rdp_close(state: State<AppState>, session_id: String) -> Res<()> {
+pub fn rdp_close(app: AppHandle, state: State<AppState>, session_id: String) -> Res<()> {
     if let Some(s) = state
         .rdp_sessions
         .lock()
@@ -875,6 +877,7 @@ pub fn rdp_close(state: State<AppState>, session_id: String) -> Res<()> {
         .remove(&session_id)
     {
         let _ = s.send(rdp_embedded::Command::Close);
+        crate::kbcapture::reset(&app, Some(s));
     }
     Ok(())
 }

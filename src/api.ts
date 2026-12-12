@@ -70,6 +70,12 @@ export const api = {
     const off = listen("vault-locked", cb);
     return () => void off.then((f) => f());
   },
+  /** Frappes au clavier dans une session RDP (fenêtre native, Windows) : activité. */
+  onRdpActivity(cb: () => void): () => void {
+    if (!isTauri()) return () => {};
+    const off = listen("rdp-activity", cb);
+    return () => void off.then((f) => f());
+  },
   webOpen: (connectionId: string, r: Rect): Promise<string> => invoke("web_open", { connectionId, ...r }),
   webBounds: (label: string, r: Rect, visible: boolean): Promise<void> => invoke("web_bounds", { label, ...r, visible }),
   webReload: (label: string): Promise<void> => invoke("web_reload", { label }),

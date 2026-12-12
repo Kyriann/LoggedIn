@@ -12,17 +12,33 @@
 #[cfg(windows)]
 pub use imp::capture;
 
+/// Retire le clavier à la session (`only` : seulement si c'est elle ; `None` : à toutes)
+/// et le rend à la page. Appelé au verrouillage du coffre et à la fermeture d'une session :
+/// le mot de passe maître tapé ensuite ne doit jamais partir vers un serveur.
+pub fn reset(app: &tauri::AppHandle, only: Option<tokio::sync::mpsc::UnboundedSender<crate::rdp_embedded::Command>>) {
+    #[cfg(windows)]
+    {
+        let _ = app.run_on_main_thread(move || imp::reset(only));
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, only);
+    }
+}
+
 #[cfg(windows)]
 mod imp {
     use std::cell::RefCell;
     use std::collections::HashSet;
+    use std::time::{Duration, Instant};
 
+    use tauri::Emitter;
     use tokio::sync::mpsc::UnboundedSender;
     use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DLGC_WANTALLKEYS, DefWindowProcW, GetParent, IsWindow, RegisterClassW, WINDOW_EX_STYLE,
+        CreateWindowExW, DLGC_WANTALLKEYS, DefWindowProcW, DestroyWindow, GetParent, IsWindow, RegisterClassW, WINDOW_EX_STYLE,
         WM_CHAR, WM_DEADCHAR, WM_GETDLGCODE, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_NCDESTROY, WM_SETFOCUS,
         WM_SYSCHAR, WM_SYSDEADCHAR, WM_SYSKEYDOWN, WM_SYSKEYUP, WNDCLASSW, WS_CHILD, WS_VISIBLE,
     };
@@ -39,6 +55,9 @@ mod imp {
         tx: Option<UnboundedSender<Command>>,
         /// Touches appuyées, à relâcher sur le serveur si le focus part.
         down: HashSet<u16>,
+        /// Pour signaler l'activité au clavier (verrouillage automatique du coffre).
+        app: tauri::AppHandle,
+        last_activity: Option<Instant>,
     }
 
     thread_local! {
@@ -48,7 +67,7 @@ mod imp {
 
     /// Donne le clavier à la session `tx` (appelé sur le fil principal, `parent` étant la
     /// fenêtre de LoggedIn).
-    pub fn capture(parent: isize, tx: UnboundedSender<Command>) {
+    pub fn capture(app: tauri::AppHandle, parent: isize, tx: UnboundedSender<Command>) {
         let parent = HWND(parent as *mut _);
         let hwnd = STATE.with_borrow_mut(|state| {
             // SAFETY: simples lectures d'état de fenêtres.
@@ -57,7 +76,7 @@ mod imp {
                 .is_some_and(|s| unsafe { IsWindow(Some(s.hwnd)).as_bool() && GetParent(s.hwnd).is_ok_and(|p| p == parent) });
             if !reusable {
                 let hwnd = create(parent)?;
-                *state = Some(State { hwnd, tx: None, down: HashSet::new() });
+                *state = Some(State { hwnd, tx: None, down: HashSet::new(), app, last_activity: None });
             }
             let s = state.as_mut()?;
             if !s.tx.as_ref().is_some_and(|t| t.same_channel(&tx)) {
@@ -70,6 +89,33 @@ mod imp {
             // SAFETY: fenêtre de ce fil, encore valide.
             unsafe {
                 let _ = SetFocus(Some(hwnd));
+            }
+        }
+    }
+
+    pub fn reset(only: Option<UnboundedSender<Command>>) {
+        let target = STATE.with_borrow_mut(|state| {
+            let s = state.as_mut()?;
+            if let Some(only) = &only
+                && !s.tx.as_ref().is_some_and(|t| t.same_channel(only))
+            {
+                return None;
+            }
+            release_keys(s);
+            if let Some(tx) = s.tx.take() {
+                crate::keyhook::release(&tx);
+            }
+            Some(s.hwnd)
+        });
+        if let Some(hwnd) = target {
+            // SAFETY: fenêtre de ce fil ; sa destruction rend le focus clavier à la fenêtre
+            // principale, qui le passe à la page.
+            unsafe {
+                let parent = GetParent(hwnd).ok();
+                let _ = DestroyWindow(hwnd);
+                if let Some(parent) = parent {
+                    let _ = SetFocus(Some(parent));
+                }
             }
         }
     }
@@ -170,6 +216,11 @@ mod imp {
                             && let Some(tx) = &s.tx
                         {
                             if down {
+                                // Activité au clavier : signalée à la page au plus toutes les 5 s.
+                                if s.last_activity.is_none_or(|t| t.elapsed() > Duration::from_secs(5)) {
+                                    s.last_activity = Some(Instant::now());
+                                    let _ = s.app.emit("rdp-activity", ());
+                                }
                                 s.down.insert(code);
                             } else {
                                 s.down.remove(&code);
