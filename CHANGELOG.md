@@ -10,13 +10,13 @@ Each published version uses its section below as release notes (Releases page an
 
 ## 0.7.7
 
-- Bureau à distance : sous Windows, le clavier d'une session passe par une fenêtre native, comme dans mRemoteNG. La touche Windows et ses raccourcis vont à la machine distante.
-- RDP: on Windows, a session's keyboard goes through a native window, as in mRemoteNG. The Windows key and its shortcuts go to the remote machine.
+- Bureau à distance : sous Windows, le clavier d'une session passe par une fenêtre native, comme dans mRemoteNG. La touche Windows seule va à la machine distante ; tentative de correction pour ses raccourcis (Win+R…).
+- RDP: on Windows, a session's keyboard goes through a native window, as in mRemoteNG. The Windows key alone goes to the remote machine; tried to fix its shortcuts (Win+R…).
 
 ## 0.7.6
 
-- Bureau à distance : la touche Windows n'ouvre plus le menu Démarrer du PC quand la session a le focus.
-- RDP: the Windows key no longer opens the PC's Start menu when the session has focus.
+- Bureau à distance : tentative de correction de la touche Windows, qui ouvrait aussi le menu Démarrer du PC.
+- RDP: tried to fix the Windows key also opening the PC's Start menu.
 
 ## 0.7.5
 
@@ -27,8 +27,8 @@ Each published version uses its section below as release notes (Releases page an
 
 ## 0.7.4
 
-- Bureau à distance : la touche Windows va uniquement à la machine distante quand la session a le focus.
-- RDP: the Windows key goes only to the remote machine when the session has focus.
+- Bureau à distance : tentative de correction pour que la touche Windows aille uniquement à la machine distante.
+- RDP: tried to make the Windows key go only to the remote machine.
 
 ## 0.7.3
 
@@ -89,15 +89,15 @@ Each published version uses its section below as release notes (Releases page an
 
 ## 0.6.6
 
-- RDP : envoi de la touche Windows à la session corrigé.
-- RDP: fixed sending the Windows key to the session.
+- RDP : tentative de correction de l'envoi de la touche Windows à la session.
+- RDP: tried to fix sending the Windows key to the session.
 
 ## 0.6.5
 
 - RDP : la résolution suit la taille de l'onglet, sans reconnexion.
-- RDP : la touche Windows est envoyée à la session distante.
+- RDP : tentative d'envoi de la touche Windows à la session distante.
 - RDP: the resolution follows the tab size, without reconnecting.
-- RDP: the Windows key is sent to the remote session.
+- RDP: tried to send the Windows key to the remote session.
 
 ## 0.6.4
 
