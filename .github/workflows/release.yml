@@ -117,13 +117,31 @@ jobs:
           exe=$(ls "$dir"/*-setup.exe | head -1)
           name=$(basename "$exe")
           url="https://github.com/$RELEASES_REPO/releases/download/v$version/$name"
+          # Notes de version : section « ## <version> » de CHANGELOG.md, obligatoire.
+          node -e '
+            const fs = require("fs");
+            const version = process.argv[1];
+            const lines = fs.readFileSync("CHANGELOG.md", "utf8").split(/\r?\n/);
+            const start = lines.findIndex((l) => l.trim() === "## " + version);
+            if (start < 0) { console.error("CHANGELOG.md : section ## " + version + " manquante"); process.exit(1); }
+            const end = lines.findIndex((l, i) => i > start && l.startsWith("## "));
+            const notes = lines.slice(start + 1, end < 0 ? undefined : end).join("\n").trim();
+            if (!notes) { console.error("CHANGELOG.md : section ## " + version + " vide"); process.exit(1); }
+            fs.writeFileSync("notes.md", notes + "\n");
+          ' "$version"
           node -e '
             const fs = require("fs");
             const [version, sig, url] = process.argv.slice(1);
             fs.writeFileSync("latest.json", JSON.stringify({
-              version, pub_date: new Date().toISOString(),
+              version, notes: fs.readFileSync("notes.md", "utf8").trim(), pub_date: new Date().toISOString(),
               platforms: { "windows-x86_64": { signature: fs.readFileSync(sig, "utf8"), url } },
             }, null, 2));
           ' "$version" "$exe.sig" "$url"
+          {
+            cat notes.md
+            echo
+            echo "---"
+            echo "Free code signing provided by SignPath.io, certificate by SignPath Foundation (application pending). Code signing policy: https://github.com/${{ github.repository }}/blob/main/CODE_SIGNING_POLICY.md"
+          } > release-notes.md
           gh release create "v$version" "$exe" "$exe.sig" latest.json \
-            --repo "$RELEASES_REPO" --target "${{ github.sha }}" --title "LoggedIn $version" --notes "LoggedIn $version. Free code signing provided by SignPath.io, certificate by SignPath Foundation (application pending). Code signing policy: https://github.com/${{ github.repository }}/blob/main/CODE_SIGNING_POLICY.md"
+            --repo "$RELEASES_REPO" --target "${{ github.sha }}" --title "LoggedIn $version" --notes-file release-notes.md
