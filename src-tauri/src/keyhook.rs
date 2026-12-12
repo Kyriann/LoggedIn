@@ -244,7 +244,9 @@ mod hook {
                 VK_RWIN => Some(0xe05c),
                 _ => None,
             };
-            if let Some(scancode) = scancode {
+            // Touches injectées (dont notre relâchement local de la touche Windows) : laissées au PC.
+            let injected = info.flags.0 & 0x10 != 0;
+            if let Some(scancode) = scancode.filter(|_| !injected) {
                 SEEN_WIN.store(true, Ordering::Relaxed);
                 let down = matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
                 let target = super::has_target();

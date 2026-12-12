@@ -3,6 +3,11 @@
 Chaque version publiée reprend sa section ci-dessous comme notes de version (page Releases et fenêtre de mise à jour).
 Each published version uses its section below as release notes (Releases page and update window).
 
+## 0.7.8
+
+- Bureau à distance : les raccourcis avec la touche Windows (Win+R, Win+E…) vont à la machine distante et non plus au PC.
+- RDP: Windows key shortcuts (Win+R, Win+E…) go to the remote machine instead of the PC.
+
 ## 0.7.7
 
 - Bureau à distance : sous Windows, le clavier d'une session passe par une fenêtre native, comme dans mRemoteNG. La touche Windows seule va à la machine distante ; tentative de correction pour ses raccourcis (Win+R…).
