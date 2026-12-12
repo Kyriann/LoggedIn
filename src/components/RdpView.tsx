@@ -40,6 +40,8 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
   const canvas = useRef<HTMLCanvasElement>(null);
   const statusRef = useRef(onStatus);
   const readyRef = useRef(onReady);
+  /** Donne le clavier à la session ; remplacé une fois la connexion lancée. */
+  const grabRef = useRef<() => void>(() => canvas.current?.focus());
   useEffect(() => {
     statusRef.current = onStatus;
     readyRef.current = onReady;
@@ -77,6 +79,7 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
       if (!native) return void cv.focus();
       if (session) api.rdpCaptureKeyboard(session).catch(() => {});
     };
+    grabRef.current = grab;
 
     const { width, height } = box.current!.getBoundingClientRect();
     statusRef.current("connecting");
@@ -221,7 +224,8 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
   }, [connectionId]);
 
   useEffect(() => {
-    if (active) requestAnimationFrame(() => canvas.current?.focus());
+    // Retour sur l'onglet : la session reprend le clavier (fenêtre native sous Windows).
+    if (active) requestAnimationFrame(() => grabRef.current());
   }, [active]);
 
   return (

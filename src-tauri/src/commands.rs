@@ -782,8 +782,10 @@ pub fn rdp_open(
             let _ = on_event.send(RdpUiEvent::Connected { width, height });
         }
         rdp_embedded::Event::Closed(reason) => {
-            if let Ok(mut s) = app.state::<AppState>().rdp_sessions.lock() {
-                s.remove(&sid);
+            let closed = app.state::<AppState>().rdp_sessions.lock().ok().and_then(|mut s| s.remove(&sid));
+            // Session fermée (aussi côté serveur) : le clavier revient à la page.
+            if let Some(tx) = closed {
+                crate::kbcapture::reset(&app, Some(tx));
             }
             let event = if opened.load(std::sync::atomic::Ordering::Relaxed) {
                 LogEvent::Closed
