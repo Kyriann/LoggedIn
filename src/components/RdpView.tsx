@@ -163,6 +163,8 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
       const code = SCANCODES[e.code];
       e.preventDefault();
       e.stopPropagation();
+      // Touche Windows : empêche le menu Démarrer du PC de s'ouvrir au relâchement.
+      if (down && (e.code === "MetaLeft" || e.code === "MetaRight")) api.rdpWinMask().catch(() => {});
       if (code !== undefined) send([{ t: "key", code, down }]);
       else if (e.key.length === 1) send([{ t: "unicode", ch: e.key, down }]);
     };

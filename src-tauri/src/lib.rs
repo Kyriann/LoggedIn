@@ -93,6 +93,7 @@ pub fn run() {
             commands::rdp_input,
             commands::rdp_resize,
             commands::rdp_focus,
+            commands::rdp_win_mask,
             commands::rdp_close,
             commands::vnc_open,
             commands::list_credentials,

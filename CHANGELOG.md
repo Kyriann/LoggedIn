@@ -3,6 +3,11 @@
 Chaque version publiée reprend sa section ci-dessous comme notes de version (page Releases et fenêtre de mise à jour).
 Each published version uses its section below as release notes (Releases page and update window).
 
+## 0.7.6
+
+- Bureau à distance : la touche Windows n'ouvre plus le menu Démarrer du PC quand la session a le focus.
+- RDP: the Windows key no longer opens the PC's Start menu when the session has focus.
+
 ## 0.7.5
 
 - Presse-papiers RDP : les fichiers copiés sur la machine distante peuvent de nouveau être collés sur le PC.
