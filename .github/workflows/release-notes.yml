@@ -1,0 +1,62 @@
+name: Mettre à jour les notes des versions
+
+# Recopie dans chaque version publiée (Releases) sa section « ## <version> » de
+# CHANGELOG.md. Se lance tout seul quand CHANGELOG.md change sur main, ou à la
+# main (onglet Actions > Mettre à jour les notes des versions > Run workflow).
+# Ne touche qu'au texte des versions : ni fichiers, ni étiquettes.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [CHANGELOG.md]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-notes
+  cancel-in-progress: false
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    steps:
+      # Le dépôt utilise le format SHA-256 : actions/checkout (SHA-1) échoue.
+      # Seul CHANGELOG.md est lu : le jeton n'est pas gardé dans .git/config.
+      - name: Checkout
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          git clone --depth 1 --branch "$BRANCH" "https://github.com/${{ github.repository }}.git" .
+      - name: Mettre à jour les notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          footer="Free code signing provided by SignPath.io, certificate by SignPath Foundation (application pending). Code signing policy: https://github.com/$REPO/blob/main/CODE_SIGNING_POLICY.md"
+          gh api "repos/$REPO/releases?per_page=100" --jq '.[] | [.id, .tag_name] | @tsv' |
+          while IFS=$'\t' read -r id tag; do
+            version="${tag#v}"
+            if ! node -e '
+              const fs = require("fs");
+              const version = process.argv[1];
+              const lines = fs.readFileSync("CHANGELOG.md", "utf8").split(/\r?\n/);
+              const start = lines.findIndex((l) => l.trim() === "## " + version);
+              if (start < 0) process.exit(1);
+              const end = lines.findIndex((l, i) => i > start && l.startsWith("## "));
+              const notes = lines.slice(start + 1, end < 0 ? undefined : end).join("\n").trim();
+              if (!notes) process.exit(1);
+              fs.writeFileSync("notes.md", notes + "\n");
+            ' "$version"; then
+              echo "$tag : pas de section dans CHANGELOG.md, inchangée."
+              continue
+            fi
+            { cat notes.md; echo; echo "---"; echo "$footer"; } > body.md
+            current=$(gh api "repos/$REPO/releases/$id" --jq .body)
+            if [ "$current" = "$(cat body.md)" ]; then
+              echo "$tag : déjà à jour."
+              continue
+            fi
+            gh api -X PATCH "repos/$REPO/releases/$id" -F body=@body.md >/dev/null
+            echo "$tag : notes mises à jour."
+          done
