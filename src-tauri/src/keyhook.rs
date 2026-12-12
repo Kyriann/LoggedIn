@@ -34,6 +34,19 @@ pub fn release(target: &UnboundedSender<Command>) {
     }
 }
 
+/// Diagnostic pour le journal, quand une session perd le focus : le crochet a-t-il reçu
+/// des touches, et la touche Windows, depuis que la session avait le focus ? Rien d'autre.
+pub fn focus_report() -> String {
+    #[cfg(windows)]
+    {
+        hook::report()
+    }
+    #[cfg(not(windows))]
+    {
+        String::new()
+    }
+}
+
 #[cfg_attr(not(windows), allow(dead_code))]
 fn has_target() -> bool {
     TARGET.lock().is_ok_and(|t| t.is_some())
@@ -53,7 +66,7 @@ fn forward(code: u16, down: bool) -> bool {
 #[cfg(windows)]
 mod hook {
     use std::sync::Once;
-    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
     use windows::Win32::Foundation::{HINSTANCE, LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
@@ -72,6 +85,18 @@ mod hook {
     static INSTALL: Once = Once::new();
     /// Fil qui porte le crochet (0 tant qu'il n'est pas prêt).
     static THREAD: AtomicU32 = AtomicU32::new(0);
+    /// Le crochet a-t-il reçu une touche (n'importe laquelle) depuis sa dernière pose ?
+    static SEEN_ANY: AtomicBool = AtomicBool::new(false);
+    /// A-t-il vu la touche Windows depuis sa dernière pose ?
+    static SEEN_WIN: AtomicBool = AtomicBool::new(false);
+
+    pub fn report() -> String {
+        format!(
+            " (crochet : touches reçues {}, touche Windows vue {})",
+            SEEN_ANY.load(Ordering::Relaxed),
+            SEEN_WIN.load(Ordering::Relaxed)
+        )
+    }
 
     fn hook() -> Option<HHOOK> {
         // Un crochet global exige le module de l'application, même en bas niveau.
@@ -91,6 +116,8 @@ mod hook {
     /// Ensuite, à chaque session qui prend le focus, le crochet est reposé : Windows
     /// retire sans prévenir un crochet qu'il juge trop lent (veille, PC chargé…).
     pub fn install() {
+        SEEN_ANY.store(false, Ordering::Relaxed);
+        SEEN_WIN.store(false, Ordering::Relaxed);
         let mut first = false;
         INSTALL.call_once(|| {
             first = true;
@@ -163,6 +190,10 @@ mod hook {
 
     unsafe extern "system" fn proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         if code == HC_ACTION as i32 {
+            // Diagnostic : prouve, après chaque pose, que Windows appelle bien le crochet.
+            if !SEEN_ANY.swap(true, Ordering::Relaxed) {
+                note("Touche Windows : le crochet reçoit le clavier.".into());
+            }
             // SAFETY: pour WH_KEYBOARD_LL, lparam pointe sur un KBDLLHOOKSTRUCT valide.
             let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
             let scancode = match info.vkCode {
@@ -171,6 +202,7 @@ mod hook {
                 _ => None,
             };
             if let Some(scancode) = scancode {
+                SEEN_WIN.store(true, Ordering::Relaxed);
                 let down = matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
                 let target = super::has_target();
                 // Session RDP active : la touche lui va dès que LoggedIn est au premier plan.

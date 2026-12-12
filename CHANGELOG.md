@@ -3,6 +3,13 @@
 Chaque version publiée reprend sa section ci-dessous comme notes de version (page Releases et fenêtre de mise à jour).
 Each published version uses its section below as release notes (Releases page and update window).
 
+## 0.7.5
+
+- Presse-papiers RDP : les fichiers copiés sur la machine distante peuvent de nouveau être collés sur le PC.
+- Bureau à distance : journal de diagnostic plus précis pour la touche Windows.
+- RDP clipboard: files copied on the remote machine can be pasted on the PC again.
+- RDP: more precise diagnostic log for the Windows key.
+
 ## 0.7.4
 
 - Bureau à distance : la touche Windows va uniquement à la machine distante quand la session a le focus.
