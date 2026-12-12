@@ -262,7 +262,10 @@ mod imp {
                 if win_down {
                     // Envoyée à la session ci-dessus ; côté PC, on la relâche tout de suite.
                     release_win_locally(wparam.0);
-                    log::info!("Clavier RDP : touche Windows envoyée à la session et relâchée côté PC.");
+                    // Journal au premier appui seulement (bit 30 : touche déjà enfoncée).
+                    if (lparam.0 >> 30) & 1 == 0 {
+                        log::info!("Clavier RDP : touche Windows envoyée à la session et relâchée côté PC.");
+                    }
                 }
                 // Rien ne part au PC : ni menu système (Alt, F10), ni Alt+F4 sur LoggedIn.
                 LRESULT(0)
