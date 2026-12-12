@@ -53,37 +53,70 @@ fn forward(code: u16, down: bool) -> bool {
 #[cfg(windows)]
 mod hook {
     use std::sync::Once;
+    use std::sync::atomic::{AtomicU32, Ordering};
     use windows::Win32::Foundation::{HINSTANCE, LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows::Win32::System::Threading::GetCurrentProcessId;
+    use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
     use windows::Win32::UI::WindowsAndMessaging::{
-        CallNextHookEx, DispatchMessageW, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, HC_ACTION,
-        KBDLLHOOKSTRUCT, MSG, SetWindowsHookExW, TranslateMessage, WH_KEYBOARD_LL, WM_KEYDOWN, WM_SYSKEYDOWN,
+        CallNextHookEx, DispatchMessageW, GA_ROOTOWNER, GetAncestor, GetForegroundWindow, GetMessageW,
+        GetWindowThreadProcessId, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, MSG, PM_NOREMOVE, PeekMessageW,
+        PostThreadMessageW, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_APP,
+        WM_KEYDOWN, WM_SYSKEYDOWN,
     };
 
     const VK_LWIN: u32 = 0x5B;
     const VK_RWIN: u32 = 0x5C;
+    /// Message au fil du crochet : le reposer.
+    const WM_REHOOK: u32 = WM_APP + 1;
 
     static INSTALL: Once = Once::new();
+    /// Fil qui porte le crochet (0 tant qu'il n'est pas prêt).
+    static THREAD: AtomicU32 = AtomicU32::new(0);
+
+    fn hook() -> Option<HHOOK> {
+        // Un crochet global exige le module de l'application, même en bas niveau.
+        // SAFETY: module de l'exécutable courant, toujours chargé.
+        let module = unsafe { GetModuleHandleW(None) }.ok().map(HINSTANCE::from);
+        // SAFETY: crochet bas niveau appelé sur ce fil, qui fait tourner sa boucle.
+        match unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(proc), module, 0) } {
+            Ok(h) => Some(h),
+            Err(e) => {
+                log::warn!("Touche Windows : crochet clavier impossible ({e}).");
+                None
+            }
+        }
+    }
 
     /// Pose le crochet une fois, sur un fil qui fait tourner sa boucle de messages.
+    /// Ensuite, à chaque session qui prend le focus, le crochet est reposé : Windows
+    /// retire sans prévenir un crochet qu'il juge trop lent (veille, PC chargé…).
     pub fn install() {
+        let mut first = false;
         INSTALL.call_once(|| {
+            first = true;
             let _ = std::thread::Builder::new().name("touche Windows RDP".into()).spawn(|| {
-                // Un crochet global exige le module de l'application, même en bas niveau.
-                // SAFETY: module de l'exécutable courant, toujours chargé.
-                let module = unsafe { GetModuleHandleW(None) }.ok().map(HINSTANCE::from);
-                // SAFETY: crochet bas niveau appelé sur ce fil, qui fait tourner sa boucle.
-                match unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(proc), module, 0) } {
-                    Ok(_) => note("Touche Windows : crochet clavier posé.".into()),
-                    Err(e) => {
-                        log::warn!("Touche Windows : crochet clavier impossible ({e}).");
-                        return;
-                    }
-                }
                 let mut msg = MSG::default();
+                // Crée la file de messages du fil avant d'annoncer qu'il est prêt.
+                // SAFETY: `msg` est une variable locale valide.
+                unsafe {
+                    let _ = PeekMessageW(&mut msg, None, 0, 0, PM_NOREMOVE);
+                }
+                let mut current = hook();
+                if current.is_some() {
+                    note("Touche Windows : crochet clavier posé.".into());
+                }
+                // SAFETY: identifiant du fil courant.
+                THREAD.store(unsafe { GetCurrentThreadId() }, Ordering::Release);
                 // SAFETY: boucle de messages standard, nécessaire aux crochets bas niveau.
                 while unsafe { GetMessageW(&mut msg, None, 0, 0) }.as_bool() {
+                    if msg.hwnd.is_invalid() && msg.message == WM_REHOOK {
+                        if let Some(h) = current.take() {
+                            // SAFETY: crochet posé par ce fil.
+                            let _ = unsafe { UnhookWindowsHookEx(h) };
+                        }
+                        current = hook();
+                        continue;
+                    }
                     unsafe {
                         let _ = TranslateMessage(&msg);
                         DispatchMessageW(&msg);
@@ -91,6 +124,11 @@ mod hook {
                 }
             });
         });
+        let thread = THREAD.load(Ordering::Acquire);
+        if !first && thread != 0 {
+            // SAFETY: simple message posté au fil du crochet.
+            let _ = unsafe { PostThreadMessageW(thread, WM_REHOOK, WPARAM(0), LPARAM(0)) };
+        }
     }
 
     /// Journal écrit par un autre fil : le crochet doit répondre vite, sinon Windows
@@ -109,23 +147,22 @@ mod hook {
         let _ = tx.send(line);
     }
 
-    /// LoggedIn est-il l'application au premier plan ?
+    /// LoggedIn est-il l'application au premier plan ? On remonte à la fenêtre
+    /// principale : la page (WebView2) tourne dans d'autres processus.
     fn foreground_is_ours() -> bool {
         let mut pid = 0u32;
         // SAFETY: appels sans effet de bord ; `pid` est une variable locale valide.
         unsafe {
-            GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid));
+            let fg = GetForegroundWindow();
+            let root = GetAncestor(fg, GA_ROOTOWNER);
+            let win = if root.is_invalid() { fg } else { root };
+            GetWindowThreadProcessId(win, Some(&mut pid));
             pid == GetCurrentProcessId()
         }
     }
 
     unsafe extern "system" fn proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         if code == HC_ACTION as i32 {
-            // Diagnostic : prouve une fois que Windows appelle bien le crochet.
-            static FIRST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
-            if FIRST.swap(false, std::sync::atomic::Ordering::Relaxed) {
-                note("Touche Windows : le crochet reçoit le clavier.".into());
-            }
             // SAFETY: pour WH_KEYBOARD_LL, lparam pointe sur un KBDLLHOOKSTRUCT valide.
             let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
             let scancode = match info.vkCode {
@@ -135,13 +172,14 @@ mod hook {
             };
             if let Some(scancode) = scancode {
                 let down = matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
-                let ours = foreground_is_ours();
-                let forwarded = ours && super::forward(scancode, down);
                 let target = super::has_target();
-                // Diagnostic, seulement quand LoggedIn est concerné : l'état, jamais d'autre touche.
-                if down && (ours || target) {
+                // Session RDP active : la touche lui va dès que LoggedIn est au premier plan.
+                let ours = target && foreground_is_ours();
+                let forwarded = ours && super::forward(scancode, down);
+                // Diagnostic, seulement quand une session RDP a le focus : l'état, jamais d'autre touche.
+                if down && target {
                     note(format!(
-                        "Touche Windows : LoggedIn au premier plan {ours}, session RDP active {target}, envoyée à la session {forwarded}."
+                        "Touche Windows : session RDP active {target}, LoggedIn au premier plan {ours}, envoyée à la session {forwarded}."
                     ));
                 }
                 if forwarded {

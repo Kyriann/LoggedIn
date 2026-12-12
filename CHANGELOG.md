@@ -3,6 +3,11 @@
 Chaque version publiée reprend sa section ci-dessous comme notes de version (page Releases et fenêtre de mise à jour).
 Each published version uses its section below as release notes (Releases page and update window).
 
+## 0.7.4
+
+- Bureau à distance : la touche Windows va uniquement à la machine distante quand la session a le focus.
+- RDP: the Windows key goes only to the remote machine when the session has focus.
+
 ## 0.7.3
 
 - Bureau à distance : mises à jour de sécurité du moteur RDP.
