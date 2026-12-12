@@ -41,3 +41,87 @@ Each published version uses its section below as release notes (Releases page an
 - RDP : le bouton Ctrl+Alt+Suppr ne disparaît plus après « Client Windows ».
 - RDP: cutting and pasting files from the server to the PC no longer fails.
 - RDP: the Ctrl+Alt+Del button no longer disappears after "Windows client".
+
+## 0.6.8
+
+- Fenêtre « Mise à jour disponible » au démarrage, avec les nouveautés et le choix de mettre à jour maintenant ou plus tard.
+- "Update available" window at startup, with what's new and the choice to update now or later.
+
+## 0.6.7
+
+- RDP : boutons Ctrl+Alt+Suppr et « Client Windows » déplacés dans le panneau d'informations.
+- L'interface ne passe plus sous la barre des tâches après un changement d'écran ou un plein écran.
+- Renforcement de la sécurité (export, publication des versions, presse-papiers, imports).
+- Correctif d'enregistrement des connexions, tests automatiques supplémentaires.
+- Mises à jour de sécurité des dépendances.
+- RDP: Ctrl+Alt+Del and "Windows client" buttons moved to the info panel.
+- The UI no longer slips under the taskbar after a screen change or full screen.
+- Security hardening (export, release publishing, clipboard, imports).
+- Connection saving fix, more automated tests.
+- Dependency security updates.
+
+## 0.6.6
+
+- RDP : envoi de la touche Windows à la session corrigé.
+- RDP: fixed sending the Windows key to the session.
+
+## 0.6.5
+
+- RDP : la résolution suit la taille de l'onglet, sans reconnexion.
+- RDP : la touche Windows est envoyée à la session distante.
+- RDP: the resolution follows the tab size, without reconnecting.
+- RDP: the Windows key is sent to the remote session.
+
+## 0.6.4
+
+- Arbre des connexions masquable (Ctrl+B ou icône Connexions).
+- RDP : copier-coller corrigé dans les deux sens.
+- Message clair si une version est déjà publiée.
+- Connection tree can be hidden (Ctrl+B or Connections icon).
+- RDP: copy-paste fixed in both directions.
+- Clear message when a version is already published.
+
+## 0.6.3
+
+- Journal de diagnostic local (sans mot de passe ni contenu copié).
+- Captures d'écran du README mises à jour.
+- Local diagnostic log (no passwords, no copied content).
+- README screenshots updated.
+
+## 0.6.2
+
+- RDP : copier-coller de fichiers et d'images dans l'onglet (Windows).
+- Bouton « play » à côté de chaque connexion pour se connecter en un clic.
+- RDP : Kerberos pour les comptes de domaine, son du serveur, lecteurs et imprimante partagés sur demande, bandeau d'erreur fermable.
+- Licence MIT, politique de confidentialité et de signature du code.
+- RDP: copy-paste of files and images in the tab (Windows).
+- "Play" button next to each connection to connect in one click.
+- RDP: Kerberos for domain accounts, server sound, drives and printer shared on request, closable error banner.
+- MIT license, privacy and code signing policies.
+
+## 0.6.1
+
+- RDP : Kerberos, TLS de Windows pour les anciens serveurs, bascule possible sur le client Windows (mstsc).
+- RDP: Kerberos, Windows TLS for older servers, optional switch to the Windows client (mstsc).
+
+## 0.6.0
+
+- Rebond SSH par un bastion, agent SSH (Pageant, OpenSSH) et génération de clés Ed25519.
+- Saisie simultanée dans plusieurs terminaux.
+- Découverte de machines (scan réseau, Active Directory) et Wake-on-LAN.
+- Onglets glissables et détachables dans une nouvelle fenêtre.
+- Consoles web (iLO, iDRAC…) dans l'onglet, Telnet et port série.
+- Presse-papiers texte dans les sessions RDP.
+- Un simple clic affiche la fiche d'une connexion, le double-clic ouvre l'onglet.
+- SSH jump host, SSH agent (Pageant, OpenSSH) and Ed25519 key generation.
+- Simultaneous input to several terminals.
+- Machine discovery (network scan, Active Directory) and Wake-on-LAN.
+- Draggable tabs that can be detached into a new window.
+- Web consoles (iLO, iDRAC…) in the tab, Telnet and serial port.
+- Text clipboard in RDP sessions.
+- A single click shows a connection's details, a double-click opens the tab.
+
+## 0.5.0
+
+- Première version publiée : coffre chiffré (AES-256-GCM, Argon2id), terminal SSH avec SFTP et tunnels, RDP dans l'onglet, VNC, import mRemoteNG, paramètres et mises à jour automatiques.
+- First published version: encrypted vault (AES-256-GCM, Argon2id), SSH terminal with SFTP and tunnels, RDP in the tab, VNC, mRemoteNG import, settings and automatic updates.
