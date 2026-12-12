@@ -834,6 +834,12 @@ pub fn rdp_focus(state: State<AppState>, session_id: String, focused: bool) -> R
     Ok(())
 }
 
+/// La page voit la touche Windows dans une session RDP : empêche le menu Démarrer du PC.
+#[tauri::command]
+pub fn rdp_win_mask() {
+    crate::keyhook::mask_start_menu();
+}
+
 #[tauri::command]
 pub fn rdp_close(state: State<AppState>, session_id: String) -> Res<()> {
     if let Some(s) = state

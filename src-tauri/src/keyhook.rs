@@ -34,6 +34,19 @@ pub fn release(target: &UnboundedSender<Command>) {
     }
 }
 
+/// Empêche le menu Démarrer du PC de s'ouvrir quand la touche Windows est relâchée :
+/// Windows ne l'ouvre que si aucune autre touche n'a été frappée entre l'appui et le
+/// relâchement. On frappe donc une touche « masque » sans effet (0xE8, non attribuée),
+/// comme le font les outils de raccourcis. Appelé par la page à l'appui sur la touche
+/// Windows, seulement si une session RDP a le focus ; filet de sécurité si le crochet
+/// n'a pas pu retirer la touche au PC.
+pub fn mask_start_menu() {
+    #[cfg(windows)]
+    if has_target() {
+        hook::send_mask();
+    }
+}
+
 /// Diagnostic pour le journal, quand une session perd le focus : le crochet a-t-il reçu
 /// des touches, et la touche Windows, depuis que la session avait le focus ? Rien d'autre.
 pub fn focus_report() -> String {
@@ -122,6 +135,14 @@ mod hook {
         INSTALL.call_once(|| {
             first = true;
             let _ = std::thread::Builder::new().name("touche Windows RDP".into()).spawn(|| {
+                // Priorité haute : Windows retire la touche au crochet s'il répond trop tard.
+                // SAFETY: pseudo-handle du fil courant.
+                unsafe {
+                    let _ = windows::Win32::System::Threading::SetThreadPriority(
+                        windows::Win32::System::Threading::GetCurrentThread(),
+                        windows::Win32::System::Threading::THREAD_PRIORITY_TIME_CRITICAL,
+                    );
+                }
                 let mut msg = MSG::default();
                 // Crée la file de messages du fil avant d'annoncer qu'il est prêt.
                 // SAFETY: `msg` est une variable locale valide.
@@ -158,6 +179,25 @@ mod hook {
         }
     }
 
+    pub fn send_mask() {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{
+            INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY,
+        };
+        let key = |up: bool| INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: VIRTUAL_KEY(0xE8),
+                    dwFlags: if up { KEYEVENTF_KEYUP } else { Default::default() },
+                    ..Default::default()
+                },
+            },
+        };
+        let inputs = [key(false), key(true)];
+        // SAFETY: tableau local valide ; la taille passée est celle d'un INPUT.
+        unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+    }
+
     /// Journal écrit par un autre fil : le crochet doit répondre vite, sinon Windows
     /// le retire sans prévenir (LowLevelHooksTimeout).
     fn note(line: String) {
@@ -190,12 +230,15 @@ mod hook {
 
     unsafe extern "system" fn proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         if code == HC_ACTION as i32 {
-            // Diagnostic : prouve, après chaque pose, que Windows appelle bien le crochet.
-            if !SEEN_ANY.swap(true, Ordering::Relaxed) {
-                note("Touche Windows : le crochet reçoit le clavier.".into());
-            }
             // SAFETY: pour WH_KEYBOARD_LL, lparam pointe sur un KBDLLHOOKSTRUCT valide.
             let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
+            // Diagnostic : prouve, après chaque pose, que Windows appelle bien le crochet,
+            // avec son retard (un crochet trop lent est ignoré par Windows).
+            if !SEEN_ANY.swap(true, Ordering::Relaxed) {
+                // SAFETY: appel sans paramètre.
+                let late = unsafe { windows::Win32::System::SystemInformation::GetTickCount() }.wrapping_sub(info.time);
+                note(format!("Touche Windows : le crochet reçoit le clavier (retard {late} ms)."));
+            }
             let scancode = match info.vkCode {
                 VK_LWIN => Some(0xe05b),
                 VK_RWIN => Some(0xe05c),
