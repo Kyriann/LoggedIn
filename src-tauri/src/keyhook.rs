@@ -176,8 +176,8 @@ mod hook {
                 // Session RDP active : la touche lui va dès que LoggedIn est au premier plan.
                 let ours = target && foreground_is_ours();
                 let forwarded = ours && super::forward(scancode, down);
-                // Diagnostic : l'état seulement, jamais d'autre touche.
-                if down {
+                // Diagnostic, seulement quand une session RDP a le focus : l'état, jamais d'autre touche.
+                if down && target {
                     note(format!(
                         "Touche Windows : session RDP active {target}, LoggedIn au premier plan {ours}, envoyée à la session {forwarded}."
                     ));
