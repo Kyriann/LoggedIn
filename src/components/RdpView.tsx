@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { isTauri } from "@tauri-apps/api/core";
 import { api, errorMessage, type RdpInputOp } from "../api";
 import type { SessionStatus } from "./Terminal";
 
@@ -69,6 +70,14 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
       api.rdpInput(session, ops).catch(() => {});
     };
 
+    // Sous Windows, le clavier d'une session passe par une fenêtre native : tant que la page
+    // a le focus, Windows ne laisse pas LoggedIn retirer la touche Windows au PC.
+    const native = isTauri() && navigator.userAgent.includes("Windows");
+    const grab = () => {
+      if (!native) return void cv.focus();
+      if (session) api.rdpCaptureKeyboard(session).catch(() => {});
+    };
+
     const { width, height } = box.current!.getBoundingClientRect();
     statusRef.current("connecting");
     // Démarrage différé : un montage annulé aussitôt (mode strict de React) n'ouvre pas
@@ -103,7 +112,7 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
                 send([...keys.map((code) => ({ t: "key" as const, code, down: true })), ...keys.reverse().map((code) => ({ t: "key" as const, code, down: false }))]);
               },
             });
-            cv.focus();
+            grab();
           } else {
             readyRef.current?.(undefined);
             statusRef.current(e.reason ? "error" : "closed", e.reason ?? undefined);
@@ -113,7 +122,8 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
       .then((id) => {
         if (disposed) return void api.rdpClose(id);
         session = id;
-        if (document.activeElement === cv) api.rdpFocus(id, true).catch(() => {});
+        if (native) grab();
+        else if (document.activeElement === cv) api.rdpFocus(id, true).catch(() => {});
       })
       .catch((err) => statusRef.current("error", errorMessage(err))), 0);
 
@@ -144,7 +154,7 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
     };
     const move = (e: MouseEvent) => send([{ t: "move", ...pos(e) }], false);
     const down = (e: MouseEvent) => {
-      cv.focus();
+      grab();
       e.preventDefault();
       send([{ t: "move", ...pos(e) }, { t: "button", button: e.button, down: true }]);
     };
@@ -171,8 +181,9 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
     const keydown = key(true);
     const keyup = key(false);
     // Tant que la session a le focus, la touche Windows lui est réservée (pas au PC).
-    const focus = () => session && api.rdpFocus(session, true).catch(() => {});
+    const focus = () => !native && session && api.rdpFocus(session, true).catch(() => {});
     const blur = () => {
+      if (native) return;
       send([{ t: "releaseAll" }]);
       if (session) api.rdpFocus(session, false).catch(() => {});
     };

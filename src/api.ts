@@ -156,6 +156,9 @@ export const api = {
     isTauri() ? invoke("rdp_resize", { sessionId, width, height }) : Promise.resolve(),
   rdpFocus: (sessionId: string, focused: boolean): Promise<void> =>
     isTauri() ? invoke("rdp_focus", { sessionId, focused }) : Promise.resolve(),
+  /** Windows : une fenêtre native prend le clavier de la session (voir kbcapture.rs). */
+  rdpCaptureKeyboard: (sessionId: string): Promise<boolean> =>
+    isTauri() ? invoke("rdp_capture_keyboard", { sessionId }) : Promise.resolve(false),
   rdpWinMask: (): Promise<void> => (isTauri() ? invoke("rdp_win_mask") : Promise.resolve()),
   rdpClose: (sessionId: string): Promise<void> => (isTauri() ? invoke("rdp_close", { sessionId }) : Promise.resolve()),
 

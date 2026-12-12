@@ -834,6 +834,32 @@ pub fn rdp_focus(state: State<AppState>, session_id: String, focused: bool) -> R
     Ok(())
 }
 
+/// Clic dans une session RDP : une fenêtre native prend le clavier (Windows seulement,
+/// voir kbcapture.rs). Renvoie `false` ailleurs : la page garde alors le clavier.
+#[tauri::command]
+pub fn rdp_capture_keyboard(window: tauri::Window, state: State<AppState>, session_id: String) -> Res<bool> {
+    #[cfg(windows)]
+    {
+        let tx = state
+            .rdp_sessions
+            .lock()
+            .map_err(|e| e.to_string())?
+            .get(&session_id)
+            .cloned()
+            .ok_or("Session RDP fermée.")?;
+        let parent = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+        window
+            .run_on_main_thread(move || crate::kbcapture::capture(parent, tx))
+            .map_err(|e| e.to_string())?;
+        Ok(true)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, state, session_id);
+        Ok(false)
+    }
+}
+
 /// La page voit la touche Windows dans une session RDP : empêche le menu Démarrer du PC.
 #[tauri::command]
 pub fn rdp_win_mask() {

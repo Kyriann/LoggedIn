@@ -1,6 +1,7 @@
 mod commands;
 mod discover;
 mod hello;
+mod kbcapture;
 mod keyhook;
 mod model;
 mod mremoteng;
@@ -94,6 +95,7 @@ pub fn run() {
             commands::rdp_resize,
             commands::rdp_focus,
             commands::rdp_win_mask,
+            commands::rdp_capture_keyboard,
             commands::rdp_close,
             commands::vnc_open,
             commands::list_credentials,
