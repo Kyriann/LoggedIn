@@ -408,6 +408,7 @@ mod native_clip {
     use tokio::sync::mpsc;
     use windows::core::BOOL;
     use windows::Win32::Foundation::{HWND, LPARAM, TRUE, WPARAM};
+    use windows::Win32::System::Ole::{OleInitialize, OleUninitialize};
     use windows::Win32::System::Threading::GetCurrentThreadId;
     use windows::Win32::UI::WindowsAndMessaging::{
         DispatchMessageW, EnumThreadWindows, GetMessageW, MSG, PostThreadMessageW, SendMessageW, TranslateMessage, WM_ACTIVATEAPP, WM_QUIT,
@@ -435,6 +436,13 @@ mod native_clip {
         let join = std::thread::Builder::new()
             .name("presse-papiers RDP".into())
             .spawn(move || {
+                // Coller des fichiers venus du serveur exige un fil STA avec OLE : un fil neuf
+                // n'en a pas, et le module le laisse alors en MTA (fichiers désactivés).
+                // SAFETY: premier appel COM de ce fil, équilibré par OleUninitialize plus bas.
+                let ole = unsafe { OleInitialize(None) }.is_ok();
+                if !ole {
+                    log::warn!("Presse-papiers Windows : OLE indisponible, les fichiers du serveur ne pourront pas être collés.");
+                }
                 match ironrdp_cliprdr_native::WinClipboard::with_file_transfer(Proxy(tx), true) {
                     Ok(clipboard) => {
                         // SAFETY: appel sans paramètre, toujours valide.
@@ -455,6 +463,10 @@ mod native_clip {
                     Err(e) => {
                         let _ = ready_tx.send(Err(format!("Presse-papiers Windows : {e}")));
                     }
+                }
+                if ole {
+                    // SAFETY: équilibre l'OleInitialize réussi de ce même fil.
+                    unsafe { OleUninitialize() };
                 }
             })
             .map_err(|e| format!("Presse-papiers Windows : {e}"))?;
