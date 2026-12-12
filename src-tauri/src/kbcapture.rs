@@ -36,9 +36,12 @@ mod imp {
     use tokio::sync::mpsc::UnboundedSender;
     use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, SendInput,
+        SetFocus, VIRTUAL_KEY,
+    };
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DLGC_WANTALLKEYS, DefWindowProcW, DestroyWindow, GetParent, IsWindow, RegisterClassW, WINDOW_EX_STYLE,
+        CreateWindowExW, DLGC_WANTALLKEYS, DefWindowProcW, DestroyWindow, GetMessageExtraInfo, GetParent, IsWindow, RegisterClassW, WINDOW_EX_STYLE,
         WM_CHAR, WM_DEADCHAR, WM_GETDLGCODE, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_NCDESTROY, WM_SETFOCUS,
         WM_SYSCHAR, WM_SYSDEADCHAR, WM_SYSKEYDOWN, WM_SYSKEYUP, WNDCLASSW, WS_CHILD, WS_VISIBLE,
     };
@@ -48,6 +51,28 @@ mod imp {
 
     const VK_LWIN: usize = 0x5B;
     const VK_RWIN: usize = 0x5C;
+    /// Marque nos propres frappes injectées, pour ne pas les renvoyer à la session.
+    const MARK: usize = 0x4C47_4B42;
+
+    /// La touche Windows vient d'être appuyée et part à la session : on la relâche aussitôt
+    /// côté PC (précédée d'une touche sans effet). Windows ne la voit donc plus enfoncée :
+    /// pas de menu Démarrer local, et Win+R, Win+E… arrivent ici comme R, E…, puis partent à
+    /// la session, où la touche Windows est toujours enfoncée.
+    fn release_win_locally(vk: usize) {
+        let key = |vk: u16, flags: KEYBD_EVENT_FLAGS| INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT { wVk: VIRTUAL_KEY(vk), dwFlags: flags, dwExtraInfo: MARK, ..Default::default() },
+            },
+        };
+        let inputs = [
+            key(0xE8, KEYBD_EVENT_FLAGS(0)),
+            key(0xE8, KEYEVENTF_KEYUP),
+            key(vk as u16, KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY),
+        ];
+        // SAFETY: tableau local valide ; la taille passée est celle d'un INPUT.
+        unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+    }
 
     struct State {
         hwnd: HWND,
@@ -199,17 +224,18 @@ mod imp {
             // Toutes les touches vont à la session, y compris Tab, Échap et les flèches.
             WM_GETDLGCODE => LRESULT(DLGC_WANTALLKEYS as isize),
             WM_KEYDOWN | WM_SYSKEYDOWN | WM_KEYUP | WM_SYSKEYUP => {
+                // Nos propres frappes injectées (relâchement local de la touche Windows) :
+                // elles ne concernent que le PC.
+                // SAFETY: appel sans paramètre, sur le fil qui traite le message.
+                if unsafe { GetMessageExtraInfo() }.0 as usize == MARK {
+                    return LRESULT(0);
+                }
                 let down = matches!(msg, WM_KEYDOWN | WM_SYSKEYDOWN);
                 // Code physique (scancode) et bit « touche étendue » fournis par Windows.
                 let scan = ((lparam.0 >> 16) & 0xFF) as u16;
                 let extended = (lparam.0 >> 24) & 1 == 1;
                 let code = if extended { 0xE000 | scan } else { scan };
-                if (wparam.0 == VK_LWIN || wparam.0 == VK_RWIN) && down {
-                    // Le crochet aurait dû la retirer au PC : filet de sécurité pour que le
-                    // menu Démarrer local ne s'ouvre pas au relâchement.
-                    crate::keyhook::mask_start_menu();
-                    log::info!("Clavier RDP : touche Windows reçue par la fenêtre native (le crochet ne l'a pas retirée).");
-                }
+                let win_down = (wparam.0 == VK_LWIN || wparam.0 == VK_RWIN) && down;
                 if scan != 0 {
                     STATE.with_borrow_mut(|s| {
                         if let Some(s) = s.as_mut()
@@ -232,6 +258,11 @@ mod imp {
                             }
                         }
                     });
+                }
+                if win_down {
+                    // Envoyée à la session ci-dessus ; côté PC, on la relâche tout de suite.
+                    release_win_locally(wparam.0);
+                    log::info!("Clavier RDP : touche Windows envoyée à la session et relâchée côté PC.");
                 }
                 // Rien ne part au PC : ni menu système (Alt, F10), ni Alt+F4 sur LoggedIn.
                 LRESULT(0)
