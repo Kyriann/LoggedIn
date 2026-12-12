@@ -1,6 +1,6 @@
 [package]
 name = "loggedin"
-version = "0.7.2"
+version = "0.7.3"
 description = "Gestionnaire de connexions à distance moderne et sécurisé"
 authors = ["Kyrian"]
 license = "MIT"
@@ -88,5 +88,6 @@ tauri-plugin-updater = "2"
 # incompatible avec IronRDP 0.12). A retirer quand IronRDP passera a sspi >= 0.23.1.
 [patch.crates-io]
 sspi = { path = "vendor/sspi" }
-# Correctif « Couper / Coller » de fichiers (SetData accepté) : à retirer quand IronRDP l'intègre.
+# ironrdp-cliprdr-native 0.9.1 + correctif « Couper / Coller » de fichiers (SetData accepté) et journal
+# du presse-papiers : à retirer quand IronRDP accepte SetData.
 ironrdp-cliprdr-native = { path = "vendor/ironrdp-cliprdr-native" }

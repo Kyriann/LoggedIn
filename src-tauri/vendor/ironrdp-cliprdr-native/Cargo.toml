@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.94"
 name = "ironrdp-cliprdr-native"
-version = "0.9.0"
+version = "0.9.1"
 authors = [
     "Devolutions Inc. <infos@devolutions.net>",
     "Teleport <goteleport.com>",
@@ -39,6 +39,9 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/Devolutions/IronRDP"
 resolver = "2"
 
+[package.metadata.release]
+no-verify = true
+
 [features]
 __test = ["dep:visibility"]
 
@@ -49,7 +52,7 @@ test = false
 doctest = false
 
 [dependencies.ironrdp-cliprdr]
-version = "0.9"
+version = "0.9.1"
 
 [dependencies.ironrdp-core]
 version = "0.3"
@@ -59,7 +62,7 @@ version = "0.1"
 features = ["log"]
 
 [target.'cfg(target_os = "linux")'.dependencies.ironrdp-cliprdr-format]
-version = "0.3"
+version = "0.3.1"
 
 [target.'cfg(target_os = "linux")'.dependencies.nix]
 version = "0.31"
@@ -86,6 +89,41 @@ features = ["client"]
 [target.'cfg(target_os = "linux")'.dependencies.x11rb]
 version = "0.13"
 features = ["xfixes"]
+
+[target.'cfg(target_os = "macos")'.dependencies.block2]
+version = "0.5"
+
+[target.'cfg(target_os = "macos")'.dependencies.ironrdp-cliprdr-format]
+version = "0.3.1"
+
+[target.'cfg(target_os = "macos")'.dependencies.objc2]
+version = "0.5"
+
+[target.'cfg(target_os = "macos")'.dependencies.objc2-app-kit]
+version = "0.2"
+features = [
+    "NSBitmapImageRep",
+    "NSImage",
+    "NSImageRep",
+    "NSPasteboard",
+]
+
+[target.'cfg(target_os = "macos")'.dependencies.objc2-foundation]
+version = "0.2"
+features = [
+    "NSArray",
+    "NSData",
+    "NSDictionary",
+    "NSEnumerator",
+    "NSError",
+    "NSFileCoordinator",
+    "NSFilePresenter",
+    "NSOperation",
+    "NSString",
+    "NSThread",
+    "NSURL",
+    "block2",
+]
 
 [target."cfg(windows)".dependencies.windows]
 version = "0.62"
