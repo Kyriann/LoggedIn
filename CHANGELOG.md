@@ -3,6 +3,11 @@
 Chaque version publiée reprend sa section ci-dessous comme notes de version (page Releases et fenêtre de mise à jour).
 Each published version uses its section below as release notes (Releases page and update window).
 
+## 0.7.7
+
+- Bureau à distance : sous Windows, le clavier d'une session passe par une fenêtre native, comme dans mRemoteNG. La touche Windows et ses raccourcis vont à la machine distante.
+- RDP: on Windows, a session's keyboard goes through a native window, as in mRemoteNG. The Windows key and its shortcuts go to the remote machine.
+
 ## 0.7.6
 
 - Bureau à distance : la touche Windows n'ouvre plus le menu Démarrer du PC quand la session a le focus.

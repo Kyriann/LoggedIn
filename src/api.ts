@@ -70,6 +70,12 @@ export const api = {
     const off = listen("vault-locked", cb);
     return () => void off.then((f) => f());
   },
+  /** Frappes au clavier dans une session RDP (fenêtre native, Windows) : activité. */
+  onRdpActivity(cb: () => void): () => void {
+    if (!isTauri()) return () => {};
+    const off = listen("rdp-activity", cb);
+    return () => void off.then((f) => f());
+  },
   webOpen: (connectionId: string, r: Rect): Promise<string> => invoke("web_open", { connectionId, ...r }),
   webBounds: (label: string, r: Rect, visible: boolean): Promise<void> => invoke("web_bounds", { label, ...r, visible }),
   webReload: (label: string): Promise<void> => invoke("web_reload", { label }),
@@ -156,6 +162,9 @@ export const api = {
     isTauri() ? invoke("rdp_resize", { sessionId, width, height }) : Promise.resolve(),
   rdpFocus: (sessionId: string, focused: boolean): Promise<void> =>
     isTauri() ? invoke("rdp_focus", { sessionId, focused }) : Promise.resolve(),
+  /** Windows : une fenêtre native prend le clavier de la session (voir kbcapture.rs). */
+  rdpCaptureKeyboard: (sessionId: string): Promise<boolean> =>
+    isTauri() ? invoke("rdp_capture_keyboard", { sessionId }) : Promise.resolve(false),
   rdpWinMask: (): Promise<void> => (isTauri() ? invoke("rdp_win_mask") : Promise.resolve()),
   rdpClose: (sessionId: string): Promise<void> => (isTauri() ? invoke("rdp_close", { sessionId }) : Promise.resolve()),
 

@@ -307,6 +307,8 @@ export default function App() {
     const touch = () => (lastActivity.current = Date.now());
     const events = ["mousemove", "mousedown", "keydown", "wheel"] as const;
     events.forEach((e) => window.addEventListener(e, touch, { passive: true }));
+    // Sous Windows, les frappes dans une session RDP ne passent pas par la page.
+    const offRdp = api.onRdpActivity(touch);
     touch();
     const timer = setInterval(() => {
       if (Date.now() - lastActivity.current > settings.autoLockMinutes * 60_000) {
@@ -316,6 +318,7 @@ export default function App() {
     }, 10_000);
     return () => {
       clearInterval(timer);
+      offRdp();
       events.forEach((e) => window.removeEventListener(e, touch));
     };
   }, [status?.unlocked, settings.autoLockMinutes, lock, notify]);
