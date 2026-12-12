@@ -11,6 +11,13 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/Kyriann/LoggedIn/releases/latest"><img src="https://img.shields.io/github/v/release/Kyriann/LoggedIn?label=version" alt="Version" /></a>
+  <a href="https://github.com/Kyriann/LoggedIn/releases"><img src="https://img.shields.io/github/downloads/Kyriann/LoggedIn/total?label=t%C3%A9l%C3%A9chargements%20%2F%20downloads" alt="Downloads" /></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows" alt="Windows 10 | 11" />
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Kyriann/LoggedIn" alt="MIT" /></a>
+</p>
+
+<p align="center">
   <a href="#français">Français</a> · <a href="#english">English</a>
 </p>
 
@@ -26,6 +33,8 @@
 
 ### Pourquoi LoggedIn ?
 mRemoteNG est pratique mais vieillissant : interface datée, mots de passe mal protégés. LoggedIn garde l'idée (un arbre de connexions, des onglets) avec une interface moderne et un coffre réellement chiffré.
+
+Une alternative gratuite et open source à mRemoteNG, Royal TS, MobaXterm ou Remote Desktop Manager, pour les administrateurs systèmes et réseaux.
 
 ### Fonctionnalités
 
@@ -109,6 +118,8 @@ Publier une version : augmentez la version dans `package.json`, `src-tauri/tauri
 ### Why LoggedIn?
 mRemoteNG is handy but aging: dated UI, weakly protected passwords. LoggedIn keeps the idea (a connection tree, tabs) with a modern interface and a truly encrypted vault.
 
+A free and open-source alternative to mRemoteNG, Royal TS, MobaXterm or Remote Desktop Manager, for system and network administrators.
+
 ### Features
 
 **Connections**
@@ -183,6 +194,12 @@ cargo test -- --ignored live               # tests against real local SSH / VNC 
 Layout: `src/` React UI, `src-tauri/src/` Rust core (`vault.rs` vault, `ssh.rs`, `sftp.rs`, `tunnel.rs`, `rdp_embedded.rs`, `vnc.rs`, `hello.rs`, `commands.rs` commands called by the UI).
 
 Release: bump the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, then run **Actions > Publier une version**.
+
+---
+
+## Contribuer / Contributing
+
+Bugs et idées : ouvrez une [issue](https://github.com/Kyriann/LoggedIn/issues/new/choose). Voir [CONTRIBUTING.md](CONTRIBUTING.md). / Bugs and ideas: open an [issue](https://github.com/Kyriann/LoggedIn/issues/new/choose). See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
