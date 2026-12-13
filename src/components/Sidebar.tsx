@@ -230,7 +230,10 @@ export function Sidebar(props: Props) {
       if (d?.active) {
         justDropped.current = true;
         setTimeout(() => (justDropped.current = false), 0);
-        if (d.kind === "conn" && d.folderId) onMove(d.ids ?? [d.id], d.folderId, d.beforeId);
+        if (d.kind === "conn" && d.folderId) {
+          onMove(d.ids ?? [d.id], d.folderId, d.beforeId);
+          if (d.ids) setMulti(new Set());
+        }
         if (d.kind === "folder" && d.folderId !== undefined) {
           const f = folders.find((x) => x.id === d.id);
           const parent = d.folderId || null;
@@ -251,10 +254,8 @@ export function Sidebar(props: Props) {
     e.preventDefault();
     // Une connexion de la sélection multiple entraîne toute la sélection, dans l'ordre de l'arbre.
     let ids: string[] | undefined;
-    if (multi.has(c.id) && multi.size > 1) {
-      const order = [...document.querySelectorAll<HTMLElement>(".tree [data-conn-id]")].map((el) => el.dataset.connId!);
-      ids = order.filter((id) => multi.has(id));
-    }
+    // Les connexions des dossiers repliés comptent aussi : l'ordre vient des données, pas de l'affichage.
+    if (multi.has(c.id) && multi.size > 1) ids = orderOf(all.filter((x) => multi.has(x.id)));
     const name = ids ? tr("{n} connexions", { n: ids.length }) : c.name;
     const d: Drag = { kind: "conn", id: c.id, ids, name, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, active: false };
     dragRef.current = d;
