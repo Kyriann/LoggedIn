@@ -207,13 +207,14 @@ export default function App() {
     }
   };
 
-  const moveConnection = async (id: string, folderId: string, beforeId?: string) => {
+  const moveConnection = async (ids: string[], folderId: string, beforeId?: string) => {
     try {
-      await api.moveConnection(id, folderId, beforeId);
-      refresh();
+      // Une à une, dans l'ordre : chacune se place avant la même connexion (ou à la fin), l'ordre est conservé.
+      for (const id of ids) await api.moveConnection(id, folderId, beforeId);
     } catch (e) {
       notify(errorMessage(e));
     }
+    refresh();
   };
 
   const close = (id: string, force = false) => {
