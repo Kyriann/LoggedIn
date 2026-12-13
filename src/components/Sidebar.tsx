@@ -1,9 +1,9 @@
-import { Clock, FolderInput, FolderPlus, Pencil, Play, Plus, Star, Trash2 } from "lucide-react";
+import { Clock, FolderInput, FolderOutput, FolderPlus, Pencil, Play, Plus, Star, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Connection, Folder } from "../types";
 import { ProtocolBadge } from "./ProtocolBadge";
 import { tr } from "../i18n";
-import { childFolders, folderPath, isWithin, totalConnections } from "../folders";
+import { childFolders, folderOptions, folderPath, isWithin, totalConnections } from "../folders";
 
 interface Props {
   /** Arbre masqué (Ctrl+B) : il reste monté pour garder la recherche et les dossiers repliés. */
@@ -18,7 +18,8 @@ interface Props {
   onConnect: (c: Connection) => void;
   onConnectAll: (f: Folder) => void;
   onToggleFavorite: (c: Connection) => void;
-  onMove: (id: string, folderId: string, beforeId?: string) => void;
+  /** Déplace une ou plusieurs connexions (dans l'ordre donné) vers un dossier. */
+  onMove: (ids: string[], folderId: string, beforeId?: string) => void;
   onNewConnection: (folderId?: string) => void;
   onNewFolder: (parentId?: string) => void;
   /** Range un dossier dans un autre (null : à la racine). */
@@ -34,6 +35,8 @@ interface Drag {
   /** Connexion ou dossier déplacé. */
   kind: "conn" | "folder";
   id: string;
+  /** Connexions déplacées ensemble (sélection multiple), dans l'ordre de l'arbre. */
+  ids?: string[];
   name: string;
   startX: number;
   startY: number;
@@ -57,6 +60,8 @@ interface Menu {
   folder?: Folder;
   /** Deuxième clic sur « Supprimer » attendu. */
   confirm?: boolean;
+  /** Liste des dossiers affichée pour « Déplacer vers ». */
+  pickFolder?: boolean;
 }
 
 /**
@@ -111,6 +116,12 @@ export function Sidebar(props: Props) {
     setMulti(new Set());
     anchor.current = c.id;
     onOpen(c);
+  };
+
+  /** Connexions dans l'ordre de l'arbre (pour garder cet ordre une fois déplacées). */
+  const orderOf = (cs: Connection[]) => {
+    const pos = new Map(all.map((c, i) => [c.id, i]));
+    return cs.map((c) => c.id).sort((a, b) => (pos.get(a) ?? 0) - (pos.get(b) ?? 0));
   };
 
   // Le menu se ferme au clic ailleurs, à Échap, au défilement ou si la fenêtre perd le focus.
@@ -197,8 +208,15 @@ export function Sidebar(props: Props) {
           const after = e.clientY > r.top + r.height / 2;
           const list = folders.find((f) => f.id === folderId)?.connections ?? [];
           const i = list.findIndex((c) => c.id === node.dataset.connId);
-          beforeId = after ? list[i + 1]?.id : node.dataset.connId;
-          if (beforeId === d.id) beforeId = list[i + 2]?.id;
+          const moving = new Set(d.ids ?? [d.id]);
+          if (moving.has(node.dataset.connId!)) {
+            // Au-dessus d'une connexion déplacée : pas de position précise, à la fin du dossier.
+            beforeId = undefined;
+          } else {
+            let j = after ? i + 1 : i;
+            while (list[j] && moving.has(list[j].id)) j++;
+            beforeId = list[j]?.id;
+          }
         }
       }
       const next = { ...d, x: e.clientX, y: e.clientY, active, folderId, beforeId, beforeFolderId };
@@ -212,7 +230,7 @@ export function Sidebar(props: Props) {
       if (d?.active) {
         justDropped.current = true;
         setTimeout(() => (justDropped.current = false), 0);
-        if (d.kind === "conn" && d.folderId) onMove(d.id, d.folderId, d.beforeId);
+        if (d.kind === "conn" && d.folderId) onMove(d.ids ?? [d.id], d.folderId, d.beforeId);
         if (d.kind === "folder" && d.folderId !== undefined) {
           const f = folders.find((x) => x.id === d.id);
           const parent = d.folderId || null;
@@ -231,7 +249,14 @@ export function Sidebar(props: Props) {
   const startDrag = (e: React.MouseEvent, c: Connection) => {
     if (e.button !== 0 || query) return;
     e.preventDefault();
-    const d: Drag = { kind: "conn", id: c.id, name: c.name, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, active: false };
+    // Une connexion de la sélection multiple entraîne toute la sélection, dans l'ordre de l'arbre.
+    let ids: string[] | undefined;
+    if (multi.has(c.id) && multi.size > 1) {
+      const order = [...document.querySelectorAll<HTMLElement>(".tree [data-conn-id]")].map((el) => el.dataset.connId!);
+      ids = order.filter((id) => multi.has(id));
+    }
+    const name = ids ? tr("{n} connexions", { n: ids.length }) : c.name;
+    const d: Drag = { kind: "conn", id: c.id, ids, name, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, active: false };
     dragRef.current = d;
     setDrag(d);
   };
@@ -283,7 +308,7 @@ export function Sidebar(props: Props) {
       <div
         key={c.id}
         data-conn-id={opts.draggable ? c.id : undefined}
-        className={`node${c.id === selectedId || multi.has(c.id) ? " selected" : ""}${drag?.active && drag.id === c.id ? " dragging" : ""}${dropBefore ? " drop-before" : ""}`}
+        className={`node${c.id === selectedId || multi.has(c.id) ? " selected" : ""}${drag?.active && (drag.ids ?? [drag.id]).includes(c.id) ? " dragging" : ""}${dropBefore ? " drop-before" : ""}`}
         onMouseDown={opts.draggable ? (e) => startDrag(e, c) : undefined}
         onClick={(e) => clickNode(e, c)}
         onDoubleClick={() => onConnect(c)}
@@ -363,13 +388,21 @@ export function Sidebar(props: Props) {
         {filtered.length === 0 && query && <p className="empty">{tr("Aucune connexion ne correspond.")}</p>}
       </nav>
       {menu && (
-        <div className="ctx-menu" role="menu" style={{ left: menu.x, top: menu.y }}>
+        <div className="ctx-menu" role="menu" style={{ left: menu.x, top: menu.pickFolder ? Math.max(8, Math.min(menu.y, window.innerHeight - 330)) : menu.y }}>
           {menu.conns && (() => {
             const cs = menu.conns;
             return (
               <>
                 <div className="ctx-title">{tr("{n} connexions sélectionnées", { n: cs.length })}</div>
                 <button role="menuitem" onClick={() => { setMenu(undefined); cs.forEach((c) => onConnect(c)); }}><Play size={13} /> {tr("Se connecter à toutes")}</button>
+                <button role="menuitem" aria-expanded={!!menu.pickFolder} onClick={() => setMenu({ ...menu, pickFolder: !menu.pickFolder, confirm: false })}><FolderOutput size={13} /> {tr("Déplacer vers…")}</button>
+                {menu.pickFolder && (
+                  <div className="ctx-folders">
+                    {folderOptions(folders).map((o) => (
+                      <button key={o.id} role="menuitem" onClick={() => { setMenu(undefined); setMulti(new Set()); onMove(orderOf(cs), o.id); }}>{o.label}</button>
+                    ))}
+                  </div>
+                )}
                 <hr />
                 <button role="menuitem" className="danger" onClick={() => (menu.confirm ? (setMenu(undefined), setMulti(new Set()), props.onDeleteConnections(cs)) : setMenu({ ...menu, confirm: true }))}>
                   <Trash2 size={13} /> {menu.confirm ? tr("Confirmer la suppression") : tr("Supprimer les {n} connexions", { n: cs.length })}
@@ -407,7 +440,7 @@ export function Sidebar(props: Props) {
       )}
       {drag?.active && (
         <div className="drag-ghost" style={{ left: drag.x + 12, top: drag.y + 8 }}>
-          {drag.kind === "conn" && byId.get(drag.id) && <ProtocolBadge protocol={byId.get(drag.id)!.protocol} />}
+          {drag.kind === "conn" && !drag.ids && byId.get(drag.id) && <ProtocolBadge protocol={byId.get(drag.id)!.protocol} />}
           {drag.name}
         </div>
       )}
