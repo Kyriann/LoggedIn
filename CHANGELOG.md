@@ -3,6 +3,13 @@
 Chaque version publiée reprend sa section ci-dessous comme notes de version (page Releases et fenêtre de mise à jour).
 Each published version uses its section below as release notes (Releases page and update window).
 
+## 0.7.9
+
+- Fenêtres de dialogue : elles tiennent dans une petite fenêtre, le contenu défile et les boutons restent visibles.
+- Arbre : plusieurs connexions sélectionnées se déplacent ensemble vers un dossier (glisser-déposer ou clic droit « Déplacer vers… »).
+- Dialogs: they fit in a small window, the content scrolls and the buttons stay visible.
+- Tree: several selected connections move together to a folder (drag and drop or right-click "Move to…").
+
 ## 0.7.8
 
 - Bureau à distance : les raccourcis avec la touche Windows (Win+R, Win+E…) vont à la machine distante et non plus au PC.
