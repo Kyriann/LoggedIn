@@ -519,3 +519,42 @@ div.node { cursor: default; user-select: none; position: relative; }
 .ctx-folders button { font-size: 12.5px; padding: 5px 8px; }
 .ctx-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
 .ctx-menu .ctx-title { padding: 6px 8px 4px; font-size: 11px; color: var(--muted); }
+
+/* Visite guidée */
+.tour { position: fixed; inset: 0; z-index: 1000; }
+.tour-dim { position: absolute; inset: 0; background: rgba(5, 7, 12, .62); }
+.tour-spot { position: absolute; border-radius: 10px; box-shadow: 0 0 0 2px var(--accent), 0 0 0 9999px rgba(5, 7, 12, .62); transition: all .25s ease; pointer-events: none; }
+.tour-bubble { position: absolute; background: var(--panel); border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line)); border-radius: 12px; padding: 14px 16px 12px; box-shadow: 0 18px 50px rgba(0, 0, 0, .45); transition: left .25s ease, top .25s ease; }
+.tour-bubble::before { content: ""; position: absolute; width: 12px; height: 12px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line)); transform: rotate(45deg); }
+.tour-right::before { left: -7px; top: calc(var(--arrow) - 6px); border-top: 0; border-right: 0; }
+.tour-left::before { right: -7px; top: calc(var(--arrow) - 6px); border-bottom: 0; border-left: 0; }
+.tour-bottom::before { top: -7px; left: calc(var(--arrow) - 6px); border-right: 0; border-bottom: 0; }
+.tour-top::before { bottom: -7px; left: calc(var(--arrow) - 6px); border-left: 0; border-top: 0; }
+.tour-center::before { display: none; }
+.tour-head { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.tour-icon { width: 30px; height: 30px; flex-shrink: 0; display: grid; place-items: center; border-radius: 8px; color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.tour-x { margin-left: auto; width: 24px; height: 24px; border-radius: 6px; color: var(--muted); }
+.tour-x:hover { background: var(--panel-2); color: var(--text); }
+.tour-bubble p { margin: 10px 0 14px; color: var(--muted); line-height: 1.55; }
+.tour-foot { display: flex; align-items: center; gap: 6px; }
+.tour-foot button { flex-shrink: 0; }
+.tour-dots { display: flex; flex-wrap: wrap; gap: 3px; margin-right: auto; min-width: 0; }
+.tour-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--line); }
+.tour-dots i.done { background: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.tour-dots i.on { width: 14px; border-radius: 3px; background: var(--accent); }
+.tour-count { color: var(--muted); font-size: 11px; margin-right: 4px; display: none; }
+.tour-foot .ghost { padding: 6px 10px; }
+.tour-foot .ghost.icon { padding: 6px 8px; }
+.tour-foot .primary { margin: 0; padding: 6px 14px; }
+.ghost.bordered { border: 1px solid var(--line); padding: 6px 12px; color: var(--text); }
+.tour-spot.ghost { box-shadow: 0 0 0 9999px rgba(5, 7, 12, .62); outline: 2px dashed var(--accent); outline-offset: 0; }
+.tour-note { display: flex; align-items: center; gap: 6px; margin: -6px 0 14px; padding: 7px 10px; border-radius: 7px; font-size: 12px; color: var(--text); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.tour-anchor { pointer-events: none; opacity: .55; z-index: 5; visibility: hidden; color: var(--muted); }
+.tour-anchor-tabs { margin-left: auto; align-self: center; height: 28px; margin-right: 8px; flex-shrink: 0; display: flex; align-items: center; gap: 20px; padding: 0 8px; }
+.tour-anchor-tools { position: absolute; top: 10px; right: 278px; display: flex; gap: 6px; }
+.tour-anchor-tools > span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); }
+.tour-anchor-info { position: absolute; top: 0; right: 0; bottom: 0; width: 260px; padding: 20px 16px; display: flex; flex-direction: column; gap: 14px; background: var(--panel); border-left: 1px solid var(--line); }
+.tour-anchor-info i { display: block; height: 10px; border-radius: 5px; background: var(--line); }
+.content { position: relative; }
+.tour-bubble:focus { outline: none; }
+.tour-anchor.show { visibility: visible; }

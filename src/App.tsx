@@ -1,4 +1,4 @@
-import { AppWindow, Columns2, Radar, RadioTower, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
+import { AppWindow, Code, Columns2, FolderOpen, Radar, RadioTower, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage, loadSettings, storeSettings } from "./api";
 import type { Connection, Folder, Settings, VaultStatus } from "./types";
@@ -20,6 +20,8 @@ import { APP_VERSION, checkForUpdate, type UpdateInfo } from "./updater";
 import { UpdateDialog } from "./components/UpdateDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Logo } from "./components/Logo";
+import { Tour } from "./components/Tour";
+import { tourSteps } from "./tour";
 import { tr } from "./i18n";
 import { broadcast, useBroadcast } from "./broadcast";
 
@@ -40,6 +42,7 @@ type Dialog =
   | null;
 
 const TREE_KEY = "loggedin.showTree";
+const TOUR_KEY = "loggedin.tourDone";
 
 export default function App() {
   const [status, setStatus] = useState<VaultStatus>();
@@ -52,6 +55,9 @@ export default function App() {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [toast, setToast] = useState<string>();
   const [settings, setSettings] = useState<Settings>(loadSettings);
+  const [tourOpen, setTourOpen] = useState(() => !DETACHED && localStorage.getItem(TOUR_KEY) !== "1");
+  const [tourGhost, setTourGhost] = useState<string>();
+  const ghost = (name: string) => `tour-anchor tour-anchor-${name}${tourGhost === `anchor-${name}` ? " show" : ""}`;
   const [showInfo, setShowInfo] = useState(() => loadSettings().showInfoPanel);
   /** Arbre des connexions (barre de gauche) affiché ou masqué, mémorisé entre deux lancements. */
   const [showTree, setShowTree] = useState(() => localStorage.getItem(TREE_KEY) !== "0");
@@ -430,7 +436,7 @@ export default function App() {
         <div className="brand">
           <Logo size={22} />LoggedIn
         </div>
-        <button className="quick" onClick={() => setPaletteOpen(true)}>
+        <button className="quick" data-tour="quick" onClick={() => setPaletteOpen(true)}>
           <Search size={14} /> {tr("Connexion rapide…")}<kbd>Ctrl K</kbd>
         </button>
         <span />
@@ -440,18 +446,19 @@ export default function App() {
         <nav className="rail">
           <button
             className={`rail-btn${showTree ? " on" : ""}`}
+            data-tour="tree"
             title={showTree ? tr("Masquer l'arbre des connexions (Ctrl+B)") : tr("Afficher l'arbre des connexions (Ctrl+B)")}
             aria-pressed={showTree}
             onClick={() => setShowTree((v) => !v)}
           >
             <Network size={19} />
           </button>
-          <button className="rail-btn" title={tr("Coffre : import, export, verrouillage")} onClick={() => setDialog({ kind: "vault" })}><Vault size={19} /></button>
-          <button className="rail-btn" title={tr("Identifiants partagés")} onClick={() => setDialog({ kind: "credentials" })}><KeyRound size={19} /></button>
-          <button className="rail-btn" title={tr("Découvrir des machines : scan du réseau, Active Directory")} onClick={() => setDialog({ kind: "discover" })}><Radar size={19} /></button>
-          <button className="rail-btn" title={tr("Journal des connexions")} onClick={() => setDialog({ kind: "history" })}><History size={19} /></button>
-          <button className="rail-btn" title={tr("Verrouiller le coffre")} onClick={lock}><Lock size={19} /></button>
-          <button className="rail-btn bottom" title={tr("Paramètres")} onClick={() => setDialog({ kind: "settings" })}><Settings2 size={19} /></button>
+          <button className="rail-btn" data-tour="vault" title={tr("Coffre : import, export, verrouillage")} onClick={() => setDialog({ kind: "vault" })}><Vault size={19} /></button>
+          <button className="rail-btn" data-tour="credentials" title={tr("Identifiants partagés")} onClick={() => setDialog({ kind: "credentials" })}><KeyRound size={19} /></button>
+          <button className="rail-btn" data-tour="discover" title={tr("Découvrir des machines : scan du réseau, Active Directory")} onClick={() => setDialog({ kind: "discover" })}><Radar size={19} /></button>
+          <button className="rail-btn" data-tour="history" title={tr("Journal des connexions")} onClick={() => setDialog({ kind: "history" })}><History size={19} /></button>
+          <button className="rail-btn" data-tour="lock" title={tr("Verrouiller le coffre")} onClick={lock}><Lock size={19} /></button>
+          <button className="rail-btn bottom" data-tour="settings" title={tr("Paramètres")} onClick={() => setDialog({ kind: "settings" })}><Settings2 size={19} /></button>
         </nav>
 
         <Sidebar
@@ -510,6 +517,7 @@ export default function App() {
               </div>
             ))}
             <button className="tab add" title={tr("Connexion rapide")} onClick={() => setPaletteOpen(true)}><Plus size={15} /></button>
+            {tourOpen && !active && <span className={ghost("tabs")} data-tour="anchor-tabs"><AppWindow size={16} /><RadioTower size={16} /><Columns2 size={16} /></span>}
             {active && !DETACHED && (
               <button className="info-toggle detach-toggle" title={tr("Détacher l'onglet dans une nouvelle fenêtre (ou glissez-le hors de la fenêtre)")} onClick={() => detach(active.id)}>
                 <AppWindow size={16} />
@@ -517,6 +525,7 @@ export default function App() {
             )}
             {active && (
               <button
+                data-tour="broadcast"
                 className={`info-toggle broadcast-toggle${bc.enabled ? " on" : ""}`}
                 title={bc.enabled ? tr("Saisie simultanée active : envoyée à {n} terminaux", { n: bc.targets }) : tr("Saisie simultanée dans tous les terminaux SSH")}
                 onClick={() => broadcast.setEnabled(!bc.enabled)}
@@ -527,6 +536,7 @@ export default function App() {
             )}
             {active && (
               <button
+                data-tour="split"
                 className={`info-toggle split-toggle${splitId ? " on" : ""}`}
                 title={tr("Vue partagée : deux sessions côte à côte")}
                 onClick={() => {
@@ -547,6 +557,12 @@ export default function App() {
             )}
           </div>
           <div className="content">
+            {tourOpen && (
+              <>
+                {!active && <span className={ghost("tools")} data-tour="anchor-tools"><span><Code size={14} /> Snippets</span><span><FolderOpen size={14} /> {tr("Fichiers")}</span></span>}
+                {!(infoConn && showInfo) && <span className={ghost("info")} data-tour="anchor-info"><i style={{ width: "60%" }} /><i style={{ width: "40%" }} /><i /><i /><i /><i /><i style={{ width: "70%" }} /></span>}
+              </>
+            )}
             {tabs.map((t) => (
               <SessionView
                 key={t.id}
@@ -555,7 +571,7 @@ export default function App() {
                 pane={splitId ? (t.id === splitId ? "split" : t.id === activeId ? "main" : undefined) : undefined}
                 focused={!splitId || (t.id === splitId ? focusedPane === "split" : focusedPane === "main")}
                 onFocusPane={() => splitId && setFocusedPane(t.id === splitId ? "split" : "main")}
-                covered={!!dialog || paletteOpen || (updatePrompt && !!update)}
+                covered={!!dialog || paletteOpen || tourOpen || (updatePrompt && !!update)}
                 startSignal={startSignals[t.id] ?? 0}
                 settings={settings}
                 onStatus={(st) => (live.current[t.id] = st)}
@@ -653,7 +669,8 @@ export default function App() {
       {updatePrompt && update && (
         <UpdateDialog update={update} progress={updating} onInstall={installUpdate} onLater={() => setUpdatePrompt(false)} />
       )}
-      {dialog?.kind === "settings" && <SettingsDialog settings={settings} onChange={updateSettings} onClose={() => setDialog(null)} notify={notify} />}
+      {dialog?.kind === "settings" && <SettingsDialog settings={settings} onChange={updateSettings} onClose={() => setDialog(null)} notify={notify} onStartTour={() => { setDialog(null); setTourOpen(true); }} />}
+      {tourOpen && <Tour steps={tourSteps()} onStep={setTourGhost} onClose={() => { setTourOpen(false); localStorage.setItem(TOUR_KEY, "1"); }} />}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );
