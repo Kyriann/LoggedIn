@@ -706,6 +706,15 @@ pub enum RdpUiEvent {
     Closed { reason: Option<String> },
 }
 
+/// Session ouverte : l'onglet s'y relie par ws://127.0.0.1:{port}/{token}.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RdpOpened {
+    session_id: String,
+    port: u16,
+    token: String,
+}
+
 /// Redirections du client intégré : son activé, lecteurs et imprimante désactivés par défaut.
 #[derive(Deserialize)]
 pub struct RdpRedirect {
@@ -724,9 +733,8 @@ pub fn rdp_open(
     height: u16,
     clipboard: Option<bool>,
     redirect: Option<RdpRedirect>,
-    on_frame: Channel<tauri::ipc::InvokeResponseBody>,
     on_event: Channel<RdpUiEvent>,
-) -> Res<String> {
+) -> Res<RdpOpened> {
     let (c, known_fingerprint) = connection(&state, &connection_id)?;
     if c.protocol != Protocol::Rdp {
         return Err("Cette connexion n'est pas une connexion RDP.".into());
@@ -750,6 +758,7 @@ pub fn rdp_open(
         printers: redirect.as_ref().is_some_and(|r| r.printers),
     };
     let session_id = new_id();
+    let (link, port, token) = rdp_embedded::FrameLink::bind()?;
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     state
         .rdp_sessions
@@ -760,10 +769,7 @@ pub fn rdp_open(
     let sid = session_id.clone();
     let conn = without_secrets(&c);
     let opened = std::sync::atomic::AtomicBool::new(false);
-    rdp_embedded::spawn(params, rx, move |e| match e {
-        rdp_embedded::Event::Frame(bytes) => {
-            let _ = on_frame.send(tauri::ipc::InvokeResponseBody::Raw(bytes));
-        }
+    rdp_embedded::spawn(params, link, rx, move |e| match e {
         rdp_embedded::Event::Connected {
             width,
             height,
@@ -796,7 +802,7 @@ pub fn rdp_open(
             let _ = on_event.send(RdpUiEvent::Closed { reason });
         }
     });
-    Ok(session_id)
+    Ok(RdpOpened { session_id, port, token })
 }
 
 #[tauri::command]

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { isTauri } from "@tauri-apps/api/core";
-import { api, errorMessage, type RdpInputOp } from "../api";
+import { api, errorMessage, type RdpInputOp, type RdpLink } from "../api";
 import type { SessionStatus } from "./Terminal";
 
 /** Scancodes (jeu 1) des touches physiques, indépendants de la disposition du clavier. */
@@ -21,6 +21,33 @@ const SCANCODES: Record<string, number> = {
   Home: 0xe047, ArrowUp: 0xe048, PageUp: 0xe049, ArrowLeft: 0xe04b, ArrowRight: 0xe04d, End: 0xe04f,
   ArrowDown: 0xe050, PageDown: 0xe051, Insert: 0xe052, Delete: 0xe053, MetaLeft: 0xe05b, MetaRight: 0xe05c, ContextMenu: 0xe05d,
 };
+
+/**
+ * Dessine une image reçue du cœur : `[largeur, hauteur, nombre]` puis, pour chaque
+ * zone modifiée, `[x, y, w, h]` (u16 little-endian) et ses pixels RGBA.
+ */
+export function drawFrame(cv: HTMLCanvasElement, ctx: CanvasRenderingContext2D, buf: ArrayBuffer) {
+  const v = new DataView(buf);
+  const fw = v.getUint16(0, true);
+  const fh = v.getUint16(2, true);
+  const count = v.getUint16(4, true);
+  if (cv.width !== fw || cv.height !== fh) {
+    cv.width = fw;
+    cv.height = fh;
+  }
+  let at = 6;
+  for (let i = 0; i < count && at + 8 <= buf.byteLength; i++) {
+    const x = v.getUint16(at, true);
+    const y = v.getUint16(at + 2, true);
+    const w = v.getUint16(at + 4, true);
+    const h = v.getUint16(at + 6, true);
+    at += 8;
+    const len = w * h * 4;
+    if (w === 0 || h === 0 || at + len > buf.byteLength) break;
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(buf, at, len), w, h), x, y);
+    at += len;
+  }
+}
 
 interface Props {
   connectionId: string;
@@ -51,25 +78,13 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
     const cv = canvas.current!;
     const ctx = cv.getContext("2d", { alpha: false })!;
     let session: string | undefined;
+    let link: RdpLink | undefined;
     let disposed = false;
-    // Mouvements de souris regroupés : un envoi par image affichée.
-    let pending: RdpInputOp[] = [];
-    let scheduled = false;
-    const send = (ops: RdpInputOp[], now = true) => {
+    // Envoi immédiat par la liaison locale (pas d'attente de l'image suivante) ;
+    // repli sur l'IPC tant qu'elle n'est pas ouverte.
+    const send = (ops: RdpInputOp[]) => {
       if (!session) return;
-      pending.push(...ops);
-      if (now) flush();
-      else if (!scheduled) {
-        scheduled = true;
-        requestAnimationFrame(flush);
-      }
-    };
-    const flush = () => {
-      scheduled = false;
-      if (!session || pending.length === 0) return;
-      const ops = pending;
-      pending = [];
-      api.rdpInput(session, ops).catch(() => {});
+      if (!link?.send(ops)) api.rdpInput(session, ops).catch(() => {});
     };
 
     // Sous Windows, le clavier d'une session passe par une fenêtre native : tant que la page
@@ -92,15 +107,7 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
         Math.round(height),
         clipboard,
         redirect,
-        (buf) => {
-          const v = new DataView(buf);
-          const [fw, fh, x, y, w, h] = [0, 2, 4, 6, 8, 10].map((o) => v.getUint16(o, true));
-          if (cv.width !== fw || cv.height !== fh) {
-            cv.width = fw;
-            cv.height = fh;
-          }
-          ctx.putImageData(new ImageData(new Uint8ClampedArray(buf, 12, w * h * 4), w, h), x, y);
-        },
+        (buf) => drawFrame(cv, ctx, buf),
         (e) => {
           if (disposed) return;
           if (e.type === "connected") {
@@ -122,9 +129,13 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
           }
         },
       )
-      .then((id) => {
-        if (disposed) return void api.rdpClose(id);
-        session = id;
+      .then((l) => {
+        if (disposed) {
+          l.close();
+          return void api.rdpClose(l.id);
+        }
+        link = l;
+        const id = (session = l.id);
         if (native) grab();
         else if (document.activeElement === cv) api.rdpFocus(id, true).catch(() => {});
       })
@@ -155,7 +166,7 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
       const y = Math.round((e.clientY - r.top - oy) / scale);
       return { x: Math.max(0, Math.min(cv.width - 1, x)), y: Math.max(0, Math.min(cv.height - 1, y)) };
     };
-    const move = (e: MouseEvent) => send([{ t: "move", ...pos(e) }], false);
+    const move = (e: MouseEvent) => send([{ t: "move", ...pos(e) }]);
     const down = (e: MouseEvent) => {
       grab();
       e.preventDefault();
@@ -211,6 +222,7 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
         if (document.activeElement === cv) api.rdpFocus(session, false).catch(() => {});
         api.rdpClose(session);
       }
+      link?.close();
       cv.removeEventListener("mousemove", move);
       cv.removeEventListener("mousedown", down);
       cv.removeEventListener("mouseup", up);
