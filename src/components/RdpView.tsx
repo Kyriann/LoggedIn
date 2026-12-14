@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { api, errorMessage, type RdpInputOp, type RdpLink } from "../api";
 import type { SessionStatus } from "./Terminal";
+import { canvasPng, setCapturer } from "../capture";
 
 /** Scancodes (jeu 1) des touches physiques, indépendants de la disposition du clavier. */
 const SCANCODES: Record<string, number> = {
@@ -76,7 +77,9 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
 
   useEffect(() => {
     const cv = canvas.current!;
-    const ctx = cv.getContext("2d", { alpha: false })!;
+    // desynchronized : le navigateur affiche le canevas sans attendre la composition de
+    // la page (une image de moins de retard, comme un client natif).
+    const ctx = cv.getContext("2d", { alpha: false, desynchronized: true })!;
     let session: string | undefined;
     let link: RdpLink | undefined;
     let disposed = false;
@@ -116,6 +119,7 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
             ctx.fillStyle = "#0a0c10";
             ctx.fillRect(0, 0, e.width, e.height);
             statusRef.current("connected");
+            setCapturer(connectionId, () => canvasPng(cv));
             readyRef.current?.({
               ctrlAltDel: () => {
                 const keys = [0x1d, 0x38, 0xe053];
@@ -125,6 +129,7 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
             grab();
           } else {
             cv.style.cursor = "";
+            setCapturer(connectionId, undefined);
             readyRef.current?.(undefined);
             statusRef.current(e.reason ? "error" : "closed", e.reason ?? undefined);
           }
@@ -171,13 +176,34 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
       const y = Math.round((e.clientY - r.top - oy) / scale);
       return { x: Math.max(0, Math.min(cv.width - 1, x)), y: Math.max(0, Math.min(cv.height - 1, y)) };
     };
-    const move = (e: MouseEvent) => send([{ t: "move", ...pos(e) }]);
+    // Mouvements : « pointerrawupdate » arrive dès que la souris bouge, sans attendre
+    // l'image suivante comme « mousemove ». Au plus un envoi toutes les 4 ms.
+    const raw = "onpointerrawupdate" in cv;
+    const moveEvent = raw ? "pointerrawupdate" : "mousemove";
+    let lastMove = 0;
+    let moveTimer: ReturnType<typeof setTimeout> | undefined;
+    let pendingMove: { x: number; y: number } | undefined;
+    const flushMove = () => {
+      moveTimer = undefined;
+      if (!pendingMove) return;
+      lastMove = performance.now();
+      send([{ t: "move", ...pendingMove }]);
+      pendingMove = undefined;
+    };
+    const move = (e: Event) => {
+      pendingMove = pos(e as MouseEvent);
+      const wait = 4 - (performance.now() - lastMove);
+      if (wait <= 0) flushMove();
+      else moveTimer ??= setTimeout(flushMove, wait);
+    };
     const down = (e: MouseEvent) => {
+      pendingMove = undefined;
       grab();
       e.preventDefault();
       send([{ t: "move", ...pos(e) }, { t: "button", button: e.button, down: true }]);
     };
     const up = (e: MouseEvent) => {
+      pendingMove = undefined;
       e.preventDefault();
       send([{ t: "move", ...pos(e) }, { t: "button", button: e.button, down: false }]);
     };
@@ -208,7 +234,7 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
     };
     const menu = (e: Event) => e.preventDefault();
 
-    cv.addEventListener("mousemove", move);
+    cv.addEventListener(moveEvent, move);
     cv.addEventListener("mousedown", down);
     cv.addEventListener("mouseup", up);
     cv.addEventListener("wheel", wheel, { passive: false });
@@ -222,13 +248,15 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
       clearTimeout(timer);
       clearTimeout(resizeTimer);
       observer.disconnect();
+      setCapturer(connectionId, undefined);
       readyRef.current?.(undefined);
       if (session) {
         if (document.activeElement === cv) api.rdpFocus(session, false).catch(() => {});
         api.rdpClose(session);
       }
       link?.close();
-      cv.removeEventListener("mousemove", move);
+      cv.removeEventListener(moveEvent, move);
+      clearTimeout(moveTimer);
       cv.removeEventListener("mousedown", down);
       cv.removeEventListener("mouseup", up);
       cv.removeEventListener("wheel", wheel);

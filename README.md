@@ -44,6 +44,7 @@ Une alternative gratuite et open source à mRemoteNG, Royal TS, MobaXterm ou Rem
 - **VNC**, **consoles web** (iLO, iDRAC, routeurs, NAS…), **Telnet** et **port série**.
 - **Snippets** (commandes courantes fournies) et **saisie simultanée** dans plusieurs terminaux.
 - **Onglets** glissables et détachables, **vue partagée** de deux sessions.
+- **Capture d'écran** d'une session SSH, RDP ou VNC en un clic : enregistrée dans `Images\LoggedIn` et copiée dans le presse-papiers.
 - **Découverte de machines** (scan réseau ou Active Directory) et **Wake-on-LAN**.
 
 **Organisation**
@@ -97,7 +98,7 @@ Les mises à jour suivantes s'installent depuis l'application (fenêtre au déma
 Raccourcis : `Ctrl+K` connexion rapide · `Ctrl+B` masquer / afficher l'arbre des connexions (ou l'icône Connexions du rail) · `Ctrl+W` fermer l'onglet · `Ctrl+Tab` onglet suivant · `Ctrl+L` verrouiller. Dans un terminal, ajoutez `Maj`.
 
 ### Où sont mes données ?
-Tout est dans `%APPDATA%\fr.loggedin.app\` : `vault.lgv` (coffre chiffré) et, si activé, `hello.json` (clé du coffre protégée par Windows Hello). Sauvegardez `vault.lgv` : sans le mot de passe maître, il est illisible. Version portable : tout est dans `LoggedIn-data`, à côté de `LoggedIn.exe`.
+Tout est dans `%APPDATA%\fr.loggedin.app\` : `vault.lgv` (coffre chiffré) et, si activé, `hello.json` (clé du coffre protégée par Windows Hello). Sauvegardez `vault.lgv` : sans le mot de passe maître, il est illisible. Version portable : tout est dans `LoggedIn-data`, à côté de `LoggedIn.exe`. Les captures d'écran vont dans `Images\LoggedIn`.
 
 ### Développement
 Prérequis : Node.js 20+, Rust stable, et les [prérequis Tauri](https://v2.tauri.app/start/prerequisites/) (WebView2 sous Windows).
@@ -133,6 +134,7 @@ A free and open-source alternative to mRemoteNG, Royal TS, MobaXterm or Remote D
 - **VNC**, **web consoles** (iLO, iDRAC, routers, NAS…), **Telnet** and **serial port**.
 - **Snippets** (common commands included) and **simultaneous input** to several terminals.
 - Draggable, detachable **tabs**, **split view** of two sessions.
+- One-click **screenshot** of an SSH, RDP or VNC session: saved to `Pictures\LoggedIn` and copied to the clipboard.
 - **Machine discovery** (network scan or Active Directory) and **Wake-on-LAN**.
 
 **Organization**
@@ -186,7 +188,7 @@ Later updates install from inside the app (startup window, bottom bar or Setting
 Shortcuts: `Ctrl+K` quick connect · `Ctrl+B` hide / show the connection tree (or the Connections icon in the rail) · `Ctrl+W` close tab · `Ctrl+Tab` next tab · `Ctrl+L` lock. In a terminal, add `Shift`.
 
 ### Where is my data?
-Everything lives in `%APPDATA%\fr.loggedin.app\`: `vault.lgv` (encrypted vault) and, if enabled, `hello.json` (vault key protected by Windows Hello). Back up `vault.lgv`: without the master password it is unreadable. Portable version: everything is in `LoggedIn-data`, next to `LoggedIn.exe`.
+Everything lives in `%APPDATA%\fr.loggedin.app\`: `vault.lgv` (encrypted vault) and, if enabled, `hello.json` (vault key protected by Windows Hello). Back up `vault.lgv`: without the master password it is unreadable. Portable version: everything is in `LoggedIn-data`, next to `LoggedIn.exe`. Screenshots go to `Pictures\LoggedIn`.
 
 ### Development
 Requirements: Node.js 20+, stable Rust and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) (WebView2 on Windows).

@@ -7,6 +7,7 @@ import "@xterm/xterm/css/xterm.css";
 import { api, errorMessage } from "../api";
 import type { Settings, SshEvent } from "../types";
 import { tr } from "../i18n";
+import { setCapturer, terminalPng } from "../capture";
 
 export type SessionStatus = "connecting" | "connected" | "closed" | "error";
 
@@ -28,6 +29,13 @@ const theme = {
   selectionBackground: "#7c5cff55",
   black: "#1c202b", red: "#f87171", green: "#34d399", yellow: "#fbbf24",
   blue: "#60a5fa", magenta: "#a78bfa", cyan: "#22d3ee", white: "#e6e8ee",
+};
+
+/** Couleurs de la capture d'écran : celles du terminal (8 de base, répétées en clair). */
+const captureTheme = {
+  background: theme.background,
+  foreground: theme.foreground,
+  ansi: [0, 1].flatMap(() => [theme.black, theme.red, theme.green, theme.yellow, theme.blue, theme.magenta, theme.cyan, theme.white]),
 };
 
 function decode(b64: string): Uint8Array {
@@ -81,6 +89,7 @@ export function Terminal({ connectionId, protocol = "ssh", active, settings, onS
           t.writeln(`\r\n\x1b[90m— ${e.reason ?? tr("Connexion fermée")} —\x1b[0m`);
           if (sessionId) broadcast.unregister(sessionId);
           setLiveId(undefined);
+          setCapturer(connectionId, undefined);
           statusRef.current("closed", e.reason ?? undefined);
           sessionRef.current?.(undefined);
         }
@@ -103,6 +112,7 @@ export function Terminal({ connectionId, protocol = "ssh", active, settings, onS
           t.writeln(tn.error ? `\x1b[33mTunnel ${route} : ${tn.error}\x1b[0m` : `\x1b[90mTunnel ${route} actif\x1b[0m`);
         }
         statusRef.current("connected");
+        setCapturer(connectionId, () => terminalPng(t, captureTheme));
         sessionRef.current?.(id);
         t.focus();
       })
@@ -142,6 +152,7 @@ export function Terminal({ connectionId, protocol = "ssh", active, settings, onS
 
     return () => {
       disposed = true;
+      setCapturer(connectionId, undefined);
       observer.disconnect();
       input.dispose();
       selection.dispose();

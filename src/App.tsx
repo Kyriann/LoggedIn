@@ -1,4 +1,4 @@
-import { AppWindow, Code, Columns2, FolderOpen, Radar, RadioTower, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
+import { AppWindow, Camera, Code, Columns2, FolderOpen, Radar, RadioTower, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage, loadSettings, storeSettings } from "./api";
 import type { Connection, Folder, Settings, VaultStatus } from "./types";
@@ -24,6 +24,7 @@ import { Tour } from "./components/Tour";
 import { tourSteps } from "./tour";
 import { tr } from "./i18n";
 import { broadcast, useBroadcast } from "./broadcast";
+import { captureSession, hasCapturer, onCapturersChange } from "./capture";
 
 const TABS_KEY = "loggedin.tabs";
 /** Fenêtre détachée : une seule connexion, sans barre latérale. */
@@ -82,6 +83,10 @@ export default function App() {
     setToast(msg);
     setTimeout(() => setToast(undefined), 4000);
   }, []);
+
+  // Le bouton de capture suit les sessions qui peuvent être capturées.
+  const [, setCaptureVersion] = useState(0);
+  useEffect(() => onCapturersChange(() => setCaptureVersion((v) => v + 1)), []);
 
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const [updating, setUpdating] = useState<number | null | undefined>(undefined);
@@ -168,6 +173,18 @@ export default function App() {
   const tabs = tabIds.map((id) => byId.get(id)).filter((c): c is Connection => !!c);
   const active = activeId ? byId.get(activeId) : undefined;
   const infoConn = (selectedId ? byId.get(selectedId) : undefined) ?? active;
+  /** Session capturée : celle qui a le focus en vue partagée, sinon l'onglet actif. */
+  const captureConn = splitId && focusedPane === "split" ? byId.get(splitId) : active;
+  const capture = async () => {
+    if (!captureConn) return;
+    try {
+      const r = await captureSession(captureConn.id, captureConn.name);
+      if (!r) return notify(tr("Rien à capturer pour l'instant."));
+      notify(r.copied ? tr("Capture enregistrée dans Images/LoggedIn et copiée dans le presse-papiers.") : tr("Capture enregistrée dans Images/LoggedIn."));
+    } catch (e) {
+      notify(tr("Capture impossible : {e}", { e: errorMessage(e) }));
+    }
+  };
   const infoFolder = folders.find((f) => f.connections.some((c) => c.id === infoConn?.id));
 
   const open = (c: Connection) => {
@@ -523,6 +540,22 @@ export default function App() {
             ))}
             <button className="tab add" title={tr("Connexion rapide")} onClick={() => setPaletteOpen(true)}><Plus size={15} /></button>
             {tourOpen && !active && <span className={ghost("tabs")} data-tour="anchor-tabs"><AppWindow size={16} /><RadioTower size={16} /><Columns2 size={16} /></span>}
+            {active && (
+              <button
+                className="info-toggle capture-toggle"
+                disabled={!hasCapturer(captureConn?.id)}
+                title={
+                  hasCapturer(captureConn?.id)
+                    ? tr("Capture d'écran de la session (enregistrée dans Images/LoggedIn et copiée dans le presse-papiers)")
+                    : captureConn?.protocol === "web"
+                      ? tr("Capture d'écran pas encore disponible pour les consoles web")
+                      : tr("Capture d'écran disponible une fois la session connectée")
+                }
+                onClick={capture}
+              >
+                <Camera size={16} />
+              </button>
+            )}
             {active && !DETACHED && (
               <button className="info-toggle detach-toggle" title={tr("Détacher l'onglet dans une nouvelle fenêtre (ou glissez-le hors de la fenêtre)")} onClick={() => detach(active.id)}>
                 <AppWindow size={16} />

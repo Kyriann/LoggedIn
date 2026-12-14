@@ -4,6 +4,7 @@ import { api, errorMessage } from "../api";
 import type { Settings } from "../types";
 import type { SessionStatus } from "./Terminal";
 import { tr } from "../i18n";
+import { canvasPng, setCapturer } from "../capture";
 
 /** Visionneuse VNC intégrée (noVNC), reliée au serveur par le pont Rust. */
 export function VncView({ connectionId, settings, onStatus }: { connectionId: string; settings: Settings; onStatus: (s: SessionStatus, msg?: string) => void }) {
@@ -26,8 +27,13 @@ export function VncView({ connectionId, settings, onStatus }: { connectionId: st
         rfbRef.current = rfb;
         apply(rfb, settings);
         rfb.background = "#0a0c10";
-        rfb.addEventListener("connect", () => statusRef.current("connected"));
+        rfb.addEventListener("connect", () => {
+          statusRef.current("connected");
+          // Image du bureau distant telle que reçue (canevas de noVNC).
+          setCapturer(connectionId, () => canvasPng(host.current?.querySelector("canvas")));
+        });
         rfb.addEventListener("disconnect", (e) => {
+          setCapturer(connectionId, undefined);
           const clean = (e as CustomEvent<{ clean: boolean }>).detail?.clean;
           statusRef.current(clean ? "closed" : "error", clean ? undefined : tr("La connexion VNC a été interrompue."));
         });
@@ -40,6 +46,7 @@ export function VncView({ connectionId, settings, onStatus }: { connectionId: st
       .catch((err) => statusRef.current("error", errorMessage(err)));
     return () => {
       disposed = true;
+      setCapturer(connectionId, undefined);
       rfb?.disconnect();
     };
   }, [connectionId]); // eslint-disable-line react-hooks/exhaustive-deps
