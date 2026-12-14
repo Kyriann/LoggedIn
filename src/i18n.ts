@@ -357,7 +357,7 @@ const EN: Record<string, string> = {
   "Capture enregistrée dans {dir} et copiée dans le presse-papiers.": "Screenshot saved to {dir} and copied to the clipboard.",
   "Capture enregistrée dans {dir}.": "Screenshot saved to {dir}.",
   "Capture impossible : {e}": "Screenshot failed: {e}",
-  "Capture d'écran de la session (enregistrée dans Images/LoggedIn et copiée dans le presse-papiers)": "Screenshot of the session (saved to Pictures/LoggedIn and copied to the clipboard)",
+  "Capture d'écran de la session (enregistrée en PNG et copiée dans le presse-papiers)": "Screenshot of the session (saved as PNG and copied to the clipboard)",
   "Capture d'écran pas encore disponible pour les consoles web": "Screenshots are not available for web consoles yet",
   "Capture d'écran disponible une fois la session connectée": "Screenshot available once the session is connected",
   "Générer une clé": "Generate a key",
