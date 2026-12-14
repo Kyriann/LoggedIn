@@ -275,10 +275,10 @@ export const mock = {
     await delay(null);
     const w = Math.max(640, Math.floor(width / 4) * 4), h = Math.max(480, height);
     onEvent({ type: "connected", width: w, height: h });
-    const buf = new ArrayBuffer(12 + w * h * 4);
+    const buf = new ArrayBuffer(14 + w * h * 4);
     const v = new DataView(buf);
-    [w, h, 0, 0, w, h].forEach((n, i) => v.setUint16(i * 2, n, true));
-    const px = new Uint8Array(buf, 12);
+    [w, h, 1, 0, 0, w, h].forEach((n, i) => v.setUint16(i * 2, n, true));
+    const px = new Uint8Array(buf, 14);
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
         const i = (y * w + x) * 4;

@@ -31,11 +31,13 @@ pub struct RdpOptions {
     /// "local", "remote" ou "off"
     pub audio: String,
     pub admin: bool,
+    /// Fond d'écran du serveur (désactivé par défaut, comme mRemoteNG : plus fluide).
+    pub wallpaper: bool,
 }
 
 impl Default for RdpOptions {
     fn default() -> Self {
-        Self { fullscreen: true, width: 0, height: 0, multimon: false, clipboard: true, drives: false, printers: false, audio: "local".into(), admin: false }
+        Self { fullscreen: true, width: 0, height: 0, multimon: false, clipboard: true, drives: false, printers: false, audio: "local".into(), admin: false, wallpaper: false }
     }
 }
 
@@ -67,6 +69,7 @@ pub fn rdp_file(t: &RdpTarget) -> Result<String, String> {
         format!("drivestoredirect:s:{}", if o.drives { "*" } else { "" }),
         format!("audiomode:i:{}", match o.audio.as_str() { "remote" => 1, "off" => 2, _ => 0 }),
         format!("administrative session:i:{}", flag(o.admin)),
+        format!("disable wallpaper:i:{}", flag(!o.wallpaper)),
         "authentication level:i:2".into(),
         "prompt for credentials:i:0".into(),
         "autoreconnection enabled:i:1".into(),
@@ -253,5 +256,6 @@ mod tests {
         assert!(!f.contains("secret"));
         assert!(f.contains("desktopwidth:i:1600") && f.contains("desktopheight:i:900"));
         assert!(f.contains("drivestoredirect:s:*") && f.contains("audiomode:i:2") && f.contains("administrative session:i:1"));
+        assert!(f.contains("disable wallpaper:i:1"));
     }
 }

@@ -113,6 +113,8 @@ export interface RdpOptions {
   printers: boolean;
   audio: "local" | "remote" | "off";
   admin: boolean;
+  /** Fond d'écran du serveur (désactivé par défaut : plus fluide). */
+  wallpaper: boolean;
 }
 
 export interface Settings {

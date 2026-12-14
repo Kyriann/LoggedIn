@@ -140,21 +140,38 @@ export const api = {
     isTauri() ? invoke("sftp_delete", { sessionId, path, isDir }) : mock.sftpDelay(undefined),
 
   /** Ouvre le bureau à distance dans l'onglet. Renvoie l'identifiant de session. */
-  rdpOpen(
+  async rdpOpen(
     connectionId: string,
     width: number,
     height: number,
     clipboard: boolean,
-    redirect: { audio: boolean; drives: boolean; printers: boolean },
+    redirect: { audio: boolean; drives: boolean; printers: boolean; wallpaper: boolean },
     onFrame: (data: ArrayBuffer) => void,
     onEvent: (e: RdpEvent) => void,
-  ): Promise<string> {
-    if (!isTauri()) return mock.rdpOpen(width, height, onFrame, onEvent);
-    const frames = new Channel<ArrayBuffer | number[]>();
-    frames.onmessage = (d) => onFrame(d instanceof ArrayBuffer ? d : new Uint8Array(d).buffer);
+  ): Promise<RdpLink> {
+    if (!isTauri()) return mock.rdpOpen(width, height, onFrame, onEvent).then((id) => ({ id, send: () => true, close: () => {} }));
     const events = new Channel<RdpEvent>();
     events.onmessage = onEvent;
-    return invoke("rdp_open", { connectionId, width, height, clipboard, redirect, onFrame: frames, onEvent: events });
+    const opened = await invoke<{ sessionId: string; port: number; token: string }>("rdp_open", { connectionId, width, height, clipboard, redirect, onEvent: events });
+    // Images et entrées passent par un WebSocket local : bien plus rapide que l'IPC sous WebView2.
+    const ws = new WebSocket(`ws://127.0.0.1:${opened.port}/${opened.token}`);
+    ws.binaryType = "arraybuffer";
+    const ack = new ArrayBuffer(0);
+    ws.onmessage = (m) => {
+      if (!(m.data instanceof ArrayBuffer)) return;
+      onFrame(m.data);
+      // Accusé : le cœur n'envoie pas plus d'images que l'interface n'en affiche.
+      ws.send(ack);
+    };
+    return {
+      id: opened.sessionId,
+      send: (ops: RdpInputOp[]) => {
+        if (ws.readyState !== WebSocket.OPEN) return false;
+        ws.send(JSON.stringify(ops));
+        return true;
+      },
+      close: () => ws.close(),
+    };
   },
   rdpInput: (sessionId: string, ops: RdpInputOp[]): Promise<void> =>
     isTauri() ? invoke("rdp_input", { sessionId, ops }) : Promise.resolve(),
@@ -188,6 +205,12 @@ export const api = {
 };
 
 export type RdpEvent = { type: "connected"; width: number; height: number } | { type: "closed"; reason?: string | null };
+/** Session RDP ouverte : `send` renvoie false tant que la liaison locale n'est pas prête. */
+export interface RdpLink {
+  id: string;
+  send: (ops: RdpInputOp[]) => boolean;
+  close: () => void;
+}
 export type RdpInputOp =
   | { t: "move"; x: number; y: number }
   | { t: "button"; button: number; down: boolean }
@@ -215,7 +238,7 @@ export const defaultSettings: Settings = {
   sshTimeout: 15,
   sshAgent: true,
   rdpMode: "embedded",
-  rdp: { fullscreen: true, width: 0, height: 0, multimon: false, clipboard: true, drives: false, printers: false, audio: "local", admin: false },
+  rdp: { fullscreen: true, width: 0, height: 0, multimon: false, clipboard: true, drives: false, printers: false, audio: "local", admin: false, wallpaper: false },
   vncScale: true,
   vncViewOnly: false,
   vncQuality: 6,

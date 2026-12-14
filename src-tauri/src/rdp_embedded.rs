@@ -1,8 +1,12 @@
 //! Client RDP intégré (IronRDP) : le bureau distant s'affiche dans l'onglet.
 //!
-//! Les zones modifiées de l'écran sont envoyées à l'interface sous forme
-//! binaire : `[largeur, hauteur, x, y, w, h]` (u16 little-endian) suivis des
-//! pixels RGBA de la zone.
+//! Les zones modifiées de l'écran passent par un WebSocket local (127.0.0.1,
+//! port aléatoire, chemin secret à usage unique) plutôt que par l'IPC de Tauri,
+//! dont chaque message coûte un script et une requête sous WebView2. Un message
+//! binaire : `[largeur, hauteur, nombre]` puis, pour chaque zone, `[x, y, w, h]`
+//! (u16 little-endian) suivis de ses pixels RGBA. Dans l'autre sens, l'interface
+//! envoie ses entrées (texte JSON) et un accusé (binaire) par image affichée :
+//! au plus `MAX_IN_FLIGHT` images attendent, le retard ne s'accumule jamais.
 
 use std::time::Duration;
 
@@ -24,6 +28,8 @@ use sha2::{Digest, Sha256};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 use tokio::sync::mpsc;
+use futures_util::{SinkExt as _, StreamExt as _};
+use tokio_tungstenite::tungstenite::Message;
 
 pub struct RdpParams {
     pub host: String,
@@ -42,6 +48,8 @@ pub struct RdpParams {
     pub drives: bool,
     /// Imprimante par défaut de ce PC disponible sur le serveur (désactivé par défaut).
     pub printers: bool,
+    /// Fond d'écran du serveur (réglage « Afficher le fond d'écran », désactivé par défaut).
+    pub wallpaper: bool,
 }
 
 /// Événement d'entrée venant de l'interface.
@@ -69,9 +77,57 @@ pub enum Event {
         height: u16,
         fingerprint: String,
     },
-    Frame(Vec<u8>),
     Closed(Option<String>),
 }
+
+/// Images envoyées mais pas encore affichées par l'interface.
+const MAX_IN_FLIGHT: u32 = 2;
+/// Au-delà, les zones modifiées sont fusionnées en un seul rectangle.
+const MAX_RECTS: usize = 24;
+
+/// Liaison locale entre la session et son onglet (images et entrées).
+pub struct FrameLink {
+    listener: std::net::TcpListener,
+    path: String,
+}
+
+impl FrameLink {
+    /// Écoute sur 127.0.0.1, port libre ; renvoie le port et le jeton à mettre dans l'adresse.
+    pub fn bind() -> Result<(Self, u16, String), String> {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").map_err(|e| err("Liaison locale", e))?;
+        listener.set_nonblocking(true).map_err(|e| err("Liaison locale", e))?;
+        let port = listener.local_addr().map_err(|e| err("Liaison locale", e))?.port();
+        let token = crate::model::new_id();
+        Ok((Self { listener, path: format!("/{token}") }, port, token))
+    }
+
+    /// Attend l'onglet : seule une connexion qui présente le jeton est acceptée, une seule fois.
+    async fn accept(self) -> Option<LinkStream> {
+        let listener = tokio::net::TcpListener::from_std(self.listener).ok()?;
+        loop {
+            let (stream, _) = listener.accept().await.ok()?;
+            let _ = stream.set_nodelay(true);
+            let expected = self.path.clone();
+            let callback = move |req: &tokio_tungstenite::tungstenite::handshake::server::Request,
+                                 resp: tokio_tungstenite::tungstenite::handshake::server::Response| {
+                if req.uri().path() == expected {
+                    Ok(resp)
+                } else {
+                    Err(tokio_tungstenite::tungstenite::http::Response::builder()
+                        .status(403)
+                        .body(None)
+                        .unwrap_or_default())
+                }
+            };
+            let handshake = tokio_tungstenite::accept_hdr_async(stream, callback);
+            if let Ok(Ok(ws)) = tokio::time::timeout(Duration::from_secs(3), handshake).await {
+                return Some(ws);
+            }
+        }
+    }
+}
+
+type LinkStream = tokio_tungstenite::WebSocketStream<TcpStream>;
 
 pub trait AsyncReadWrite: AsyncRead + AsyncWrite {}
 impl<T: AsyncRead + AsyncWrite> AsyncReadWrite for T {}
@@ -172,7 +228,13 @@ fn config(p: &RdpParams) -> Result<ironrdp_connector::Config, String> {
         autologon: true,
         enable_audio_playback: p.audio,
         enable_audio_capture: false,
-        performance_flags: PerformanceFlags::default(),
+        // Comme mRemoteNG : sans fond d'écran (sauf réglage) ni animations, moins d'images
+        // à transmettre (une sélection, un déplacement de fenêtre restent fluides).
+        performance_flags: (if p.wallpaper { PerformanceFlags::empty() } else { PerformanceFlags::DISABLE_WALLPAPER })
+            | PerformanceFlags::DISABLE_FULLWINDOWDRAG
+            | PerformanceFlags::DISABLE_MENUANIMATIONS
+            | PerformanceFlags::DISABLE_CURSOR_SHADOW
+            | PerformanceFlags::ENABLE_FONT_SMOOTHING,
         license_cache: None,
         timezone_info: TimezoneInfo::default(),
         compression_type: Some(CompressionType::K64),
@@ -791,33 +853,109 @@ fn fit_size(width: u16, height: u16) -> (u32, u32) {
     (width, height)
 }
 
-fn rect_message(image: &DecodedImage, r: &InclusiveRectangle) -> Vec<u8> {
-    let (w, h) = (r.width(), r.height());
-    let mut out = Vec::with_capacity(12 + usize::from(w) * usize::from(h) * 4);
-    for v in [image.width(), image.height(), r.left, r.top, w, h] {
+/// Message d'une image : en-tête puis chaque zone modifiée (bornée à l'écran actuel).
+fn frame_message(image: &DecodedImage, rects: &[InclusiveRectangle]) -> Vec<u8> {
+    let (iw, ih) = (image.width(), image.height());
+    let rects: Vec<InclusiveRectangle> = rects
+        .iter()
+        .filter(|r| r.left < iw && r.top < ih && r.left <= r.right && r.top <= r.bottom)
+        .map(|r| InclusiveRectangle {
+            left: r.left,
+            top: r.top,
+            right: r.right.min(iw - 1),
+            bottom: r.bottom.min(ih - 1),
+        })
+        .collect();
+    let pixels: usize = rects.iter().map(|r| usize::from(r.width()) * usize::from(r.height()) * 4 + 8).sum();
+    let mut out = Vec::with_capacity(6 + pixels);
+    for v in [iw, ih, rects.len() as u16] {
         out.extend_from_slice(&v.to_le_bytes());
     }
     let stride = image.stride();
     let data = image.data();
-    for y in r.top..=r.bottom {
-        let start = usize::from(y) * stride + usize::from(r.left) * 4;
-        let row = &data[start..start + usize::from(w) * 4];
-        for px in row.chunks_exact(4) {
-            out.extend_from_slice(&[px[0], px[1], px[2], 255]);
+    for r in &rects {
+        let w = r.width();
+        for v in [r.left, r.top, w, r.height()] {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+        for y in r.top..=r.bottom {
+            let start = usize::from(y) * stride + usize::from(r.left) * 4;
+            let at = out.len();
+            out.extend_from_slice(&data[start..start + usize::from(w) * 4]);
+            // Opaque : le canevas n'a pas de transparence.
+            for px in out[at..].chunks_exact_mut(4) {
+                px[3] = 255;
+            }
         }
     }
     out
 }
 
-fn union(a: Option<InclusiveRectangle>, b: &InclusiveRectangle) -> InclusiveRectangle {
-    match a {
-        None => b.clone(),
-        Some(a) => InclusiveRectangle {
-            left: a.left.min(b.left),
-            top: a.top.min(b.top),
-            right: a.right.max(b.right),
-            bottom: a.bottom.max(b.bottom),
-        },
+fn union(a: &InclusiveRectangle, b: &InclusiveRectangle) -> InclusiveRectangle {
+    InclusiveRectangle {
+        left: a.left.min(b.left),
+        top: a.top.min(b.top),
+        right: a.right.max(b.right),
+        bottom: a.bottom.max(b.bottom),
+    }
+}
+
+fn area(r: &InclusiveRectangle) -> u64 {
+    u64::from(r.width()) * u64::from(r.height())
+}
+
+/// Ajoute une zone modifiée : on garde des zones séparées (une sélection ou une horloge
+/// ne renvoient pas tout l'écran), fusionnées seulement quand cela ne coûte presque rien.
+fn add_dirty(dirty: &mut Vec<InclusiveRectangle>, r: InclusiveRectangle) {
+    let mut r = r;
+    let mut i = 0;
+    while i < dirty.len() {
+        let u = union(&dirty[i], &r);
+        if area(&u) <= area(&dirty[i]) + area(&r) + 1024 {
+            r = u;
+            dirty.swap_remove(i);
+            i = 0;
+        } else {
+            i += 1;
+        }
+    }
+    dirty.push(r);
+    if dirty.len() > MAX_RECTS {
+        let all = dirty.iter().skip(1).fold(dirty[0].clone(), |a, b| union(&a, b));
+        dirty.clear();
+        dirty.push(all);
+    }
+}
+
+/// Entrées de l'interface converties en événements RDP (avec « tout relâcher »).
+fn input_events(input: &mut Database, ops: Vec<InputOp>, image: &DecodedImage) -> Vec<FastPathInputEvent> {
+    let release = ops.iter().any(|o| matches!(o, InputOp::ReleaseAll));
+    let mut events: Vec<FastPathInputEvent> = input.apply(to_operations(ops, image.width(), image.height())).into_iter().collect();
+    if release {
+        events.extend(input.release_all());
+    }
+    events
+}
+
+type UiLink = Option<(
+    futures_util::stream::SplitSink<LinkStream, Message>,
+    futures_util::stream::SplitStream<LinkStream>,
+)>;
+
+/// Prochain message de l'onglet (n'est appelé que si l'onglet est relié).
+async fn next_message(ui: &mut UiLink) -> Option<Result<Message, tokio_tungstenite::tungstenite::Error>> {
+    match ui {
+        Some((_, rx)) => rx.next().await,
+        None => std::future::pending().await,
+    }
+}
+
+/// Arrête la tâche d'attente de l'onglet quand la session se termine.
+struct AbortOnDrop(tokio::task::JoinHandle<()>);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
     }
 }
 
@@ -860,6 +998,7 @@ fn to_operations(ops: Vec<InputOp>, width: u16, height: u16) -> Vec<Operation> {
 /// Lance la session dans son propre fil d'exécution (les futures d'IronRDP ne sont pas `Send`).
 pub fn spawn(
     p: RdpParams,
+    link: FrameLink,
     commands: mpsc::UnboundedReceiver<Command>,
     emit: impl Fn(Event) + Send + Sync + 'static,
 ) {
@@ -870,7 +1009,7 @@ pub fn spawn(
                 .enable_all()
                 .build()
             {
-                Ok(rt) => rt.block_on(run(p, commands, emit)),
+                Ok(rt) => rt.block_on(run(p, link, commands, emit)),
                 Err(e) => emit(Event::Closed(Some(err("Démarrage", e)))),
             }
         })
@@ -880,15 +1019,17 @@ pub fn spawn(
 /// Ouvre la session et la fait tourner jusqu'à sa fermeture.
 async fn run(
     p: RdpParams,
+    link: FrameLink,
     mut commands: mpsc::UnboundedReceiver<Command>,
     emit: impl Fn(Event) + Send + Sync + 'static,
 ) {
-    let reason = session(&p, &mut commands, &emit).await.err();
+    let reason = session(&p, link, &mut commands, &emit).await.err();
     emit(Event::Closed(reason));
 }
 
 async fn session(
     p: &RdpParams,
+    link: FrameLink,
     commands: &mut mpsc::UnboundedReceiver<Command>,
     emit: &(impl Fn(Event) + Sync),
 ) -> Result<(), String> {
@@ -915,6 +1056,14 @@ async fn session(
     #[cfg(not(windows))]
     let clip = if p.clipboard { ClipSetup::Text(clip_tx) } else { ClipSetup::Off };
     let text_clip = matches!(clip, ClipSetup::Text(_));
+    // L'onglet se relie pendant la connexion au serveur.
+    let (link_tx, mut link_rx) = tokio::sync::oneshot::channel();
+    let accept = tokio::spawn(async move {
+        if let Some(ws) = link.accept().await {
+            let _ = link_tx.send(ws);
+        }
+    });
+    let _accept = AbortOnDrop(accept);
     let (result, framed, fingerprint) = connect(p, &clip).await?;
     let mut local_clip = if text_clip { LocalClipboard::new() } else { LocalClipboard { board: None, last: None } };
     let size = result.desktop_size;
@@ -943,9 +1092,16 @@ async fn session(
     }
     .build();
     let mut input = Database::new();
-    let mut dirty: Option<InclusiveRectangle> = None;
-    let mut flush = tokio::time::interval(Duration::from_millis(16));
-    flush.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    // Tout l'écran est à envoyer dès que l'onglet est relié.
+    let mut dirty: Vec<InclusiveRectangle> = vec![InclusiveRectangle {
+        left: 0,
+        top: 0,
+        right: size.width.saturating_sub(1),
+        bottom: size.height.saturating_sub(1),
+    }];
+    let mut ui: UiLink = None;
+    let mut waiting_ui = true;
+    let mut in_flight = 0u32;
     // Le presse-papiers du PC est relu chaque seconde : une copie locale est
     // aussitôt proposée au serveur.
     let mut clip_poll = tokio::time::interval(Duration::from_secs(1));
@@ -958,6 +1114,39 @@ async fn session(
 
     loop {
         let outputs = tokio::select! {
+            ws = &mut link_rx, if waiting_ui => {
+                waiting_ui = false;
+                if let Ok(ws) = ws {
+                    ui = Some(ws.split());
+                }
+                Vec::new()
+            }
+            msg = next_message(&mut ui), if ui.is_some() => {
+                match msg {
+                    Some(Ok(Message::Binary(_))) => {
+                        in_flight = in_flight.saturating_sub(1);
+                        Vec::new()
+                    }
+                    Some(Ok(Message::Text(text))) => match serde_json::from_str::<Vec<InputOp>>(&text) {
+                        Ok(ops) => {
+                            let events = input_events(&mut input, ops, &image);
+                            stage.process_fastpath_input(&mut image, &events).map_err(|e| err("Entrée", e))?
+                        }
+                        Err(_) => Vec::new(),
+                    },
+                    Some(Ok(_)) => Vec::new(),
+                    // Onglet fermé : la session se termine avec lui.
+                    Some(Err(_)) | None => {
+                        let out = stage.graceful_shutdown().map_err(|e| err("Fermeture", e))?;
+                        for o in out {
+                            if let ActiveStageOutput::ResponseFrame(f) = o {
+                                let _ = writer.write_all(&f).await;
+                            }
+                        }
+                        return Ok(());
+                    }
+                }
+            }
             frame = reader.read_pdu() => {
                 let (action, payload) = frame.map_err(|e| err("Lecture", e))?;
                 stage.process(&mut image, action, &payload, None).map_err(|e| err("Session", e))?
@@ -973,11 +1162,7 @@ async fn session(
                     return Ok(());
                 }
                 Some(Command::Input(ops)) => {
-                    let release = ops.iter().any(|o| matches!(o, InputOp::ReleaseAll));
-                    let mut events: Vec<FastPathInputEvent> = input.apply(to_operations(ops, image.width(), image.height())).into_iter().collect();
-                    if release {
-                        events.extend(input.release_all());
-                    }
+                    let events = input_events(&mut input, ops, &image);
                     stage.process_fastpath_input(&mut image, &events).map_err(|e| err("Entrée", e))?
                 }
                 Some(Command::Resize(width, height)) => {
@@ -1044,9 +1229,16 @@ async fn session(
                     .map(|f| vec![ActiveStageOutput::ResponseFrame(f)])
                     .unwrap_or_default()
             }
-            _ = flush.tick(), if dirty.is_some() => {
-                if let Some(r) = dirty.take() {
-                    emit(Event::Frame(rect_message(&image, &r)));
+            // Une image part dès qu'il y a du nouveau et que l'interface suit.
+            _ = std::future::ready(()), if !dirty.is_empty() && in_flight < MAX_IN_FLIGHT && ui.is_some() => {
+                let message = frame_message(&image, &dirty);
+                dirty.clear();
+                if let Some((tx, _)) = ui.as_mut() {
+                    if tx.send(Message::Binary(message.into())).await.is_err() {
+                        ui = None;
+                    } else {
+                        in_flight += 1;
+                    }
                 }
                 Vec::new()
             }
@@ -1058,7 +1250,7 @@ async fn session(
                     .write_all(&frame)
                     .await
                     .map_err(|e| err("Écriture", e))?,
-                ActiveStageOutput::GraphicsUpdate(r) => dirty = Some(union(dirty, &r)),
+                ActiveStageOutput::GraphicsUpdate(r) => add_dirty(&mut dirty, r),
                 ActiveStageOutput::Terminate(reason) => {
                     return Err(format!("Session fermée par le serveur ({reason})."));
                 }
@@ -1089,6 +1281,7 @@ async fn session(
                         } = activation.connection_activation_state()
                         {
                             image = DecodedImage::new(ironrdp_graphics::image_processing::PixelFormat::RgbA32, desktop_size.width, desktop_size.height);
+                            dirty.clear();
                             stage.reactivate(
                                 activation.io_channel_id(),
                                 activation.user_channel_id(),
@@ -1141,6 +1334,65 @@ mod tests {
         assert!(auth_error("[TLS] handshake failed").starts_with("Connexion RDP"));
     }
 
+    /// Relie un faux onglet à la session : chaque image reçue est accusée puis transmise.
+    fn test_link<T: Send + 'static>(
+        out: mpsc::UnboundedSender<T>,
+        map: impl Fn(&[u8]) -> T + Send + 'static,
+    ) -> FrameLink {
+        let (link, port, token) = FrameLink::bind().unwrap();
+        tokio::spawn(async move {
+            let (ws, _) = tokio_tungstenite::connect_async(format!("ws://127.0.0.1:{port}/{token}")).await.unwrap();
+            let (mut tx, mut rx) = ws.split();
+            while let Some(Ok(Message::Binary(f))) = rx.next().await {
+                let _ = out.send(map(&f));
+                let _ = tx.send(Message::Binary(Vec::new().into())).await;
+            }
+        });
+        link
+    }
+
+    #[test]
+    fn dirty_zones_stay_apart() {
+        let r = |left, top, right, bottom| InclusiveRectangle { left, top, right, bottom };
+        let mut dirty = Vec::new();
+        // Coins opposés (sélection, horloge) : deux zones, pas tout l'écran.
+        add_dirty(&mut dirty, r(0, 0, 9, 9));
+        add_dirty(&mut dirty, r(1900, 1060, 1919, 1079));
+        assert_eq!(dirty.len(), 2);
+        // Zone voisine : fusionnée.
+        add_dirty(&mut dirty, r(10, 0, 19, 9));
+        assert_eq!(dirty.len(), 2);
+        assert!(dirty.iter().any(|d| (d.left, d.right) == (0, 19)));
+        // Trop de zones : une seule enveloppe, qui couvre tout.
+        for i in 0..23u16 {
+            add_dirty(&mut dirty, r(i * 85, 20 + i * 45, i * 85 + 2, 22 + i * 45));
+        }
+        assert_eq!(dirty.len(), 24);
+        add_dirty(&mut dirty, r(1000, 800, 1002, 802));
+        assert_eq!(dirty.len(), 1);
+        assert_eq!((dirty[0].left, dirty[0].top, dirty[0].right, dirty[0].bottom), (0, 0, 1919, 1079));
+    }
+
+    #[test]
+    fn frame_message_layout() {
+        let mut image = DecodedImage::new(ironrdp_graphics::image_processing::PixelFormat::RgbA32, 64, 32);
+        let rects = [
+            InclusiveRectangle { left: 0, top: 0, right: 1, bottom: 1 },
+            // Dépasse l'écran : bornée.
+            InclusiveRectangle { left: 60, top: 30, right: 70, bottom: 40 },
+        ];
+        let _ = &mut image;
+        let m = frame_message(&image, &rects);
+        let u = |o: usize| u16::from_le_bytes([m[o], m[o + 1]]);
+        assert_eq!((u(0), u(2), u(4)), (64, 32, 2));
+        assert_eq!((u(6), u(8), u(10), u(12)), (0, 0, 2, 2));
+        let second = 6 + 8 + 2 * 2 * 4;
+        assert_eq!((u(second), u(second + 2), u(second + 4), u(second + 6)), (60, 30, 4, 2));
+        assert_eq!(m.len(), second + 8 + 4 * 2 * 4);
+        // Pixels opaques.
+        assert!(m[6 + 8..6 + 8 + 16].chunks(4).all(|p| p[3] == 255));
+    }
+
     /// Nécessite un serveur xrdp local : `cargo test -- --ignored rdp_live`
     #[tokio::test]
     #[ignore]
@@ -1159,11 +1411,12 @@ mod tests {
             audio: true,
             drives: false,
             printers: false,
+            wallpaper: false,
         };
-        spawn(p, rx, move |e| {
+        let link = test_link(etx.clone(), |f| format!("frame {}", f.len()));
+        spawn(p, link, rx, move |e| {
             let _ = etx.send(match e {
                 Event::Connected { width, height, .. } => format!("connected {width}x{height}"),
-                Event::Frame(f) => format!("frame {}", f.len()),
                 Event::Closed(r) => format!("closed {r:?}"),
             });
         });
@@ -1206,11 +1459,12 @@ mod tests {
             audio: false,
             drives: false,
             printers: false,
+            wallpaper: false,
         };
-        spawn(p, rx, move |e| {
+        let link = test_link(etx.clone(), |f| (u16::from_le_bytes([f[0], f[1]]), u16::from_le_bytes([f[2], f[3]]), false));
+        spawn(p, link, rx, move |e| {
             let _ = etx.send(match e {
                 Event::Connected { width, height, .. } => (width, height, false),
-                Event::Frame(f) => (u16::from_le_bytes([f[0], f[1]]), u16::from_le_bytes([f[2], f[3]]), false),
                 Event::Closed(_) => (0, 0, true),
             });
         });
@@ -1270,8 +1524,11 @@ mod tests {
             audio: true,
             drives: false,
             printers: false,
+            wallpaper: false,
         };
-        spawn(p, rx, move |e| {
+        let (sink, _frames) = mpsc::unbounded_channel::<()>();
+        let link = test_link(sink, |_| ());
+        spawn(p, link, rx, move |e| {
             if let Event::Connected { .. } = e {
                 let _ = etx.send(true);
             }
