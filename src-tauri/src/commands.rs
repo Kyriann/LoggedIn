@@ -107,6 +107,13 @@ pub fn vault_status(app: AppHandle, state: State<AppState>) -> Res<VaultStatus> 
     })
 }
 
+/// Indique si un futur mot de passe maître serait refusé comme trop courant
+/// (jauge de force de l'écran de création). Ne touche pas au coffre.
+#[tauri::command]
+pub fn vault_password_is_common(password: String) -> bool {
+    crate::vault::is_common_password(&password)
+}
+
 #[tauri::command]
 pub async fn vault_create(app: AppHandle, state: State<'_, AppState>, password: String) -> Res<()> {
     let mut data = VaultData {

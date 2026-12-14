@@ -77,7 +77,7 @@ Une alternative gratuite et open source à mRemoteNG, Royal TS, MobaXterm ou Rem
 ### Installation
 1. Téléchargez `LoggedIn_x.y.z_x64-setup.exe` depuis les [Releases](https://github.com/Kyriann/LoggedIn/releases/latest). Ce projet utilise la [SignPath Foundation](https://signpath.org/) pour la signature du code (candidature en cours, voir la [politique de signature](CODE_SIGNING_POLICY.md)).
 2. Lancez-le. L'exe n'est pas encore signé : si Windows SmartScreen s'affiche, cliquez sur **Informations complémentaires** puis **Exécuter quand même**.
-3. Au premier lancement, créez votre **mot de passe maître**. Il ne peut pas être récupéré : notez-le en lieu sûr.
+3. Au premier lancement, créez votre **mot de passe maître** (8 caractères minimum, les mots de passe trop courants comme « 12345678 » sont refusés). Il ne peut pas être récupéré : notez-le en lieu sûr.
 
 Les mises à jour suivantes s'installent depuis l'application (fenêtre au démarrage, barre du bas ou Paramètres > Général).
 
@@ -161,7 +161,7 @@ A free and open-source alternative to mRemoteNG, Royal TS, MobaXterm or Remote D
 ### Install
 1. Download `LoggedIn_x.y.z_x64-setup.exe` from the [Releases](https://github.com/Kyriann/LoggedIn/releases/latest). This project uses the [SignPath Foundation](https://signpath.org/) for code signing (application pending, see the [code signing policy](CODE_SIGNING_POLICY.md)).
 2. Run it. The .exe is not code-signed yet: if Windows SmartScreen shows up, click **More info** then **Run anyway**.
-3. On first launch, create your **master password**. It cannot be recovered: keep it somewhere safe.
+3. On first launch, create your **master password** (at least 8 characters; very common passwords such as "12345678" are refused). It cannot be recovered: keep it somewhere safe.
 
 Later updates install from inside the app (startup window, bottom bar or Settings > General).
 

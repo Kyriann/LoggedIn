@@ -57,6 +57,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::vault_status,
             commands::vault_create,
+            commands::vault_password_is_common,
             commands::vault_unlock,
             commands::vault_lock,
             commands::vault_change_password,

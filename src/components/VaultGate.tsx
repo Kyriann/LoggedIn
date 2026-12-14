@@ -11,6 +11,18 @@ export function VaultGate({ exists, onUnlocked }: { exists: boolean; onUnlocked:
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [hello, setHello] = useState(false);
+  const [common, setCommon] = useState(false);
+  useEffect(() => {
+    // Même vérification que le cœur Rust à la création : la jauge ne doit
+    // jamais afficher « fort » pour un mot de passe qui sera refusé.
+    if (exists || password.length < 8) return setCommon(false);
+    let stale = false;
+    const t = setTimeout(() => api.isCommonPassword(password).then((c) => !stale && setCommon(c)).catch(() => {}), 150);
+    return () => {
+      stale = true;
+      clearTimeout(t);
+    };
+  }, [exists, password]);
   useEffect(() => {
     if (exists) api.helloStatus().then((s) => setHello(s.available && s.enabled)).catch(() => {});
   }, [exists]);
@@ -41,7 +53,8 @@ export function VaultGate({ exists, onUnlocked }: { exists: boolean; onUnlocked:
     }
   };
 
-  const strength = Math.min(4, Math.floor(password.length / 4) + (/[^a-zA-Z0-9]/.test(password) ? 1 : 0));
+  // Trop court ou trop courant : le coffre le refusera, la jauge reste au plus bas.
+  const strength = password.length < 8 || common ? Math.min(1, password.length) : Math.min(4, Math.floor(password.length / 4) + (/[^a-zA-Z0-9]/.test(password) ? 1 : 0));
 
   return (
     <div className="gate">
@@ -61,6 +74,7 @@ export function VaultGate({ exists, onUnlocked }: { exists: boolean; onUnlocked:
                 <span key={i} className={i < strength ? `on s${strength}` : ""} />
               ))}
             </div>
+            {common && <p className="strength-hint">{tr("Mot de passe trop courant : il sera refusé.")}</p>}
             <input type="password" placeholder={tr("Confirmer le mot de passe")} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
           </>
         )}
