@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Connection } from "../types";
 import { ProtocolBadge } from "./ProtocolBadge";
 import { tr } from "../i18n";
+import { useBackdropClose } from "../backdrop";
 
 interface Props {
   connections: Connection[];
@@ -13,6 +14,8 @@ export function QuickConnect({ connections, onPick, onClose }: Props) {
   const [q, setQ] = useState("");
   const [index, setIndex] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  // Une simple recherche : seul le clic qui réactive la fenêtre est ignoré.
+  const backdrop = useBackdropClose(onClose);
   useEffect(() => input.current?.focus(), []);
 
   const results = useMemo(() => {
@@ -28,8 +31,8 @@ export function QuickConnect({ connections, onPick, onClose }: Props) {
   };
 
   return (
-    <div className="overlay" onMouseDown={onClose}>
-      <div className="palette" onMouseDown={(e) => e.stopPropagation()}>
+    <div className="overlay" {...backdrop.overlay}>
+      <div className="palette">
         <input
           ref={input}
           value={q}
