@@ -540,9 +540,10 @@ export default function App() {
               </div>
             ))}
             <button className="tab add" title={tr("Connexion rapide")} onClick={() => setPaletteOpen(true)}><Plus size={15} /></button>
-            {tourOpen && !active && <span className={ghost("tabs")} data-tour="anchor-tabs"><AppWindow size={16} /><RadioTower size={16} /><Columns2 size={16} /></span>}
+            {tourOpen && !active && <span className={ghost("tabs")} data-tour="anchor-tabs"><Camera size={16} /><AppWindow size={16} /><RadioTower size={16} /><Columns2 size={16} /></span>}
             {active && (
               <button
+                data-tour="capture"
                 className="info-toggle capture-toggle"
                 disabled={!hasCapturer(captureConn?.id)}
                 title={
