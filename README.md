@@ -50,7 +50,7 @@ Une alternative gratuite et open source à mRemoteNG, Royal TS, MobaXterm ou Rem
 - Arbre de **dossiers et sous-dossiers** comme mRemoteNG : glisser-déposer, clic droit, sélection multiple, favoris, récents, recherche et connexion rapide (Ctrl+K).
 - **Ouvrir tout un dossier** d'un clic, **disponibilité** des serveurs en direct.
 - **Identifiants partagés** entre plusieurs connexions, **journal des connexions**.
-- **Import / export** JSON, CSV et **mRemoteNG** (dossiers et mots de passe compris).
+- **Import / export** JSON, CSV, **mRemoteNG** (dossiers et mots de passe compris) et **RDCMan** (fichiers `.rdg` : groupes, serveurs, utilisateurs, ports).
 
 **Sécurité**
 - **Coffre chiffré** AES-256-GCM (Argon2id), résistant aux ordinateurs quantiques.
@@ -85,7 +85,7 @@ Les mises à jour suivantes s'installent depuis l'application (fenêtre au déma
 - **Ajouter une connexion** : bouton **+** en haut de l'arbre. Choisissez SSH, RDP, VNC, WEB, Telnet ou Série, l'hôte, les identifiants.
 - **Consulter ou modifier** : un simple clic sélectionne la connexion et affiche sa fiche à droite, sans ouvrir d'onglet.
 - **Se connecter** : petit bouton « play » à côté du nom (au survol), double-clic sur la connexion, bouton « Se connecter » de la fiche, ou **Ctrl+K** puis tapez son nom.
-- **Importer depuis mRemoteNG** : icône Coffre dans la barre de gauche > Importer, choisissez `confCons.xml`.
+- **Importer depuis mRemoteNG ou RDCMan** : icône Coffre dans la barre de gauche > Importer, choisissez `confCons.xml` ou votre fichier `.rdg`. Les mots de passe RDCMan sont récupérés seulement sur le compte Windows qui les a enregistrés ; sinon, ressaisissez-les.
 - **Windows Hello** : Paramètres > Sécurité.
 - **Langue** : Paramètres > Général.
 
@@ -134,7 +134,7 @@ A free and open-source alternative to mRemoteNG, Royal TS, MobaXterm or Remote D
 - Tree of **folders and subfolders** as in mRemoteNG: drag-and-drop, right-click menu, multiple selection, favorites, recent, search and quick connect (Ctrl+K).
 - **Open a whole folder** in one click, live server **availability**.
 - **Shared credentials** across connections, **connection log**.
-- **Import / export** JSON, CSV and **mRemoteNG** (folders and passwords included).
+- **Import / export** JSON, CSV, **mRemoteNG** (folders and passwords included) and **RDCMan** (`.rdg` files: groups, servers, users, ports).
 
 **Security**
 - **Encrypted vault**: AES-256-GCM (Argon2id), quantum-resistant.
@@ -169,7 +169,7 @@ Later updates install from inside the app (startup window, bottom bar or Setting
 - **Add a connection**: **+** button above the tree. Pick SSH, RDP, VNC, WEB, Telnet or Serial, the host and credentials.
 - **View or edit**: a single click selects the connection and shows its details on the right, without opening a tab.
 - **Connect**: small "play" button next to the name (on hover), double-click the connection, use the Connect button in its details, or **Ctrl+K** and type its name.
-- **Import from mRemoteNG**: Vault icon in the left bar > Import, pick `confCons.xml`.
+- **Import from mRemoteNG or RDCMan**: Vault icon in the left bar > Import, pick `confCons.xml` or your `.rdg` file. RDCMan passwords are recovered only on the Windows account that saved them; otherwise, enter them again.
 - **Windows Hello**: Settings > Security.
 - **Language**: Settings > General.
 

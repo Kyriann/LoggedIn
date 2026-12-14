@@ -167,6 +167,8 @@ export interface VaultStatus {
 export interface ImportReport {
   imported: number;
   skipped: number;
+  /** Mots de passe chiffrés impossibles à récupérer (RDCMan hors du compte Windows d'origine). */
+  passwordsSkipped: number;
 }
 
 export interface Snippet {

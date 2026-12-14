@@ -48,10 +48,10 @@ export const api = {
     return invoke("export_vault", { path, includePasswords });
   },
 
-  /** Choisit le fichier à importer (JSON, CSV ou confCons.xml de mRemoteNG). */
+  /** Choisit le fichier à importer (JSON, CSV, confCons.xml de mRemoteNG ou .rdg de RDCMan). */
   async pickImportFile(): Promise<string | null> {
     if (!isTauri()) return "confCons.xml";
-    return open({ multiple: false, filters: [{ name: "JSON, CSV ou XML mRemoteNG", extensions: ["json", "csv", "xml"] }] });
+    return open({ multiple: false, filters: [{ name: "JSON, CSV, mRemoteNG, RDCMan", extensions: ["json", "csv", "xml", "rdg"] }] });
   },
 
   importVault: (path: string, sourcePassword?: string): Promise<ImportReport> =>

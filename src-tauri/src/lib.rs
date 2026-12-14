@@ -5,6 +5,7 @@ mod kbcapture;
 mod keyhook;
 mod model;
 mod mremoteng;
+mod rdcman;
 mod rdp;
 mod rdp_embedded;
 mod sftp;

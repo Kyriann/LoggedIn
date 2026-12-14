@@ -161,7 +161,7 @@ export const mock = {
   },
   async importVault(): Promise<ImportReport> {
     guard();
-    return { imported: 0, skipped: 0 };
+    return { imported: 0, skipped: 0, passwordsSkipped: 0 };
   },
   // Session SSH simulée : uniquement pour l'aperçu dans un navigateur.
   async discoverScan(range: string, ports: number[]) {
