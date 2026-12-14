@@ -1,4 +1,4 @@
-import { AppWindow, Columns2, Radar, RadioTower, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
+import { AppWindow, Code, Columns2, FolderOpen, Radar, RadioTower, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage, loadSettings, storeSettings } from "./api";
 import type { Connection, Folder, Settings, VaultStatus } from "./types";
@@ -515,6 +515,7 @@ export default function App() {
               </div>
             ))}
             <button className="tab add" title={tr("Connexion rapide")} onClick={() => setPaletteOpen(true)}><Plus size={15} /></button>
+            {tourOpen && !active && <span className="tour-anchor tour-anchor-tabs" data-tour="anchor-tabs"><AppWindow size={16} /><RadioTower size={16} /><Columns2 size={16} /></span>}
             {active && !DETACHED && (
               <button className="info-toggle detach-toggle" title={tr("Détacher l'onglet dans une nouvelle fenêtre (ou glissez-le hors de la fenêtre)")} onClick={() => detach(active.id)}>
                 <AppWindow size={16} />
@@ -554,6 +555,12 @@ export default function App() {
             )}
           </div>
           <div className="content">
+            {tourOpen && (
+              <>
+                {!active && <span className="tour-anchor tour-anchor-tools" data-tour="anchor-tools"><span><Code size={14} /> Snippets</span><span><FolderOpen size={14} /> {tr("Fichiers")}</span></span>}
+                {!(infoConn && showInfo) && <span className="tour-anchor tour-anchor-info" data-tour="anchor-info"><i style={{ width: "60%" }} /><i style={{ width: "40%" }} /><i /><i /><i /><i /><i style={{ width: "70%" }} /></span>}
+              </>
+            )}
             {tabs.map((t) => (
               <SessionView
                 key={t.id}

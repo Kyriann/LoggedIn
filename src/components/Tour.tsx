@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Check, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Info, X } from "lucide-react";
 import { tr } from "../i18n";
 
 // Visite guidée : une bulle à la fois, avec une flèche vers l'élément décrit
@@ -12,6 +12,9 @@ export type TourStep = {
   icon: ReactNode;
   title: string;
   text: string;
+  /** Emplacement montré quand la cible n'est pas encore affichée, avec une mention. */
+  fallback?: string;
+  missingNote?: string;
 };
 
 type Props = { steps: TourStep[]; onClose: () => void };
@@ -20,13 +23,19 @@ const GAP = 14;
 const PAD = 6;
 const WIDTH = 360;
 
-function rectOf(step: TourStep): DOMRect | null {
-  if (!step.target) return null;
-  const el = document.querySelector(`[data-tour="${step.target}"]`);
+function find(name: string): DOMRect | null {
+  const el = document.querySelector(`[data-tour="${name}"]`);
   if (!el) return null;
   const r = el.getBoundingClientRect();
   return r.width || r.height ? r : null;
 }
+
+function rectOf(step: TourStep): DOMRect | null {
+  if (!step.target) return null;
+  return find(step.target) ?? (step.fallback ? find(step.fallback) : null);
+}
+
+const isGhost = (step: TourStep) => !!step.target && !find(step.target);
 
 export function Tour({ steps, onClose }: Props) {
   const shown = steps.filter((s) => !s.target || rectOf(s));
@@ -85,7 +94,7 @@ export function Tour({ steps, onClose }: Props) {
     <div className="tour" role="dialog" aria-modal="true" aria-label={tr("Visite guidée")}>
       {rect ? (
         <div
-          className="tour-spot"
+          className={`tour-spot${isGhost(step) ? " ghost" : ""}`}
           style={{ left: rect.left - PAD, top: rect.top - PAD, width: rect.width + PAD * 2, height: rect.height + PAD * 2 }}
         />
       ) : (
@@ -104,6 +113,9 @@ export function Tour({ steps, onClose }: Props) {
           </button>
         </div>
         <p>{step.text}</p>
+        {isGhost(step) && step.missingNote && (
+          <div className="tour-note"><Info size={13} /> {step.missingNote}</div>
+        )}
         <div className="tour-foot">
           <span className="tour-dots" aria-label={`${index + 1} / ${shown.length}`}>
             {shown.map((_, i) => (
