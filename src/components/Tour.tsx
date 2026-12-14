@@ -121,12 +121,10 @@ export function Tour({ steps, onClose, onStep }: Props) {
           <div className="tour-note"><Info size={13} /> {step.missingNote}</div>
         )}
         <div className="tour-foot">
-          <span className="tour-dots" aria-label={`${index + 1} / ${shown.length}`}>
-            {shown.map((_, i) => (
-              <i key={i} className={i === index ? "on" : i < index ? "done" : undefined} />
-            ))}
+          <span className="tour-progress" aria-label={`${index + 1} / ${shown.length}`}>
+            <span className="tour-bar"><i style={{ width: `${((index + 1) / shown.length) * 100}%` }} /></span>
+            <span className="tour-count">{index + 1}/{shown.length}</span>
           </span>
-          <span className="tour-count">{index + 1} / {shown.length}</span>
           <button className="ghost" onClick={onClose}>{tr("Passer")}</button>
           {index > 0 && (
             <button className="ghost icon" title={tr("Précédent")} onClick={() => setIndex((i) => i - 1)}>

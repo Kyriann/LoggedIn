@@ -543,11 +543,11 @@ div.node { cursor: default; user-select: none; position: relative; }
 .tour-bubble p { margin: 10px 0 14px; color: var(--muted); line-height: 1.55; }
 .tour-foot { display: flex; align-items: center; gap: 6px; }
 .tour-foot button { flex-shrink: 0; }
-.tour-dots { display: flex; flex-wrap: wrap; gap: 3px; margin-right: auto; min-width: 0; }
-.tour-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--line); }
-.tour-dots i.done { background: color-mix(in srgb, var(--accent) 45%, var(--line)); }
-.tour-dots i.on { width: 14px; border-radius: 3px; background: var(--accent); }
-.tour-count { color: var(--muted); font-size: 11px; margin-right: 4px; display: none; }
+/* Progression : une barre et « 3/15 », qui tiennent sur une ligne quel que soit le nombre d'étapes. */
+.tour-progress { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; margin-right: 4px; }
+.tour-bar { flex: 1; min-width: 24px; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.tour-bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); transition: width .25s ease; }
+.tour-count { color: var(--muted); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tour-foot .ghost { padding: 6px 10px; }
 .tour-foot .ghost.icon { padding: 6px 8px; }
 .tour-foot .primary { margin: 0; padding: 6px 14px; }
