@@ -426,7 +426,7 @@ const EN: Record<string, string> = {
   "Affiche ou masque la liste de vos serveurs (Ctrl+B) pour laisser plus de place aux sessions.": "Shows or hides your server list (Ctrl+B) to give sessions more room.",
   "Vos connexions": "Your connections",
   "Rangez vos serveurs dans des dossiers et sous-dossiers. Un clic affiche la fiche, un double-clic ouvre la session. Glissez-déposez pour réorganiser, clic droit pour les autres actions.": "Organize your servers in folders and subfolders. A click shows the details, a double-click opens the session. Drag and drop to reorganize, right-click for other actions.",
-  "Tout est chiffré par votre mot de passe maître. Importez ici vos connexions mRemoteNG ou exportez une sauvegarde.": "Everything is encrypted with your master password. Import your mRemoteNG connections here or export a backup.",
+  "Tout est chiffré par votre mot de passe maître. Importez ici vos connexions mRemoteNG ou RDCMan, ou exportez une sauvegarde.": "Everything is encrypted with your master password. Import your mRemoteNG or RDCMan connections here, or export a backup.",
   "Enregistrez un compte une seule fois et réutilisez-le sur plusieurs connexions. Le changer met tout à jour.": "Save an account once and reuse it across several connections. Changing it updates them all.",
   "Scannez un réseau ou importez les ordinateurs d'un Active Directory pour créer les connexions en quelques clics.": "Scan a network or import computers from Active Directory to create connections in a few clicks.",
   "Retrouvez l'historique de vos connexions et relancez-en une en un clic.": "Browse your connection history and reopen one in a click.",
