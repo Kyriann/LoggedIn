@@ -543,10 +543,11 @@ div.node { cursor: default; user-select: none; position: relative; }
 .tour-bubble p { margin: 10px 0 14px; color: var(--muted); line-height: 1.55; }
 .tour-foot { display: flex; align-items: center; gap: 6px; }
 .tour-foot button { flex-shrink: 0; }
-.tour-dots { display: flex; flex-wrap: wrap; gap: 3px; margin-right: auto; min-width: 0; }
-.tour-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--line); }
+/* Points sur une seule ligne : ils rétrécissent un peu si la visite compte beaucoup d'étapes. */
+.tour-dots { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; margin-right: auto; min-width: 0; }
+.tour-dots i { flex: 0 1 5px; min-width: 3px; height: 5px; border-radius: 50%; background: var(--line); }
 .tour-dots i.done { background: color-mix(in srgb, var(--accent) 45%, var(--line)); }
-.tour-dots i.on { width: 14px; border-radius: 3px; background: var(--accent); }
+.tour-dots i.on { flex: 0 0 12px; border-radius: 3px; background: var(--accent); }
 .tour-count { color: var(--muted); font-size: 11px; margin-right: 4px; display: none; }
 .tour-foot .ghost { padding: 6px 10px; }
 .tour-foot .ghost.icon { padding: 6px 8px; }
