@@ -3,7 +3,8 @@ name: Publier une version
 # Lancement manuel (onglet Actions > Publier une version > Run workflow).
 # Compile l'installeur Windows, le signe pour la mise à jour automatique
 # (clé TAURI_SIGNING_PRIVATE_KEY) et le publie avec latest.json dans les
-# Releases du dépôt, où l'application vient le chercher.
+# Releases du dépôt, où l'application vient le chercher. Publie aussi la
+# version portable (zip : LoggedIn.exe + dossier LoggedIn-data).
 on:
   workflow_dispatch:
 
@@ -107,6 +108,22 @@ jobs:
           rm -f "$exe.sig"
           npx tauri signer sign "$exe"
           test -s "$exe.sig"
+      # Version portable : le même exécutable que celui de l'installeur, avec à côté le
+      # dossier LoggedIn-data qui active le mode portable (données à côté de l'exe).
+      # Elle ne passe pas par la mise à jour automatique (l'application renvoie vers
+      # la page des versions). L'exe n'est pas encore signé Authenticode.
+      - name: Préparer la version portable
+        shell: pwsh
+        run: |
+          $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $dir = Join-Path $env:RUNNER_TEMP 'LoggedIn-portable'
+          New-Item -ItemType Directory -Force -Path (Join-Path $dir 'LoggedIn-data') | Out-Null
+          Copy-Item src-tauri/target/release/loggedin.exe (Join-Path $dir 'LoggedIn.exe')
+          Copy-Item src-tauri/portable-readme.txt (Join-Path $dir 'LoggedIn-data/LISEZMOI-README.txt')
+          $zip = "LoggedIn_${version}_x64-portable.zip"
+          Compress-Archive -Path $dir -DestinationPath $zip
+          if ((Get-Item $zip).Length -lt 1MB) { throw "Zip portable trop petit : $zip" }
+          "PORTABLE_ZIP=$zip" >> $env:GITHUB_ENV
       - name: Publier la version
         shell: bash
         env:
@@ -140,8 +157,16 @@ jobs:
           {
             cat notes.md
             echo
+            echo "**Version portable / Portable version** : \`$PORTABLE_ZIP\` (sans installation, données dans \`LoggedIn-data\` / no install, data in \`LoggedIn-data\`)."
+            echo
+            echo "SHA-256 :"
+            echo '```'
+            (cd "$dir" && sha256sum "$name")
+            sha256sum "$PORTABLE_ZIP"
+            echo '```'
+            echo
             echo "---"
             echo "Free code signing provided by SignPath.io, certificate by SignPath Foundation (application pending). Code signing policy: https://github.com/${{ github.repository }}/blob/main/CODE_SIGNING_POLICY.md"
           } > release-notes.md
-          gh release create "v$version" "$exe" "$exe.sig" latest.json \
+          gh release create "v$version" "$exe" "$exe.sig" latest.json "$PORTABLE_ZIP" \
             --repo "$RELEASES_REPO" --target "${{ github.sha }}" --title "LoggedIn $version" --notes-file release-notes.md

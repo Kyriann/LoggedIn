@@ -293,7 +293,10 @@ export const mock = {
     onFrame(buf);
     return "mock-rdp";
   },
-  helloStatus: () => delay({ available: true, enabled: helloEnabled }),
+  helloStatus: () => {
+    const portable = new URLSearchParams(location.search).has("portable");
+    return delay({ available: !portable, enabled: helloEnabled && !portable, portable });
+  },
   async helloSet(on: boolean) {
     await delay(null);
     helloEnabled = on;

@@ -5,6 +5,7 @@ mod kbcapture;
 mod keyhook;
 mod model;
 mod mremoteng;
+mod portable;
 mod rdcman;
 mod rdp;
 mod rdp_embedded;
@@ -20,13 +21,30 @@ mod wol;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let mut context = tauri::generate_context!();
+    // Sans WebView2 (fourni par l'installeur, absent de certains PC pour la version
+    // portable), l'interface ne peut pas s'ouvrir : message clair au lieu d'un plantage.
+    #[cfg(windows)]
+    if tauri::webview_version().is_err() {
+        portable::fatal(portable::WEBVIEW2_MISSING);
+    }
+    // Version portable : toutes les données dans le dossier LoggedIn-data à côté de l'exe
+    // (coffre, réglages et cache de l'interface, journal), rien dans %APPDATA%.
+    if let Some(root) = portable::root() {
+        if let Err(e) = portable::check_writable(root) {
+            portable::fatal(&portable::not_writable(root, &e));
+        }
+        context.config_mut().app.app_directories_override =
+            Some(tauri::utils::config::AppDirectoriesOverride::Root(root.to_path_buf()));
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(commands::AppState::default())
         .setup(|app| {
-            // Journal technique dans %LOCALAPPDATA%\<app>\logs (aucun secret n'y est écrit),
+            // Journal technique dans %LOCALAPPDATA%\<app>\logs, ou LoggedIn-data\logs en version
+            // portable (aucun secret n'y est écrit),
             // pour diagnostiquer une connexion ou un presse-papiers qui ne marche pas.
             app.handle().plugin(
                 tauri_plugin_log::Builder::default()
@@ -56,6 +74,8 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            commands::app_info,
+            commands::open_releases_page,
             commands::vault_status,
             commands::vault_create,
             commands::vault_password_is_common,
@@ -120,6 +140,6 @@ pub fn run() {
             commands::save_credential,
             commands::delete_credential,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("erreur au démarrage de LoggedIn");
 }

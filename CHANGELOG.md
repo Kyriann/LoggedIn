@@ -8,9 +8,11 @@ Each published version uses its section below as release notes (Releases page an
 - Fenêtres de dialogue : elles restent ouvertes quand on revient dans l'application ou qu'on clique à côté après avoir commencé à les remplir.
 - Import des fichiers RDCMan (.rdg), avec leurs groupes.
 - Visite guidée au premier lancement, relançable depuis les paramètres.
+- Version portable : un zip à décompresser, sans installation (clé USB…), qui garde ses données dans le dossier LoggedIn-data à côté de l'exe.
 - Dialogs: they stay open when coming back to the app or clicking outside after starting to fill them in.
 - Import of RDCMan files (.rdg), with their groups.
 - Guided tour on first launch, can be restarted from the settings.
+- Portable version: a zip to unpack, no install needed (USB stick…), that keeps its data in the LoggedIn-data folder next to the exe.
 
 ## 0.7.11
 

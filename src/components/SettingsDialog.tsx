@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, defaultSettings, errorMessage } from "../api";
 import type { HelloStatus, RdpOptions, Settings } from "../types";
 import { Modal } from "./Modal";
-import { APP_VERSION, checkForUpdate } from "../updater";
+import { APP_VERSION, checkForUpdate, isPortable } from "../updater";
 import { lang, tr } from "../i18n";
 
 interface Props {
@@ -59,6 +59,10 @@ function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) =>
 
 export function SettingsDialog({ settings, onChange, onClose, notify, onStartTour }: Props) {
   const [section, setSection] = useState<Section>("general");
+  const [portable, setPortable] = useState(false);
+  useEffect(() => {
+    isPortable().then(setPortable);
+  }, []);
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => onChange({ ...settings, [k]: v });
   const setRdp = <K extends keyof RdpOptions>(k: K, v: RdpOptions[K]) => onChange({ ...settings, rdp: { ...settings.rdp, [k]: v } });
 
@@ -108,7 +112,14 @@ export function SettingsDialog({ settings, onChange, onClose, notify, onStartTou
               <Row label={tr("Vérifier la disponibilité des serveurs")} hint={tr("Un point vert ou rouge dans l'arbre, mis à jour chaque minute.")}>
                 <Toggle value={settings.checkAvailability} onChange={(v) => set("checkAvailability", v)} />
               </Row>
-              <Row label={tr("Rechercher les mises à jour au démarrage")} hint={tr("Version installée : {v}. Les mises à jour sont signées et vérifiées avant installation.", { v: APP_VERSION })}>
+              <Row
+                label={tr("Rechercher les mises à jour au démarrage")}
+                hint={
+                  portable
+                    ? tr("Version portable {v} : vos données sont dans le dossier LoggedIn-data, à côté de LoggedIn.exe. Une nouvelle version se télécharge depuis la page des versions.", { v: APP_VERSION })
+                    : tr("Version installée : {v}. Les mises à jour sont signées et vérifiées avant installation.", { v: APP_VERSION })
+                }
+              >
                 <span className="row">
                   <UpdateNow notify={notify} />
                   <Toggle value={settings.autoUpdate} onChange={(v) => set("autoUpdate", v)} />
@@ -287,7 +298,10 @@ function UpdateNow({ notify }: { notify: (msg: string) => void }) {
     try {
       const u = await checkForUpdate();
       if (!u) notify(tr("LoggedIn est à jour."));
-      else {
+      else if (u.portable) {
+        notify(tr("Version {v} disponible : téléchargez le nouveau zip portable.", { v: u.version }));
+        await u.install(() => {});
+      } else {
         notify(tr("Version {v} trouvée : téléchargement puis redémarrage…", { v: u.version }));
         await u.install(() => {});
       }
@@ -304,7 +318,7 @@ function HelloSetting({ notify }: { notify: (msg: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   useEffect(() => {
-    api.helloStatus().then(setStatus).catch(() => setStatus({ available: false, enabled: false }));
+    api.helloStatus().then(setStatus).catch(() => setStatus({ available: false, enabled: false, portable: false }));
   }, []);
   const toggle = async (on: boolean) => {
     setBusy(true);
@@ -323,7 +337,9 @@ function HelloSetting({ notify }: { notify: (msg: string) => void }) {
       <Row
         label={tr("Déverrouiller avec Windows Hello")}
         hint={
-          status && !status.available
+          status?.portable
+            ? tr("Non disponible dans la version portable : la clé resterait liée à un seul PC. Utilisez le mot de passe maître.")
+            : status && !status.available
             ? tr("Non disponible : Windows Hello (visage, empreinte ou code PIN) n'est pas configuré sur cet appareil.")
             : tr("Visage, empreinte ou code PIN. La clé du coffre est protégée par le module de sécurité (TPM) de ce PC ; le mot de passe maître reste utilisable.")
         }

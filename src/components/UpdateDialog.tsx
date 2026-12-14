@@ -17,12 +17,18 @@ export function UpdateDialog({ update, progress, onInstall, onLater }: {
       <div className="form">
         <p>{tr("LoggedIn {v} est disponible (version installée : {current}).", { v: update.version, current: APP_VERSION })}</p>
         {update.notes && <p className="update-notes">{update.notes}</p>}
-        <p className="hint">{tr("Les sessions ouvertes seront fermées : l'application redémarre après l'installation.")}</p>
+        <p className="hint">
+          {update.portable
+            ? tr("Version portable : téléchargez le nouveau zip, puis remplacez LoggedIn.exe en gardant le dossier LoggedIn-data (vos connexions et réglages).")
+            : tr("Les sessions ouvertes seront fermées : l'application redémarre après l'installation.")}
+        </p>
         <footer>
           <button type="button" className="ghost" disabled={busy} onClick={onLater}>{tr("Plus tard")}</button>
           <button type="button" className="primary" disabled={busy} onClick={onInstall} autoFocus>
             <Download size={14} />{" "}
-            {busy ? tr("Téléchargement") + (progress !== null ? ` ${progress} %` : "…") : tr("Mettre à jour maintenant")}
+            {busy
+              ? tr("Téléchargement") + (progress !== null ? ` ${progress} %` : "…")
+              : update.portable ? tr("Ouvrir la page de téléchargement") : tr("Mettre à jour maintenant")}
           </button>
         </footer>
       </div>

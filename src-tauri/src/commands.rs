@@ -94,6 +94,25 @@ fn without_secrets(c: &Connection) -> Connection {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct AppInfo {
+    /// Version portable (données dans LoggedIn-data à côté de l'exécutable).
+    portable: bool,
+}
+
+#[tauri::command]
+pub fn app_info() -> AppInfo {
+    AppInfo { portable: crate::portable::is_portable() }
+}
+
+/// Ouvre la page de téléchargement des versions (mise à jour de la version portable,
+/// qui ne peut pas s'installer toute seule).
+#[tauri::command]
+pub fn open_releases_page() -> Res<()> {
+    crate::portable::open_releases_page()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct VaultStatus {
     exists: bool,
     unlocked: bool,
@@ -208,20 +227,28 @@ fn hello_path(app: &AppHandle) -> Res<PathBuf> {
 pub struct HelloStatus {
     available: bool,
     enabled: bool,
+    /// Version portable : Windows Hello n'est pas proposé (la clé serait liée au PC
+    /// et laisserait une trace dans le profil Windows de chaque PC utilisé).
+    portable: bool,
 }
 
 #[tauri::command]
 pub async fn hello_status(app: AppHandle) -> Res<HelloStatus> {
-    let enabled = hello_path(&app)?.is_file();
-    let available = tauri::async_runtime::spawn_blocking(hello::available)
-        .await
-        .unwrap_or(false);
-    Ok(HelloStatus { available, enabled })
+    let portable = crate::portable::is_portable();
+    let enabled = !portable && hello_path(&app)?.is_file();
+    let available = !portable
+        && tauri::async_runtime::spawn_blocking(hello::available)
+            .await
+            .unwrap_or(false);
+    Ok(HelloStatus { available, enabled, portable })
 }
 
 /// Active le déverrouillage par Windows Hello (le coffre doit être ouvert).
 #[tauri::command]
 pub async fn hello_enable(app: AppHandle, state: State<'_, AppState>) -> Res<()> {
+    if crate::portable::is_portable() {
+        return Err("Windows Hello n'est pas disponible dans la version portable.".into());
+    }
     let key = Zeroizing::new(with_vault(&state, |v| Ok(*v.key()))?);
     let file = tauri::async_runtime::spawn_blocking(move || {
         hello::create()?;
@@ -237,12 +264,19 @@ pub async fn hello_enable(app: AppHandle, state: State<'_, AppState>) -> Res<()>
 #[tauri::command]
 pub async fn hello_disable(app: AppHandle) -> Res<()> {
     let _ = std::fs::remove_file(hello_path(&app)?);
-    let _ = tauri::async_runtime::spawn_blocking(hello::delete).await;
+    // La clé Windows Hello du PC appartient à la version installée : la version
+    // portable n'y touche pas.
+    if !crate::portable::is_portable() {
+        let _ = tauri::async_runtime::spawn_blocking(hello::delete).await;
+    }
     Ok(())
 }
 
 #[tauri::command]
 pub async fn vault_unlock_hello(app: AppHandle, state: State<'_, AppState>) -> Res<()> {
+    if crate::portable::is_portable() {
+        return Err("Windows Hello n'est pas disponible dans la version portable.".into());
+    }
     let raw = std::fs::read(hello_path(&app)?)
         .map_err(|_| "Windows Hello n'est pas activé pour ce coffre.".to_string())?;
     let file: hello::HelloFile = serde_json::from_slice(&raw).map_err(|e| e.to_string())?;
