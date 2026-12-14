@@ -113,7 +113,7 @@ cd src-tauri && cargo test                 # tests unitaires
 cargo test -- --ignored live               # tests contre de vrais serveurs SSH / VNC / RDP locaux
 ```
 
-Structure : `src/` interface React, `src-tauri/src/` cœur Rust (`vault.rs` coffre, `ssh.rs`, `sftp.rs`, `tunnel.rs`, `rdp_embedded.rs`, `vnc.rs`, `hello.rs`, `discover.rs` scan and AD, `term.rs` Telnet and serial, `web.rs` web consoles, `wol.rs` Wake-on-LAN, `discover.rs` scan et AD, `term.rs` Telnet et série, `web.rs` consoles web, `wol.rs` Wake-on-LAN, `commands.rs` commandes appelées par l'interface).
+Structure : `src/` interface React, `src-tauri/src/` cœur Rust (`vault.rs` coffre, `ssh.rs`, `sftp.rs`, `tunnel.rs`, `rdp_embedded.rs`, `vnc.rs`, `hello.rs`, `discover.rs` scan et AD, `term.rs` Telnet et série, `web.rs` consoles web, `wol.rs` Wake-on-LAN, `commands.rs` commandes appelées par l'interface).
 
 Publier une version : augmentez la version dans `package.json`, `src-tauri/tauri.conf.json` et `src-tauri/Cargo.toml`, puis lancez **Actions > Publier une version**.
 
@@ -203,7 +203,7 @@ cd src-tauri && cargo test                 # unit tests
 cargo test -- --ignored live               # tests against real local SSH / VNC / RDP servers
 ```
 
-Layout: `src/` React UI, `src-tauri/src/` Rust core (`vault.rs` vault, `ssh.rs`, `sftp.rs`, `tunnel.rs`, `rdp_embedded.rs`, `vnc.rs`, `hello.rs`, `commands.rs` commands called by the UI).
+Layout: `src/` React UI, `src-tauri/src/` Rust core (`vault.rs` vault, `ssh.rs`, `sftp.rs`, `tunnel.rs`, `rdp_embedded.rs`, `vnc.rs`, `hello.rs`, `discover.rs` scan and AD, `term.rs` Telnet and serial, `web.rs` web consoles, `wol.rs` Wake-on-LAN, `commands.rs` commands called by the UI).
 
 Release: bump the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, then run **Actions > Publier une version**.
 

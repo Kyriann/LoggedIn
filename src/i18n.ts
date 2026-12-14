@@ -451,6 +451,9 @@ const EN: Record<string, string> = {
   "Apparaît dès qu'une session SSH est ouverte.": "Appears as soon as an SSH session is open.",
   "Activez-la pour que ce que vous tapez parte dans tous les terminaux SSH ouverts en même temps. Pratique pour administrer plusieurs serveurs d'un coup.": "Turn it on so what you type goes to every open SSH terminal at once. Handy for managing several servers together.",
   "Apparaît dès que deux sessions sont ouvertes.": "Appears as soon as two sessions are open.",
+  "Apparaît dès qu'une session est ouverte.": "Appears as soon as a session is open.",
+  "Capture d'écran": "Screenshot",
+  "Enregistre une image de la session SSH, RDP ou VNC affichée et la copie dans le presse-papiers.": "Saves an image of the SSH, RDP or VNC session on screen and copies it to the clipboard.",
   "Vue partagée": "Split view",
   "Affichez deux sessions côte à côte.": "Show two sessions side by side.",
 };
