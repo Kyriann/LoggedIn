@@ -124,9 +124,14 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
             });
             grab();
           } else {
+            cv.style.cursor = "";
             readyRef.current?.(undefined);
             statusRef.current(e.reason ? "error" : "closed", e.reason ?? undefined);
           }
+        },
+        // Forme du pointeur distant (flèches de redimensionnement, curseur texte…).
+        (cursor) => {
+          if (!disposed && cv.style.cursor !== cursor) cv.style.cursor = cursor;
         },
       )
       .then((l) => {
