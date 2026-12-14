@@ -360,6 +360,9 @@ async fn connect_once(
         .await
         .map_err(|_| format!("{addr} ne répond pas."))?
         .map_err(|e| err(&format!("Connexion à {addr} impossible"), e))?;
+    // Comme mstsc : chaque clic, touche ou mouvement part aussitôt (pas d'algorithme de Nagle,
+    // qui retient les petits paquets en attendant l'accusé du précédent).
+    let _ = stream.set_nodelay(true);
     let client_addr = stream.local_addr().map_err(|e| err("Adresse locale", e))?;
     let mut framed = TokioFramed::new(stream);
     let mut connector = ClientConnector::new(config(p)?, client_addr);
