@@ -227,7 +227,7 @@ export function SettingsDialog({ settings, onChange, onClose, notify, onStartTou
               </Row>
               <Row label={tr("Partager les lecteurs locaux")} hint={tr("Le serveur peut lire et modifier les fichiers de vos lecteurs (C:, D:, clés USB…). À réserver aux serveurs de confiance.")}><Toggle value={settings.rdp.drives} onChange={(v) => setRdp("drives", v)} /></Row>
               <Row label={tr("Partager les imprimantes")} hint={tr("Dans l'onglet, l'imprimante par défaut de ce PC ; dans la fenêtre Windows, toutes.")}><Toggle value={settings.rdp.printers} onChange={(v) => setRdp("printers", v)} /></Row>
-              <Row label={tr("Afficher le fond d'écran")} hint={tr("Désactivé, comme dans mRemoteNG : l'affichage est plus fluide.")}><Toggle value={settings.rdp.wallpaper} onChange={(v) => setRdp("wallpaper", v)} /></Row>
+              <Row label={tr("Afficher le fond d'écran")} hint={tr("Désactivé par défaut : l'affichage est plus fluide.")}><Toggle value={settings.rdp.wallpaper} onChange={(v) => setRdp("wallpaper", v)} /></Row>
               <p className="settings-sub">{tr("Options de la fenêtre Windows")}</p>
               <Row label={tr("Plein écran")}><Toggle value={settings.rdp.fullscreen} onChange={(v) => setRdp("fullscreen", v)} /></Row>
               <Row label={tr("Résolution")}>
