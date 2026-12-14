@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { api, errorMessage, type RdpInputOp, type RdpLink } from "../api";
 import type { SessionStatus } from "./Terminal";
+import { canvasPng, setCapturer } from "../capture";
 
 /** Scancodes (jeu 1) des touches physiques, indépendants de la disposition du clavier. */
 const SCANCODES: Record<string, number> = {
@@ -116,6 +117,7 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
             ctx.fillStyle = "#0a0c10";
             ctx.fillRect(0, 0, e.width, e.height);
             statusRef.current("connected");
+            setCapturer(connectionId, () => canvasPng(cv));
             readyRef.current?.({
               ctrlAltDel: () => {
                 const keys = [0x1d, 0x38, 0xe053];
@@ -124,6 +126,7 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
             });
             grab();
           } else {
+            setCapturer(connectionId, undefined);
             readyRef.current?.(undefined);
             statusRef.current(e.reason ? "error" : "closed", e.reason ?? undefined);
           }
@@ -217,6 +220,7 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
       clearTimeout(timer);
       clearTimeout(resizeTimer);
       observer.disconnect();
+      setCapturer(connectionId, undefined);
       readyRef.current?.(undefined);
       if (session) {
         if (document.activeElement === cv) api.rdpFocus(session, false).catch(() => {});

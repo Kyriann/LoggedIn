@@ -111,6 +111,24 @@ pub fn open_releases_page() -> Res<()> {
     crate::portable::open_releases_page()
 }
 
+/// Enregistre une capture d'écran de session (PNG envoyé tel quel, nom en en-tête)
+/// dans Images/LoggedIn. Renvoie le chemin du fichier. Rien n'est journalisé.
+#[tauri::command]
+pub async fn screenshot_save(app: AppHandle, request: tauri::ipc::Request<'_>) -> Res<String> {
+    let tauri::ipc::InvokeBody::Raw(png) = request.body() else {
+        return Err("Image de capture invalide.".into());
+    };
+    let name = request
+        .headers()
+        .get("x-capture-name")
+        .and_then(|v| v.to_str().ok())
+        .map(crate::screenshot::decode_name)
+        .unwrap_or_default();
+    let pictures = app.path().picture_dir().map_err(|_| "Dossier Images introuvable.".to_string())?;
+    let path = crate::screenshot::save(&crate::screenshot::folder(&pictures), &name, png)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VaultStatus {
