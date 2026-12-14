@@ -193,6 +193,8 @@ export interface LogEntry {
 export interface HelloStatus {
   available: boolean;
   enabled: boolean;
+  /** Version portable : Windows Hello n'est pas proposé. */
+  portable: boolean;
 }
 
 export interface GeneratedKey {

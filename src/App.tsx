@@ -98,6 +98,11 @@ export default function App() {
   }, [settings.autoUpdate]);
   const installUpdate = async () => {
     if (!update) return;
+    if (update.portable) {
+      setUpdatePrompt(false);
+      update.install(() => {}).catch((e) => notify(tr("Mise à jour impossible : {e}", { e: errorMessage(e) })));
+      return;
+    }
     setUpdating(null);
     try {
       await update.install(setUpdating);

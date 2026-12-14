@@ -81,6 +81,8 @@ Une alternative gratuite et open source à mRemoteNG, Royal TS, MobaXterm ou Rem
 
 Les mises à jour suivantes s'installent depuis l'application (fenêtre au démarrage, barre du bas ou Paramètres > Général).
 
+**Version portable** (sans installation, par exemple sur une clé USB) : téléchargez `LoggedIn_x.y.z_x64-portable.zip`, décompressez-le et lancez `LoggedIn.exe`. Vos connexions et réglages restent dans le dossier `LoggedIn-data` à côté de l'exe, rien n'est écrit sur le PC. Il faut que Microsoft Edge WebView2 soit présent (déjà là sur Windows 11). Pour mettre à jour, remplacez `LoggedIn.exe` par celui du nouveau zip en gardant `LoggedIn-data`. Windows Hello n'est pas proposé dans cette version.
+
 ### Prise en main
 - **Ajouter une connexion** : bouton **+** en haut de l'arbre. Choisissez SSH, RDP, VNC, WEB, Telnet ou Série, l'hôte, les identifiants.
 - **Consulter ou modifier** : un simple clic sélectionne la connexion et affiche sa fiche à droite, sans ouvrir d'onglet.
@@ -92,7 +94,7 @@ Les mises à jour suivantes s'installent depuis l'application (fenêtre au déma
 Raccourcis : `Ctrl+K` connexion rapide · `Ctrl+B` masquer / afficher l'arbre des connexions (ou l'icône Connexions du rail) · `Ctrl+W` fermer l'onglet · `Ctrl+Tab` onglet suivant · `Ctrl+L` verrouiller. Dans un terminal, ajoutez `Maj`.
 
 ### Où sont mes données ?
-Tout est dans `%APPDATA%\fr.loggedin.app\` : `vault.lgv` (coffre chiffré) et, si activé, `hello.json` (clé du coffre protégée par Windows Hello). Sauvegardez `vault.lgv` : sans le mot de passe maître, il est illisible.
+Tout est dans `%APPDATA%\fr.loggedin.app\` : `vault.lgv` (coffre chiffré) et, si activé, `hello.json` (clé du coffre protégée par Windows Hello). Sauvegardez `vault.lgv` : sans le mot de passe maître, il est illisible. Version portable : tout est dans `LoggedIn-data`, à côté de `LoggedIn.exe`.
 
 ### Développement
 Prérequis : Node.js 20+, Rust stable, et les [prérequis Tauri](https://v2.tauri.app/start/prerequisites/) (WebView2 sous Windows).
@@ -165,6 +167,8 @@ A free and open-source alternative to mRemoteNG, Royal TS, MobaXterm or Remote D
 
 Later updates install from inside the app (startup window, bottom bar or Settings > General).
 
+**Portable version** (no install, e.g. on a USB stick): download `LoggedIn_x.y.z_x64-portable.zip`, unzip it and run `LoggedIn.exe`. Your connections and settings stay in the `LoggedIn-data` folder next to the exe; nothing is written to the PC. Microsoft Edge WebView2 must be present (it already is on Windows 11). To update, replace `LoggedIn.exe` with the one from the new zip and keep `LoggedIn-data`. Windows Hello is not offered in this version.
+
 ### Getting started
 - **Add a connection**: **+** button above the tree. Pick SSH, RDP, VNC, WEB, Telnet or Serial, the host and credentials.
 - **View or edit**: a single click selects the connection and shows its details on the right, without opening a tab.
@@ -176,7 +180,7 @@ Later updates install from inside the app (startup window, bottom bar or Setting
 Shortcuts: `Ctrl+K` quick connect · `Ctrl+B` hide / show the connection tree (or the Connections icon in the rail) · `Ctrl+W` close tab · `Ctrl+Tab` next tab · `Ctrl+L` lock. In a terminal, add `Shift`.
 
 ### Where is my data?
-Everything lives in `%APPDATA%\fr.loggedin.app\`: `vault.lgv` (encrypted vault) and, if enabled, `hello.json` (vault key protected by Windows Hello). Back up `vault.lgv`: without the master password it is unreadable.
+Everything lives in `%APPDATA%\fr.loggedin.app\`: `vault.lgv` (encrypted vault) and, if enabled, `hello.json` (vault key protected by Windows Hello). Back up `vault.lgv`: without the master password it is unreadable. Portable version: everything is in `LoggedIn-data`, next to `LoggedIn.exe`.
 
 ### Development
 Requirements: Node.js 20+, stable Rust and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) (WebView2 on Windows).
