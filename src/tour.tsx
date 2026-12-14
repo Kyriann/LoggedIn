@@ -12,7 +12,7 @@ export function tourSteps(): TourStep[] {
     { target: "vault", icon: <Vault size={s} />, title: tr("Coffre"), text: tr("Tout est chiffré par votre mot de passe maître. Importez ici vos connexions mRemoteNG ou exportez une sauvegarde.") },
     { target: "credentials", icon: <KeyRound size={s} />, title: tr("Identifiants partagés"), text: tr("Enregistrez un compte une seule fois et réutilisez-le sur plusieurs connexions. Le changer met tout à jour.") },
     { target: "discover", icon: <Radar size={s} />, title: tr("Découvrir des machines"), text: tr("Scannez un réseau ou importez les ordinateurs d'un Active Directory pour créer les connexions en quelques clics.") },
-    { target: "history", icon: <History size={s} />, title: tr("Journal des connexions"), text: tr("Retrouvez qui s'est connecté où et quand, et relancez une connexion récente.") },
+    { target: "history", icon: <History size={s} />, title: tr("Journal des connexions"), text: tr("Retrouvez l'historique de vos connexions et relancez-en une en un clic.") },
     { target: "lock", icon: <Lock size={s} />, title: tr("Verrouiller"), text: tr("Verrouille le coffre immédiatement. Il se verrouille aussi tout seul après un temps d'inactivité.") },
     { target: "settings", icon: <Settings2 size={s} />, title: tr("Paramètres"), text: tr("Thème, langue, terminal, RDP, sécurité… C'est aussi ici que vous pourrez relancer cette visite.") },
     { target: "quick", placement: "bottom", icon: <Search size={s} />, title: tr("Connexion rapide"), text: tr("Tapez quelques lettres pour trouver et ouvrir un serveur sans passer par l'arbre (Ctrl+K).") },
