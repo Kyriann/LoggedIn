@@ -547,7 +547,7 @@ export default function App() {
                 disabled={!hasCapturer(captureConn?.id)}
                 title={
                   hasCapturer(captureConn?.id)
-                    ? tr("Capture d'écran de la session (enregistrée dans Images/LoggedIn et copiée dans le presse-papiers)")
+                    ? tr("Capture d'écran de la session (enregistrée en PNG et copiée dans le presse-papiers)")
                     : captureConn?.protocol === "web"
                       ? tr("Capture d'écran pas encore disponible pour les consoles web")
                       : tr("Capture d'écran disponible une fois la session connectée")
