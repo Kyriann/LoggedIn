@@ -1,5 +1,6 @@
 //! Import / export du coffre en JSON et CSV.
-//! L'import CSV reconnaît aussi les exports CSV de mRemoteNG.
+//! L'import CSV reconnaît aussi les exports CSV de mRemoteNG ; voir aussi
+//! `mremoteng` (confCons.xml) et `rdcman` (.rdg).
 
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +15,8 @@ pub enum Format {
     Csv,
     /// confCons.xml de mRemoteNG (import uniquement).
     Xml,
+    /// Fichier .rdg de Remote Desktop Connection Manager (import uniquement).
+    Rdg,
 }
 
 impl Format {
@@ -25,6 +28,8 @@ impl Format {
             Some(Format::Csv)
         } else if lower.ends_with(".xml") {
             Some(Format::Xml)
+        } else if lower.ends_with(".rdg") {
+            Some(Format::Rdg)
         } else {
             None
         }
@@ -47,6 +52,8 @@ struct JsonExport {
 pub struct ImportReport {
     pub imported: usize,
     pub skipped: usize,
+    /// Mots de passe présents dans le fichier mais impossibles à récupérer (chiffrés).
+    pub passwords_skipped: usize,
 }
 
 /// Copie des dossiers sans aucun secret : ni mot de passe, ni clé privée SSH.
@@ -61,7 +68,7 @@ fn without_passwords(data: &VaultData) -> Vec<Folder> {
 }
 
 pub fn export(data: &VaultData, format: Format, include_passwords: bool) -> Result<String, String> {
-    if format == Format::Xml {
+    if matches!(format, Format::Xml | Format::Rdg) {
         return Err("L'export se fait en JSON ou en CSV.".into());
     }
     let folders = if include_passwords { data.folders.clone() } else { without_passwords(data) };
@@ -81,7 +88,7 @@ pub fn export(data: &VaultData, format: Format, include_passwords: bool) -> Resu
             credentials,
         })
         .map_err(|e| e.to_string()),
-        Format::Xml => unreachable!(),
+        Format::Xml | Format::Rdg => unreachable!(),
         Format::Csv => {
             let mut w = csv::WriterBuilder::new().delimiter(b';').from_writer(vec![]);
             w.write_record(["Folder", "Name", "Protocol", "Hostname", "Port", "Username", "Password", "Description"])
@@ -117,6 +124,7 @@ pub fn import(data: &mut VaultData, format: Format, content: &str, source_passwo
         Format::Json => import_json(data, content),
         Format::Csv => import_csv(data, content),
         Format::Xml => crate::mremoteng::import(data, content, source_password),
+        Format::Rdg => crate::rdcman::import(data, content),
     }
 }
 
@@ -268,7 +276,7 @@ mod tests {
         let src = sample();
         let mut dst = VaultData::default();
         let r = import(&mut dst, Format::Json, &export(&src, Format::Json, true).unwrap(), None).unwrap();
-        assert_eq!(r, ImportReport { imported: 1, skipped: 0 });
+        assert_eq!(r, ImportReport { imported: 1, skipped: 0, ..Default::default() });
         assert_eq!(dst.folders[0].connections[0].password.as_deref(), Some("pw;\"x"));
 
         let without = export(&src, Format::Json, false).unwrap();
@@ -294,7 +302,7 @@ mod tests {
         ]}]}"#;
         let mut d = VaultData::default();
         let r = import(&mut d, Format::Json, json, None).unwrap();
-        assert_eq!(r, ImportReport { imported: 2, skipped: 1 });
+        assert_eq!(r, ImportReport { imported: 2, skipped: 1, ..Default::default() });
         let list = &d.folders[0].connections;
         assert_eq!(list[1].jump_id.as_deref(), Some(list[0].id.as_str()));
         assert_ne!(list[0].id, "b");
@@ -304,7 +312,7 @@ mod tests {
     fn csv_import_skips_bad_hosts() {
         let mut d = VaultData::default();
         let r = import(&mut d, Format::Csv, "name;host;protocol\nok;1.2.3.4;ssh\nko;\"1.2.3.4 /admin\";rdp\n", None).unwrap();
-        assert_eq!(r, ImportReport { imported: 1, skipped: 1 });
+        assert_eq!(r, ImportReport { imported: 1, skipped: 1, ..Default::default() });
     }
 
     #[test]
@@ -326,7 +334,7 @@ mod tests {
                    old-box;a4;;Connection;;mRemoteNG;Labo;;;;10.9.9.8;513;Rlogin\n";
         let mut d = VaultData::default();
         let r = import(&mut d, Format::Csv, csv, None).unwrap();
-        assert_eq!(r, ImportReport { imported: 3, skipped: 1 });
+        assert_eq!(r, ImportReport { imported: 3, skipped: 1, ..Default::default() });
         let prod = &d.folders[0];
         assert_eq!(prod.name, "Production");
         assert_eq!(prod.connections[0].username.as_deref(), Some("CORP\\admin"));
@@ -387,7 +395,7 @@ mod tests {
         assert!(import(&mut d, Format::Json, "{pas du json", None).is_err());
         assert!(import(&mut d, Format::Csv, "name;protocol\nbox;ssh\n", None).is_err(), "sans colonne Hostname");
         let r = import(&mut d, Format::Csv, "host;protocol;port\n;ssh;22\n1.2.3.4;gopher;70\n1.2.3.5;ssh;abc\n", None).unwrap();
-        assert_eq!(r, ImportReport { imported: 1, skipped: 2 });
+        assert_eq!(r, ImportReport { imported: 1, skipped: 2, ..Default::default() });
         assert_eq!(d.folders[0].connections[0].port, 22, "port illisible : port par défaut");
         assert_eq!(Format::from_path("C:\\export.JSON"), Some(Format::Json));
         assert_eq!(Format::from_path("confCons.xml"), Some(Format::Xml));
@@ -405,7 +413,7 @@ mod tests {
         }
         let mut dst = VaultData::default();
         let r = import(&mut dst, Format::Csv, &export(&src, Format::Csv, false).unwrap(), None).unwrap();
-        assert_eq!(r, ImportReport { imported: 6, skipped: 0 });
+        assert_eq!(r, ImportReport { imported: 6, skipped: 0, ..Default::default() });
         let protos: Vec<_> = dst.folders[0].connections.iter().map(|c| c.protocol).collect();
         assert_eq!(protos, [Protocol::Rdp, Protocol::Ssh, Protocol::Vnc, Protocol::Web, Protocol::Telnet, Protocol::Serial]);
     }

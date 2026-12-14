@@ -360,7 +360,7 @@ export function Sidebar(props: Props) {
   };
 
   return (
-    <aside className={`sidebar${drag?.active ? " is-dragging" : ""}`} hidden={props.hidden}>
+    <aside className={`sidebar${drag?.active ? " is-dragging" : ""}`} hidden={props.hidden} data-tour="sidebar">
       <header className="sidebar-head">
         <span>{tr("CONNEXIONS")}</span>
         <span>

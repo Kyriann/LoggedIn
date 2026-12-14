@@ -422,7 +422,7 @@ pub fn delete_folder(state: State<AppState>, id: String) -> Res<()> {
 
 fn format_of(path: &str) -> Res<Format> {
     Format::from_path(path).ok_or_else(|| {
-        "Format non pris en charge : utilisez un fichier .json, .csv ou .xml (mRemoteNG).".into()
+        "Format non pris en charge : utilisez un fichier .json, .csv, .xml (mRemoteNG) ou .rdg (RDCMan).".into()
     })
 }
 
@@ -442,6 +442,11 @@ pub fn import_vault(
     source_password: Option<String>,
 ) -> Res<ImportReport> {
     let format = format_of(&path)?;
+    // Un fichier de connexions pèse quelques Mo au plus : au-delà, il est suspect.
+    const MAX_IMPORT_BYTES: u64 = 50 * 1024 * 1024;
+    if std::fs::metadata(&path).map_err(|e| e.to_string())?.len() > MAX_IMPORT_BYTES {
+        return Err("Fichier refusé : plus de 50 Mo.".into());
+    }
     let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
     with_vault(&state, |v| {
         let report = transfer::import(&mut v.data, format, &content, source_password.as_deref())?;

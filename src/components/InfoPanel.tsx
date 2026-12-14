@@ -68,7 +68,7 @@ export function InfoPanel({ connection, folderName, onEdit, onConnect, onDelete,
     [tr("Dossier"), folderName ?? "—"],
   ];
   return (
-    <aside className="info">
+    <aside className="info" data-tour="info">
       <h3>{connection.name}</h3>
       <p className="muted">{connection.description || tr("Pas de description")}</p>
       {rows.map(([k, v]) => (

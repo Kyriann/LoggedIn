@@ -1,4 +1,4 @@
-import { Eye, Monitor, Palette, Shield, SlidersHorizontal, SquareTerminal } from "lucide-react";
+import { Compass, Eye, Monitor, Palette, Shield, SlidersHorizontal, SquareTerminal } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api, defaultSettings, errorMessage } from "../api";
 import type { HelloStatus, RdpOptions, Settings } from "../types";
@@ -11,6 +11,7 @@ interface Props {
   onChange: (s: Settings) => void;
   onClose: () => void;
   notify: (msg: string) => void;
+  onStartTour: () => void;
 }
 
 const SECTIONS = [
@@ -56,7 +57,7 @@ function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) =>
   return <button type="button" role="switch" aria-checked={value} className={`toggle${value ? " on" : ""}`} onClick={() => onChange(!value)} />;
 }
 
-export function SettingsDialog({ settings, onChange, onClose, notify }: Props) {
+export function SettingsDialog({ settings, onChange, onClose, notify, onStartTour }: Props) {
   const [section, setSection] = useState<Section>("general");
   const [portable, setPortable] = useState(false);
   useEffect(() => {
@@ -123,6 +124,9 @@ export function SettingsDialog({ settings, onChange, onClose, notify }: Props) {
                   <UpdateNow notify={notify} />
                   <Toggle value={settings.autoUpdate} onChange={(v) => set("autoUpdate", v)} />
                 </span>
+              </Row>
+              <Row label={tr("Visite guidée")} hint={tr("Revoir la présentation de l'interface affichée au premier lancement.")}>
+                <button className="ghost bordered" onClick={onStartTour}><Compass size={14} /> {tr("Relancer la visite")}</button>
               </Row>
               <div className="shortcuts">
                 <h4>{tr("Raccourcis clavier")}</h4>

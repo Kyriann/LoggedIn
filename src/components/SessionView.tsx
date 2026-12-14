@@ -180,7 +180,7 @@ export function EmptyState({ empty, onAdd, onImport }: { empty: boolean; onAdd: 
         <h2>{empty ? tr("Votre coffre est prêt") : tr("Bienvenue dans LoggedIn")}</h2>
         <p className="muted">
           {empty
-            ? tr("Ajoutez votre première connexion ou importez un fichier JSON, CSV ou confCons.xml de mRemoteNG.")
+            ? tr("Ajoutez votre première connexion ou importez un fichier JSON, CSV, mRemoteNG ou RDCMan.")
             : tr("Choisissez une connexion à gauche ou ouvrez la connexion rapide.")}
         </p>
         {empty ? (

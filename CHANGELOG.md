@@ -3,6 +3,17 @@
 Chaque version publiée reprend sa section ci-dessous comme notes de version (page Releases et fenêtre de mise à jour).
 Each published version uses its section below as release notes (Releases page and update window).
 
+## 0.7.12
+
+- Fenêtres de dialogue : elles restent ouvertes quand on revient dans l'application ou qu'on clique à côté après avoir commencé à les remplir.
+- Import des fichiers RDCMan (.rdg), avec leurs groupes.
+- Visite guidée au premier lancement, relançable depuis les paramètres.
+- Version portable : un zip à décompresser, sans installation (clé USB…), qui garde ses données dans le dossier LoggedIn-data à côté de l'exe.
+- Dialogs: they stay open when coming back to the app or clicking outside after starting to fill them in.
+- Import of RDCMan files (.rdg), with their groups.
+- Guided tour on first launch, can be restarted from the settings.
+- Portable version: a zip to unpack, no install needed (USB stick…), that keeps its data in the LoggedIn-data folder next to the exe.
+
 ## 0.7.11
 
 - Bureau à distance : affichage et saisie plus fluides, surtout pendant une sélection ou un glisser à la souris. Fond d'écran désactivé par défaut, comme dans mRemoteNG (option « Afficher le fond d'écran » dans Paramètres > Bureau à distance).

@@ -6,6 +6,7 @@ mod keyhook;
 mod model;
 mod mremoteng;
 mod portable;
+mod rdcman;
 mod rdp;
 mod rdp_embedded;
 mod sftp;
