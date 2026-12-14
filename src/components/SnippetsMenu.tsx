@@ -37,7 +37,7 @@ export function SnippetsMenu({ onSend, onManage, version }: Props) {
   };
 
   return (
-    <div className="snippets" ref={box}>
+    <div className="snippets" data-tour="snippets" ref={box}>
       <button className="files-toggle static" title={tr("Commandes enregistrées")} onClick={() => setOpen(!open)}>
         <SquareCode size={14} /> Snippets
       </button>
