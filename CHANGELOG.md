@@ -5,7 +5,9 @@ Each published version uses its section below as release notes (Releases page an
 
 ## 0.7.11
 
+- Bureau à distance : affichage et saisie plus fluides, surtout pendant une sélection ou un glisser à la souris. Fond d'écran désactivé par défaut, comme dans mRemoteNG (option « Afficher le fond d'écran » dans Paramètres > Bureau à distance).
 - Coffre : les mots de passe maîtres trop courants (« password », « 12345678 », « azerty123 »…) sont refusés à la création et au changement. La jauge de force les signale. Un coffre existant s'ouvre toujours.
+- RDP: smoother display and input, especially while selecting or dragging with the mouse. Wallpaper off by default, as in mRemoteNG ("Show the wallpaper" option in Settings > Remote desktop).
 - Vault: master passwords that are too common ("password", "12345678", "qwerty123"…) are refused when creating or changing it. The strength meter flags them. An existing vault still opens.
 
 ## 0.7.10
