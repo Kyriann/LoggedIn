@@ -83,7 +83,7 @@ Une alternative gratuite et open source à mRemoteNG, Royal TS, MobaXterm ou Rem
 
 Les mises à jour suivantes s'installent depuis l'application (fenêtre au démarrage, barre du bas ou Paramètres > Général).
 
-**Version portable** (sans installation, par exemple sur une clé USB) : téléchargez `LoggedIn_x.y.z_x64-portable.zip`, décompressez-le et lancez `LoggedIn.exe`. Vos connexions et réglages restent dans le dossier `LoggedIn-data` à côté de l'exe, rien n'est écrit sur le PC. Il faut que Microsoft Edge WebView2 soit présent (déjà là sur Windows 11). Pour mettre à jour, remplacez `LoggedIn.exe` par celui du nouveau zip en gardant `LoggedIn-data`. Windows Hello n'est pas proposé dans cette version.
+**Version portable** (sans installation, par exemple sur une clé USB) : téléchargez `LoggedIn_x.y.z_x64-portable.zip`, décompressez-le et lancez `LoggedIn.exe`. Vos connexions et réglages restent dans le dossier `LoggedIn-data` à côté de l'exe : LoggedIn ne range aucune donnée sur le PC (le client Bureau à distance de Windows, s'il est utilisé, garde son propre historique). Il faut que Microsoft Edge WebView2 soit présent (déjà là sur Windows 11). Pour mettre à jour, remplacez `LoggedIn.exe` par celui du nouveau zip en gardant `LoggedIn-data`. Windows Hello n'est pas proposé dans cette version.
 
 ### Prise en main
 - **Ajouter une connexion** : bouton **+** en haut de l'arbre. Choisissez SSH, RDP, VNC, WEB, Telnet ou Série, l'hôte, les identifiants.
@@ -172,7 +172,7 @@ A free and open-source alternative to mRemoteNG, Royal TS, MobaXterm or Remote D
 
 Later updates install from inside the app (startup window, bottom bar or Settings > General).
 
-**Portable version** (no install, e.g. on a USB stick): download `LoggedIn_x.y.z_x64-portable.zip`, unzip it and run `LoggedIn.exe`. Your connections and settings stay in the `LoggedIn-data` folder next to the exe; nothing is written to the PC. Microsoft Edge WebView2 must be present (it already is on Windows 11). To update, replace `LoggedIn.exe` with the one from the new zip and keep `LoggedIn-data`. Windows Hello is not offered in this version.
+**Portable version** (no install, e.g. on a USB stick): download `LoggedIn_x.y.z_x64-portable.zip`, unzip it and run `LoggedIn.exe`. Your connections and settings stay in the `LoggedIn-data` folder next to the exe: LoggedIn stores no data on the PC (the Windows Remote Desktop client, if used, keeps its own history). Microsoft Edge WebView2 must be present (it already is on Windows 11). To update, replace `LoggedIn.exe` with the one from the new zip and keep `LoggedIn-data`. Windows Hello is not offered in this version.
 
 ### Getting started
 - **Add a connection**: **+** button above the tree. Pick SSH, RDP, VNC, WEB, Telnet or Serial, the host and credentials.
