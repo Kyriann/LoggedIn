@@ -48,6 +48,8 @@ pub struct RdpParams {
     pub drives: bool,
     /// Imprimante par défaut de ce PC disponible sur le serveur (désactivé par défaut).
     pub printers: bool,
+    /// Fond d'écran du serveur (réglage « Afficher le fond d'écran », désactivé par défaut).
+    pub wallpaper: bool,
 }
 
 /// Événement d'entrée venant de l'interface.
@@ -226,9 +228,9 @@ fn config(p: &RdpParams) -> Result<ironrdp_connector::Config, String> {
         autologon: true,
         enable_audio_playback: p.audio,
         enable_audio_capture: false,
-        // Comme mRemoteNG : ni fond d'écran ni animations, moins d'images à transmettre
-        // (une sélection, un déplacement de fenêtre restent fluides).
-        performance_flags: PerformanceFlags::DISABLE_WALLPAPER
+        // Comme mRemoteNG : sans fond d'écran (sauf réglage) ni animations, moins d'images
+        // à transmettre (une sélection, un déplacement de fenêtre restent fluides).
+        performance_flags: (if p.wallpaper { PerformanceFlags::empty() } else { PerformanceFlags::DISABLE_WALLPAPER })
             | PerformanceFlags::DISABLE_FULLWINDOWDRAG
             | PerformanceFlags::DISABLE_MENUANIMATIONS
             | PerformanceFlags::DISABLE_CURSOR_SHADOW
@@ -1409,6 +1411,7 @@ mod tests {
             audio: true,
             drives: false,
             printers: false,
+            wallpaper: false,
         };
         let link = test_link(etx.clone(), |f| format!("frame {}", f.len()));
         spawn(p, link, rx, move |e| {
@@ -1456,6 +1459,7 @@ mod tests {
             audio: false,
             drives: false,
             printers: false,
+            wallpaper: false,
         };
         let link = test_link(etx.clone(), |f| (u16::from_le_bytes([f[0], f[1]]), u16::from_le_bytes([f[2], f[3]]), false));
         spawn(p, link, rx, move |e| {
@@ -1520,6 +1524,7 @@ mod tests {
             audio: true,
             drives: false,
             printers: false,
+            wallpaper: false,
         };
         let (sink, _frames) = mpsc::unbounded_channel::<()>();
         let link = test_link(sink, |_| ());

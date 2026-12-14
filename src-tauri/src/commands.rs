@@ -721,6 +721,8 @@ pub struct RdpRedirect {
     pub audio: bool,
     pub drives: bool,
     pub printers: bool,
+    #[serde(default)]
+    pub wallpaper: bool,
 }
 
 #[tauri::command]
@@ -756,6 +758,7 @@ pub fn rdp_open(
         audio: redirect.as_ref().is_none_or(|r| r.audio),
         drives: redirect.as_ref().is_some_and(|r| r.drives),
         printers: redirect.as_ref().is_some_and(|r| r.printers),
+        wallpaper: redirect.as_ref().is_some_and(|r| r.wallpaper),
     };
     let session_id = new_id();
     let (link, port, token) = rdp_embedded::FrameLink::bind()?;

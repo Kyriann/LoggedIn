@@ -127,7 +127,7 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
       )}
       {live && connection.protocol === "rdp" && (
         <>
-          <RdpView key={run} connectionId={connection.id} clipboard={settings.rdp.clipboard} redirect={{ audio: settings.rdp.audio === "local", drives: settings.rdp.drives, printers: settings.rdp.printers }} active={active} onStatus={onRdpStatus} onReady={setRdpCtl} />
+          <RdpView key={run} connectionId={connection.id} clipboard={settings.rdp.clipboard} redirect={{ audio: settings.rdp.audio === "local", drives: settings.rdp.drives, printers: settings.rdp.printers, wallpaper: settings.rdp.wallpaper }} active={active} onStatus={onRdpStatus} onReady={setRdpCtl} />
         </>
       )}
       {live && connection.protocol === "web" && <WebConsole key={run} connection={connection} active={active} covered={covered} onStatus={update} />}

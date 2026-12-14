@@ -164,6 +164,8 @@ const EN: Record<string, string> = {
   "Partager le presse-papiers": "Share the clipboard",
   "Partager les lecteurs locaux": "Share local drives",
   "Partager les imprimantes": "Share printers",
+  "Afficher le fond d'écran": "Show the wallpaper",
+  "Désactivé, comme dans mRemoteNG : l'affichage est plus fluide.": "Off, as in mRemoteNG: the display is smoother.",
   "Son": "Sound",
   "Session d'administration": "Admin session",
   "Équivalent de mstsc /admin.": "Same as mstsc /admin.",

@@ -55,7 +55,7 @@ interface Props {
   /** Partage du presse-papiers texte avec le serveur. */
   clipboard: boolean;
   /** Son du serveur sur ce PC, lecteurs et imprimante partagés. */
-  redirect: { audio: boolean; drives: boolean; printers: boolean };
+  redirect: { audio: boolean; drives: boolean; printers: boolean; wallpaper: boolean };
   onStatus: (s: SessionStatus, msg?: string) => void;
   /** Reçoit une fonction pour envoyer Ctrl+Alt+Suppr. */
   onReady?: (send: { ctrlAltDel: () => void } | undefined) => void;

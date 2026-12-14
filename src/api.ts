@@ -145,7 +145,7 @@ export const api = {
     width: number,
     height: number,
     clipboard: boolean,
-    redirect: { audio: boolean; drives: boolean; printers: boolean },
+    redirect: { audio: boolean; drives: boolean; printers: boolean; wallpaper: boolean },
     onFrame: (data: ArrayBuffer) => void,
     onEvent: (e: RdpEvent) => void,
   ): Promise<RdpLink> {
@@ -238,7 +238,7 @@ export const defaultSettings: Settings = {
   sshTimeout: 15,
   sshAgent: true,
   rdpMode: "embedded",
-  rdp: { fullscreen: true, width: 0, height: 0, multimon: false, clipboard: true, drives: false, printers: false, audio: "local", admin: false },
+  rdp: { fullscreen: true, width: 0, height: 0, multimon: false, clipboard: true, drives: false, printers: false, audio: "local", admin: false, wallpaper: false },
   vncScale: true,
   vncViewOnly: false,
   vncQuality: 6,
