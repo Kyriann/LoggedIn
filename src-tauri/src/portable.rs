@@ -13,6 +13,9 @@ use std::{
 /// Nom du dossier de données de la version portable (à côté de l'exécutable).
 pub const DATA_DIR: &str = "LoggedIn-data";
 
+/// Fichier posé par l'installeur Windows (NSIS) dans le dossier d'installation.
+const INSTALLER_MARKER: &str = "uninstall.exe";
+
 /// Page de téléchargement des versions (adresse fixe, jamais fournie par l'interface).
 pub const RELEASES_URL: &str = "https://github.com/Kyriann/LoggedIn/releases/latest";
 
@@ -35,7 +38,14 @@ pub fn is_portable() -> bool {
 /// symbolique ou une jonction n'est pas suivi : les données restent réellement
 /// à côté de l'exécutable.
 pub fn root_for(exe: &Path) -> Option<PathBuf> {
-    let dir = exe.parent()?.join(DATA_DIR);
+    let parent = exe.parent()?;
+    // Version installée (l'installeur pose son désinstalleur à côté de l'exe) : le
+    // mode portable est ignoré, pour qu'un dossier LoggedIn-data créé par erreur ou
+    // par un autre programme ne remplace pas les données habituelles.
+    if parent.join(INSTALLER_MARKER).exists() {
+        return None;
+    }
+    let dir = parent.join(DATA_DIR);
     let meta = std::fs::symlink_metadata(&dir).ok()?;
     (meta.is_dir() && !meta.file_type().is_symlink()).then_some(dir)
 }
@@ -122,6 +132,14 @@ mod tests {
         check_writable(&root).unwrap();
         // Le test d'écriture ne laisse rien derrière lui.
         assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn installed_copy_ignores_a_data_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join(DATA_DIR)).unwrap();
+        std::fs::write(dir.path().join(INSTALLER_MARKER), "").unwrap();
+        assert_eq!(root_for(&dir.path().join("LoggedIn.exe")), None);
     }
 
     #[test]
