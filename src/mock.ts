@@ -56,6 +56,7 @@ export const mock = {
   status: (): Promise<VaultStatus> => delay({ exists, unlocked }),
   async create(password: string) {
     if (password.length < 8) throw "Le mot de passe maître doit faire au moins 8 caractères.";
+    if (/^(password|12345678|azerty123|motdepasse)/i.test(password)) throw "Ce mot de passe maître est trop courant : choisissez-en un plus difficile à deviner.";
     exists = unlocked = true;
     folders = [{ id: "mine", name: "Mes connexions", connections: [] }];
   },

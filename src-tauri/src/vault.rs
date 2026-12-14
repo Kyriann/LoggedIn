@@ -14,6 +14,39 @@ use zeroize::{Zeroize, Zeroizing};
 use crate::model::VaultData;
 
 pub const MIN_PASSWORD_LEN: usize = 8;
+
+/// Mots de passe parmi les plus utilisés (liste publique NCSC « 100k most used »,
+/// via SecLists, licence MIT), gardés à partir de 8 caractères, en minuscules,
+/// plus quelques mots de passe courants en français.
+const COMMON_PASSWORDS: &str = include_str!("common-passwords.txt");
+
+/// Vrai si le mot de passe est trop courant pour protéger le coffre : présent
+/// dans la liste (sans tenir compte des majuscules ni des chiffres ou symboles
+/// ajoutés au début ou à la fin, ex. « Password2024! »), ou fait d'un même
+/// petit motif répété (« aaaaaaaa », « abcabcabc », « 12121212 »).
+pub fn is_common_password(password: &str) -> bool {
+    let lower = password.trim().to_lowercase();
+    let in_list = |s: &str| s.chars().count() >= MIN_PASSWORD_LEN && COMMON_PASSWORDS.lines().any(|l| l == s);
+    let decor = |c: char| !c.is_alphabetic();
+    let core = lower.trim_matches(decor);
+    if in_list(&lower) || in_list(core) || in_list(lower.trim_end_matches(decor)) {
+        return true;
+    }
+    let chars: Vec<char> = lower.chars().collect();
+    (1..=3).any(|n| chars.len() >= 2 * n && chars.iter().enumerate().all(|(i, c)| *c == chars[i % n]))
+}
+
+/// Règles du nouveau mot de passe maître (création ou changement). Elles ne
+/// s'appliquent pas au déverrouillage : un coffre existant s'ouvre toujours.
+fn check_new_password(password: &str) -> Result<(), VaultError> {
+    if password.chars().count() < MIN_PASSWORD_LEN {
+        return Err(VaultError::PasswordTooShort);
+    }
+    if is_common_password(password) {
+        return Err(VaultError::PasswordTooCommon);
+    }
+    Ok(())
+}
 const FORMAT: &str = "loggedin-vault";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -47,6 +80,7 @@ struct VaultFile {
 pub enum VaultError {
     WrongPassword,
     PasswordTooShort,
+    PasswordTooCommon,
     AlreadyExists,
     NotFound,
     Corrupted(String),
@@ -58,6 +92,7 @@ impl std::fmt::Display for VaultError {
         match self {
             VaultError::WrongPassword => write!(f, "Mot de passe maître incorrect."),
             VaultError::PasswordTooShort => write!(f, "Le mot de passe maître doit faire au moins {MIN_PASSWORD_LEN} caractères."),
+            VaultError::PasswordTooCommon => write!(f, "Ce mot de passe maître est trop courant : choisissez-en un plus difficile à deviner."),
             VaultError::AlreadyExists => write!(f, "Un coffre existe déjà."),
             VaultError::NotFound => write!(f, "Aucun coffre n'a encore été créé."),
             VaultError::Corrupted(e) => write!(f, "Fichier du coffre illisible : {e}"),
@@ -98,9 +133,7 @@ impl Vault {
         if Self::exists(path) {
             return Err(VaultError::AlreadyExists);
         }
-        if password.chars().count() < MIN_PASSWORD_LEN {
-            return Err(VaultError::PasswordTooShort);
-        }
+        check_new_password(password)?;
         let kdf = KdfParams::recommended();
         let mut salt = vec![0u8; 16];
         OsRng.fill_bytes(&mut salt);
@@ -161,9 +194,7 @@ impl Vault {
         if check.as_ref() != self.key.as_ref() {
             return Err(VaultError::WrongPassword);
         }
-        if new.chars().count() < MIN_PASSWORD_LEN {
-            return Err(VaultError::PasswordTooShort);
-        }
+        check_new_password(new)?;
         let mut salt = vec![0u8; 16];
         OsRng.fill_bytes(&mut salt);
         let kdf = KdfParams::recommended();
@@ -290,5 +321,35 @@ mod tests {
         assert_eq!(Vault::create(&path, "court", VaultData::default()).err(), Some(VaultError::PasswordTooShort));
         Vault::create(&path, "motdepasse-maitre", VaultData::default()).unwrap();
         assert_eq!(Vault::create(&path, "motdepasse-maitre", VaultData::default()).err(), Some(VaultError::AlreadyExists));
+    }
+
+    #[test]
+    fn common_passwords_refused() {
+        for p in ["password", "12345678", "Password2024!", "AZERTY123", "motdepasse", "  qwerty123 ", "iloveyou", "aaaaaaaa", "abcabcabc", "12121212", "!!Sunshine!!"] {
+            assert!(is_common_password(p), "{p} devrait être refusé");
+        }
+        for p in ["ancien-mot-de-passe", "Tr3s-l0ng-et-unique", "cheval-agrafe-batterie", "k7#Vq2!mPz", "abcdabce"] {
+            assert!(!is_common_password(p), "{p} devrait être accepté");
+        }
+    }
+
+    #[test]
+    fn common_password_refused_on_create_and_change_but_vault_still_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("vault.lgv");
+        assert_eq!(Vault::create(&path, "Password1", VaultData::default()).err(), Some(VaultError::PasswordTooCommon));
+        assert!(!path.exists());
+        let mut v = Vault::create(&path, "ancien-mot-de-passe", VaultData::default()).unwrap();
+        assert_eq!(v.change_password("ancien-mot-de-passe", "12345678").err(), Some(VaultError::PasswordTooCommon));
+        assert!(Vault::unlock(&path, "ancien-mot-de-passe").is_ok());
+
+        // Coffre créé avant cette règle avec un mot de passe courant : il s'ouvre toujours.
+        let old = dir.path().join("ancien.lgv");
+        let kdf = KdfParams::recommended();
+        let salt = vec![7u8; 16];
+        let key = derive_key("password", &salt, &kdf).unwrap();
+        Vault { path: old.clone(), kdf, salt, key, data: sample() }.save().unwrap();
+        let mut legacy = Vault::unlock(&old, "password").unwrap();
+        legacy.change_password("password", "cheval-agrafe-batterie").unwrap();
     }
 }

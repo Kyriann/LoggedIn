@@ -416,6 +416,7 @@ const EN_PATTERNS: [RegExp, string][] = [
   [/^Délai dépassé en se connectant à (.+)\.$/, "Timed out connecting to $1."],
   [/^Mot de passe maître incorrect\.$/, "Wrong master password."],
   [/^Le mot de passe maître doit faire au moins (\d+) caractères\.$/, "The master password must be at least $1 characters long."],
+  [/^Ce mot de passe maître est trop courant.*$/, "This master password is too common: choose one that is harder to guess."],
   [/^Authentification refusée.*$/, "Authentication failed: check the user, password or key."],
   [/^Le coffre est verrouillé\.$/, "The vault is locked."],
   [/^Indiquez un nom d'utilisateur dans la fiche de la connexion\.$/, "Enter a user name in the connection settings."],

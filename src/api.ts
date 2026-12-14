@@ -3,6 +3,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import type { Found, GeneratedKey, HelloStatus, LogEntry, Snippet, TunnelStatus, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, RdpOptions, Settings, SshEvent, VaultStatus } from "./types";
 import { mock } from "./mock";
+import { tr } from "./i18n";
 
 export type Rect = { x: number; y: number; width: number; height: number };
 
@@ -242,6 +243,7 @@ export function storeSettings(s: Settings) {
 
 
 
+/** Message d'erreur affichable, traduit si le cœur Rust l'a écrit en français. */
 export function errorMessage(e: unknown): string {
-  return typeof e === "string" ? e : e instanceof Error ? e.message : "Erreur inconnue";
+  return tr(typeof e === "string" ? e : e instanceof Error ? e.message : "Erreur inconnue");
 }

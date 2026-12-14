@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { defaultSettings, errorMessage, loadSettings, storeSettings } from "../src/api";
+import { tr } from "../src/i18n";
 
 describe("réglages", () => {
   beforeEach(() => localStorage.clear());
@@ -36,6 +37,9 @@ describe("réglages", () => {
   it("met en forme les erreurs", () => {
     expect(errorMessage("Coffre verrouillé")).toBe("Coffre verrouillé");
     expect(errorMessage(new Error("boum"))).toBe("boum");
-    expect(errorMessage(42)).toBe("Erreur inconnue");
+    expect(errorMessage(42)).toBe(tr("Erreur inconnue"));
+    // Les erreurs du cœur Rust passent par la traduction.
+    const common = "Ce mot de passe maître est trop courant : choisissez-en un plus difficile à deviner.";
+    expect(errorMessage(common)).toBe(tr(common));
   });
 });
