@@ -56,6 +56,8 @@ export default function App() {
   const [toast, setToast] = useState<string>();
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [tourOpen, setTourOpen] = useState(() => !DETACHED && localStorage.getItem(TOUR_KEY) !== "1");
+  const [tourGhost, setTourGhost] = useState<string>();
+  const ghost = (name: string) => `tour-anchor tour-anchor-${name}${tourGhost === `anchor-${name}` ? " show" : ""}`;
   const [showInfo, setShowInfo] = useState(() => loadSettings().showInfoPanel);
   /** Arbre des connexions (barre de gauche) affiché ou masqué, mémorisé entre deux lancements. */
   const [showTree, setShowTree] = useState(() => localStorage.getItem(TREE_KEY) !== "0");
@@ -515,7 +517,7 @@ export default function App() {
               </div>
             ))}
             <button className="tab add" title={tr("Connexion rapide")} onClick={() => setPaletteOpen(true)}><Plus size={15} /></button>
-            {tourOpen && !active && <span className="tour-anchor tour-anchor-tabs" data-tour="anchor-tabs"><AppWindow size={16} /><RadioTower size={16} /><Columns2 size={16} /></span>}
+            {tourOpen && !active && <span className={ghost("tabs")} data-tour="anchor-tabs"><AppWindow size={16} /><RadioTower size={16} /><Columns2 size={16} /></span>}
             {active && !DETACHED && (
               <button className="info-toggle detach-toggle" title={tr("Détacher l'onglet dans une nouvelle fenêtre (ou glissez-le hors de la fenêtre)")} onClick={() => detach(active.id)}>
                 <AppWindow size={16} />
@@ -557,8 +559,8 @@ export default function App() {
           <div className="content">
             {tourOpen && (
               <>
-                {!active && <span className="tour-anchor tour-anchor-tools" data-tour="anchor-tools"><span><Code size={14} /> Snippets</span><span><FolderOpen size={14} /> {tr("Fichiers")}</span></span>}
-                {!(infoConn && showInfo) && <span className="tour-anchor tour-anchor-info" data-tour="anchor-info"><i style={{ width: "60%" }} /><i style={{ width: "40%" }} /><i /><i /><i /><i /><i style={{ width: "70%" }} /></span>}
+                {!active && <span className={ghost("tools")} data-tour="anchor-tools"><span><Code size={14} /> Snippets</span><span><FolderOpen size={14} /> {tr("Fichiers")}</span></span>}
+                {!(infoConn && showInfo) && <span className={ghost("info")} data-tour="anchor-info"><i style={{ width: "60%" }} /><i style={{ width: "40%" }} /><i /><i /><i /><i /><i style={{ width: "70%" }} /></span>}
               </>
             )}
             {tabs.map((t) => (
@@ -569,7 +571,7 @@ export default function App() {
                 pane={splitId ? (t.id === splitId ? "split" : t.id === activeId ? "main" : undefined) : undefined}
                 focused={!splitId || (t.id === splitId ? focusedPane === "split" : focusedPane === "main")}
                 onFocusPane={() => splitId && setFocusedPane(t.id === splitId ? "split" : "main")}
-                covered={!!dialog || paletteOpen || (updatePrompt && !!update)}
+                covered={!!dialog || paletteOpen || tourOpen || (updatePrompt && !!update)}
                 startSignal={startSignals[t.id] ?? 0}
                 settings={settings}
                 onStatus={(st) => (live.current[t.id] = st)}
@@ -668,7 +670,7 @@ export default function App() {
         <UpdateDialog update={update} progress={updating} onInstall={installUpdate} onLater={() => setUpdatePrompt(false)} />
       )}
       {dialog?.kind === "settings" && <SettingsDialog settings={settings} onChange={updateSettings} onClose={() => setDialog(null)} notify={notify} onStartTour={() => { setDialog(null); setTourOpen(true); }} />}
-      {tourOpen && <Tour steps={tourSteps()} onClose={() => { setTourOpen(false); localStorage.setItem(TOUR_KEY, "1"); }} />}
+      {tourOpen && <Tour steps={tourSteps()} onStep={setTourGhost} onClose={() => { setTourOpen(false); localStorage.setItem(TOUR_KEY, "1"); }} />}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );

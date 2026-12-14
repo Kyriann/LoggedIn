@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Check, Info, X } from "lucide-react";
 import { tr } from "../i18n";
 
@@ -17,7 +17,7 @@ export type TourStep = {
   missingNote?: string;
 };
 
-type Props = { steps: TourStep[]; onClose: () => void };
+type Props = { steps: TourStep[]; onClose: () => void; onStep?: (fallback: string | undefined) => void };
 
 const GAP = 14;
 const PAD = 6;
@@ -37,13 +37,16 @@ function rectOf(step: TourStep): DOMRect | null {
 
 const isGhost = (step: TourStep) => !!step.target && !find(step.target);
 
-export function Tour({ steps, onClose }: Props) {
+export function Tour({ steps, onClose, onStep }: Props) {
   const shown = steps.filter((s) => !s.target || rectOf(s));
   const [index, setIndex] = useState(0);
   const step = shown[Math.min(index, shown.length - 1)];
   const [rect, setRect] = useState<DOMRect | null>(null);
   const bubble = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number; arrow: number }>({ left: 0, top: 0, arrow: 0 });
+
+  // Fait apparaître l'emplacement « à venir » de l'étape en cours, s'il y en a un.
+  useEffect(() => onStep?.(step && isGhost(step) ? step.fallback : undefined), [step, onStep]);
 
   useLayoutEffect(() => {
     const update = () => setRect(rectOf(step));
@@ -75,19 +78,18 @@ export function Tour({ steps, onClose }: Props) {
     }
   }, [rect, step]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-      else if (e.key === "ArrowRight" || e.key === "Enter") next();
-      else if (e.key === "ArrowLeft") setIndex((i) => Math.max(0, i - 1));
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
+  // Le focus passe sur la bulle : les touches ne partent pas dans un terminal ouvert.
+  useEffect(() => bubble.current?.focus(), []);
 
   if (!step) return null;
   const last = index >= shown.length - 1;
   const next = () => (last ? onClose() : setIndex((i) => i + 1));
+  const onKey = (e: KeyboardEvent) => {
+    e.stopPropagation();
+    if (e.key === "Escape") onClose();
+    else if (e.key === "ArrowRight") next();
+    else if (e.key === "ArrowLeft") setIndex((i) => Math.max(0, i - 1));
+  };
   const placement = rect ? step.placement ?? "right" : "center";
 
   return (
@@ -102,6 +104,8 @@ export function Tour({ steps, onClose }: Props) {
       )}
       <div
         ref={bubble}
+        tabIndex={-1}
+        onKeyDown={onKey}
         className={`tour-bubble tour-${placement}`}
         style={{ left: pos.left, top: pos.top, width: WIDTH, ["--arrow" as string]: `${pos.arrow}px` }}
       >
