@@ -98,7 +98,7 @@ Les mises à jour suivantes s'installent depuis l'application (fenêtre au déma
 Raccourcis : `Ctrl+K` connexion rapide · `Ctrl+B` masquer / afficher l'arbre des connexions (ou l'icône Connexions du rail) · `Ctrl+W` fermer l'onglet · `Ctrl+Tab` onglet suivant · `Ctrl+L` verrouiller. Dans un terminal, ajoutez `Maj`.
 
 ### Où sont mes données ?
-Tout est dans `%APPDATA%\fr.loggedin.app\` : `vault.lgv` (coffre chiffré) et, si activé, `hello.json` (clé du coffre protégée par Windows Hello). Sauvegardez `vault.lgv` : sans le mot de passe maître, il est illisible. Version portable : tout est dans `LoggedIn-data`, à côté de `LoggedIn.exe`. Les captures d'écran vont dans `Images\LoggedIn`.
+Tout est dans `%APPDATA%\fr.loggedin.app\` : `vault.lgv` (coffre chiffré) et, si activé, `hello.json` (clé du coffre protégée par Windows Hello). Sauvegardez `vault.lgv` : sans le mot de passe maître, il est illisible. Version portable : tout est dans `LoggedIn-data`, à côté de `LoggedIn.exe`. Les captures d'écran vont dans `Images\LoggedIn` (dans `LoggedIn-data\Captures` pour la version portable).
 
 ### Développement
 Prérequis : Node.js 20+, Rust stable, et les [prérequis Tauri](https://v2.tauri.app/start/prerequisites/) (WebView2 sous Windows).
@@ -188,7 +188,7 @@ Later updates install from inside the app (startup window, bottom bar or Setting
 Shortcuts: `Ctrl+K` quick connect · `Ctrl+B` hide / show the connection tree (or the Connections icon in the rail) · `Ctrl+W` close tab · `Ctrl+Tab` next tab · `Ctrl+L` lock. In a terminal, add `Shift`.
 
 ### Where is my data?
-Everything lives in `%APPDATA%\fr.loggedin.app\`: `vault.lgv` (encrypted vault) and, if enabled, `hello.json` (vault key protected by Windows Hello). Back up `vault.lgv`: without the master password it is unreadable. Portable version: everything is in `LoggedIn-data`, next to `LoggedIn.exe`. Screenshots go to `Pictures\LoggedIn`.
+Everything lives in `%APPDATA%\fr.loggedin.app\`: `vault.lgv` (encrypted vault) and, if enabled, `hello.json` (vault key protected by Windows Hello). Back up `vault.lgv`: without the master password it is unreadable. Portable version: everything is in `LoggedIn-data`, next to `LoggedIn.exe`. Screenshots go to `Pictures\LoggedIn` (`LoggedIn-data\Captures` for the portable version).
 
 ### Development
 Requirements: Node.js 20+, stable Rust and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) (WebView2 on Windows).

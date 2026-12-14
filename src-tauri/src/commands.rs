@@ -112,7 +112,7 @@ pub fn open_releases_page() -> Res<()> {
 }
 
 /// Enregistre une capture d'écran de session (PNG envoyé tel quel, nom en en-tête)
-/// dans Images/LoggedIn. Renvoie le chemin du fichier. Rien n'est journalisé.
+/// dans Images/LoggedIn (LoggedIn-data/Captures en version portable). Renvoie le chemin du fichier. Rien n'est journalisé.
 #[tauri::command]
 pub async fn screenshot_save(app: AppHandle, request: tauri::ipc::Request<'_>) -> Res<String> {
     let tauri::ipc::InvokeBody::Raw(png) = request.body() else {
@@ -124,8 +124,12 @@ pub async fn screenshot_save(app: AppHandle, request: tauri::ipc::Request<'_>) -
         .and_then(|v| v.to_str().ok())
         .map(crate::screenshot::decode_name)
         .unwrap_or_default();
-    let pictures = app.path().picture_dir().map_err(|_| "Dossier Images introuvable.".to_string())?;
-    let path = crate::screenshot::save(&crate::screenshot::folder(&pictures), &name, png)?;
+    // Version portable : les captures restent avec ses données (LoggedIn-data/Captures), rien sur le PC.
+    let dir = match crate::portable::root() {
+        Some(root) => root.join("Captures"),
+        None => crate::screenshot::folder(&app.path().picture_dir().map_err(|_| "Dossier Images introuvable.".to_string())?),
+    };
+    let path = crate::screenshot::save(&dir, &name, png)?;
     Ok(path.to_string_lossy().into_owned())
 }
 

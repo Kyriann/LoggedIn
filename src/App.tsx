@@ -180,7 +180,8 @@ export default function App() {
     try {
       const r = await captureSession(captureConn.id, captureConn.name);
       if (!r) return notify(tr("Rien à capturer pour l'instant."));
-      notify(r.copied ? tr("Capture enregistrée dans Images/LoggedIn et copiée dans le presse-papiers.") : tr("Capture enregistrée dans Images/LoggedIn."));
+      const dir = r.path.replace(/[\\/][^\\/]*$/, "");
+      notify(r.copied ? tr("Capture enregistrée dans {dir} et copiée dans le presse-papiers.", { dir }) : tr("Capture enregistrée dans {dir}.", { dir }));
     } catch (e) {
       notify(tr("Capture impossible : {e}", { e: errorMessage(e) }));
     }

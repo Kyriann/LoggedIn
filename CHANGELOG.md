@@ -10,11 +10,13 @@ Each published version uses its section below as release notes (Releases page an
 - Visite guidée au premier lancement, relançable depuis les paramètres.
 - Version portable : un zip à décompresser, sans installation (clé USB…), qui garde ses données dans le dossier LoggedIn-data à côté de l'exe.
 - Bureau à distance : la souris et le clavier réagissent plus vite.
+- Capture d'écran d'une session SSH, RDP ou VNC en un clic, enregistrée en PNG et copiée dans le presse-papiers.
 - Dialogs: they stay open when coming back to the app or clicking outside after starting to fill them in.
 - Import of RDCMan files (.rdg), with their groups.
 - Guided tour on first launch, can be restarted from the settings.
 - Portable version: a zip to unpack, no install needed (USB stick…), that keeps its data in the LoggedIn-data folder next to the exe.
 - RDP: mouse and keyboard respond faster.
+- One-click screenshot of an SSH, RDP or VNC session, saved as PNG and copied to the clipboard.
 
 ## 0.7.11
 

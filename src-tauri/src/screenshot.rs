@@ -14,8 +14,8 @@ const MAX_BYTES: usize = 64 * 1024 * 1024;
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 const MAX_NAME_CHARS: usize = 100;
 
-/// Dossier des captures : Images/LoggedIn de l'utilisateur (aussi en version portable,
-/// pour retrouver ses captures au même endroit).
+/// Dossier des captures de la version installée : Images/LoggedIn de l'utilisateur
+/// (la version portable les range dans LoggedIn-data/Captures).
 pub fn folder(pictures: &Path) -> PathBuf {
     pictures.join("LoggedIn")
 }
