@@ -9,6 +9,7 @@ LoggedIn est un gestionnaire de connexions à distance qui fonctionne entièreme
 **Données stockées sur votre PC**
 - Le coffre (connexions, identifiants, clés SSH, empreintes des serveurs) est chiffré en AES-256-GCM avec une clé dérivée de votre mot de passe maître. Il ne quitte jamais votre PC, sauf si vous l'exportez vous-même.
 - Les réglages et le journal des connexions restent aussi sur votre PC.
+- Les captures d'écran ne sont prises que lorsque vous cliquez sur le bouton de capture. Elles sont enregistrées dans `Images\LoggedIn` et copiées dans le presse-papiers, sans être envoyées nulle part.
 
 **Connexions réseau faites par LoggedIn**
 - **Vers les serveurs que vous ouvrez** (SSH, RDP, VNC, web, Telnet), avec les identifiants que vous avez choisis.
@@ -29,6 +30,7 @@ LoggedIn is a remote connection manager that runs entirely on your PC. It has no
 **Data stored on your PC**
 - The vault (connections, credentials, SSH keys, server fingerprints) is encrypted with AES-256-GCM, using a key derived from your master password. It never leaves your PC unless you export it yourself.
 - Settings and the connection log also stay on your PC.
+- Screenshots are only taken when you click the screenshot button. They are saved to `Pictures\LoggedIn` and copied to the clipboard, and are never sent anywhere.
 
 **Network connections made by LoggedIn**
 - **To the servers you open** (SSH, RDP, VNC, web, Telnet), with the credentials you chose.

@@ -9,6 +9,7 @@ mod portable;
 mod rdcman;
 mod rdp;
 mod rdp_embedded;
+mod screenshot;
 mod sftp;
 mod ssh;
 mod transfer;
@@ -76,6 +77,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::open_releases_page,
+            commands::screenshot_save,
             commands::vault_status,
             commands::vault_create,
             commands::vault_password_is_common,
