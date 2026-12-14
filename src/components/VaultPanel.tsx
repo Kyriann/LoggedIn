@@ -25,7 +25,8 @@ export function VaultPanel({ connectionCount, onClose, onChanged, onLock, notify
       if (!path) return;
       const r = await api.importVault(path, mrngPassword);
       onChanged();
-      notify(tr("{n} connexion(s) importée(s).", { n: r.imported }) + (r.skipped ? " " + tr("{n} ignorée(s) : protocole non pris en charge.", { n: r.skipped }) : ""));
+      notify(tr("{n} connexion(s) importée(s).", { n: r.imported }) + (r.skipped ? " " + tr("{n} ignorée(s) : protocole non pris en charge.", { n: r.skipped }) : "") +
+        (r.passwordsSkipped ? " " + tr("{n} mot(s) de passe chiffré(s) non récupéré(s) : à saisir dans les fiches.", { n: r.passwordsSkipped }) : ""));
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -59,7 +60,7 @@ export function VaultPanel({ connectionCount, onClose, onChanged, onLock, notify
         <section>
           <h3>{tr("Importer")}</h3>
           <p className="muted">
-            {tr("JSON, CSV (séparateur ; ou ,) ou")} <strong>{tr("confCons.xml de mRemoteNG")}</strong>{tr(", avec ses dossiers et ses mots de passe. Les connexions sont ajoutées à celles du coffre.")}
+            {tr("JSON, CSV (séparateur ; ou ,),")} <strong>{tr("confCons.xml de mRemoteNG")}</strong> {tr("ou")} <strong>{tr("fichier .rdg de RDCMan")}</strong>{tr(", avec leurs dossiers. Les connexions sont ajoutées à celles du coffre.")}
           </p>
           <div className="row">
             <input

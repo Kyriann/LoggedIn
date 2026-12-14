@@ -163,7 +163,7 @@ mod tests {
     fn imports_tree_and_passwords() {
         let mut d = VaultData::default();
         let r = import(&mut d, &sample(DEFAULT_PASSWORD), None).unwrap();
-        assert_eq!(r, ImportReport { imported: 3, skipped: 1 });
+        assert_eq!(r, ImportReport { imported: 3, skipped: 1, ..Default::default() });
         assert!(d.folders.iter().flat_map(|f| &f.connections).any(|c| c.protocol == Protocol::Telnet && c.port == 23));
         let prod = d.folders.iter().find(|f| f.name == "Production").unwrap();
         assert_eq!(prod.connections[0].username.as_deref(), Some("CORP\\admin"));
