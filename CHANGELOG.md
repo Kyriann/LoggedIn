@@ -3,6 +3,11 @@
 Chaque version publiée reprend sa section ci-dessous comme notes de version (page Releases et fenêtre de mise à jour).
 Each published version uses its section below as release notes (Releases page and update window).
 
+## 0.7.10
+
+- Sécurité : mise à jour des composants du bureau à distance (correction d'un plantage qu'un serveur pouvait provoquer) et de Tauri.
+- Security: updated the remote desktop components (fixes a crash a server could trigger) and Tauri.
+
 ## 0.7.9
 
 - Fenêtres de dialogue : elles tiennent dans une petite fenêtre, le contenu défile et les boutons restent visibles.
