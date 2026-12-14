@@ -151,6 +151,7 @@ export const api = {
     redirect: { audio: boolean; drives: boolean; printers: boolean; wallpaper: boolean },
     onFrame: (data: ArrayBuffer) => void,
     onEvent: (e: RdpEvent) => void,
+    onCursor: (cursor: string) => void = () => {},
   ): Promise<RdpLink> {
     if (!isTauri()) return mock.rdpOpen(width, height, onFrame, onEvent).then((id) => ({ id, send: () => true, close: () => {} }));
     const events = new Channel<RdpEvent>();
@@ -161,6 +162,7 @@ export const api = {
     ws.binaryType = "arraybuffer";
     const ack = new ArrayBuffer(0);
     ws.onmessage = (m) => {
+      if (typeof m.data === "string") return void onCursor(rdpCursorStyle(m.data));
       if (!(m.data instanceof ArrayBuffer)) return;
       onFrame(m.data);
       // Accusé : le cœur n'envoie pas plus d'images que l'interface n'en affiche.
@@ -206,6 +208,25 @@ export const api = {
   vncOpen: (connectionId: string): Promise<{ url: string }> =>
     isTauri() ? invoke("vnc_open", { connectionId }) : mock.vncOpen(),
 };
+
+/**
+ * Forme du pointeur envoyée par le serveur RDP, en valeur CSS `cursor` pour le canevas.
+ * Seule une image PNG en base64 est acceptée ; tout le reste donne la flèche normale.
+ */
+export function rdpCursorStyle(message: string): string {
+  try {
+    const m = JSON.parse(message) as { c?: string; url?: unknown; x?: unknown; y?: unknown };
+    if (m.c === "none") return "none";
+    if (m.c === "url" && typeof m.url === "string" && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(m.url)) {
+      const x = Number.isInteger(m.x) ? Math.max(0, Number(m.x)) : 0;
+      const y = Number.isInteger(m.y) ? Math.max(0, Number(m.y)) : 0;
+      return `url("${m.url}") ${x} ${y}, default`;
+    }
+  } catch {
+    /* message illisible : flèche normale */
+  }
+  return "default";
+}
 
 export type RdpEvent = { type: "connected"; width: number; height: number } | { type: "closed"; reason?: string | null };
 /** Session RDP ouverte : `send` renvoie false tant que la liaison locale n'est pas prête. */

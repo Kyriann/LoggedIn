@@ -29,6 +29,7 @@ rand = "0.8"
 zeroize = { version = "1.9.2", features = ["derive"] }
 uuid = { version = "1.29.3", features = ["v4"] }
 base64 = "0.23.1"
+png = "0.18"
 tauri-plugin-dialog = "2"
 csv = "1.4.0"
 russh = { version = "=0.64.1", default-features = false, features = ["ring", "flate2", "rsa"] }

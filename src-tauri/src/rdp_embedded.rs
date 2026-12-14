@@ -20,6 +20,7 @@ use ironrdp_connector::{ClientConnector, ConnectionResult, Credentials, DesktopS
 use ironrdp_input::{Database, MouseButton, MousePosition, Operation, Scancode, WheelRotations};
 use ironrdp_pdu::geometry::{InclusiveRectangle, Rectangle as _};
 use ironrdp_pdu::input::fast_path::FastPathInputEvent;
+use ironrdp_graphics::pointer::DecodedPointer;
 use ironrdp_session::image::DecodedImage;
 use ironrdp_session::{ActiveStageBuilder, ActiveStageOutput};
 use ironrdp_tokio::{FramedWrite as _, TokioFramed, split_tokio_framed};
@@ -238,7 +239,9 @@ fn config(p: &RdpParams) -> Result<ironrdp_connector::Config, String> {
         license_cache: None,
         timezone_info: TimezoneInfo::default(),
         compression_type: Some(CompressionType::K64),
-        enable_server_pointer: false,
+        // Le serveur envoie la forme du pointeur (flèches, curseur texte…) : elle est
+        // appliquée au canevas comme curseur de la page, sans redessiner l'image.
+        enable_server_pointer: true,
         pointer_software_rendering: false,
         multitransport_flags: None,
         support_dyn_vc_gfx_protocol: false,
@@ -894,6 +897,49 @@ fn frame_message(image: &DecodedImage, rects: &[InclusiveRectangle]) -> Vec<u8> 
     out
 }
 
+/// Plus grand curseur accepté par la page ; au-delà, flèche normale.
+const MAX_CURSOR: u16 = 128;
+
+/// Message texte du pointeur pour l'onglet : `{"c":"default"}`, `{"c":"none"}` ou
+/// `{"c":"url","url":"data:image/png;base64,…","x":…,"y":…}` (point actif).
+fn cursor_message(pointer: Option<&DecodedPointer>) -> String {
+    let Some(p) = pointer else {
+        return r#"{"c":"none"}"#.into();
+    };
+    let (w, h) = (p.width, p.height);
+    let len = usize::from(w) * usize::from(h) * 4;
+    if w == 0 || h == 0 {
+        return r#"{"c":"none"}"#.into();
+    }
+    if w > MAX_CURSOR || h > MAX_CURSOR || p.bitmap_data.len() < len {
+        return r#"{"c":"default"}"#.into();
+    }
+    let mut png_data = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut png_data, u32::from(w), u32::from(h));
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        let written = enc
+            .write_header()
+            .and_then(|mut wr| wr.write_image_data(&p.bitmap_data[..len]));
+        if written.is_err() {
+            return r#"{"c":"default"}"#.into();
+        }
+    }
+    use base64::Engine as _;
+    let url = format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(&png_data)
+    );
+    serde_json::json!({
+        "c": "url",
+        "url": url,
+        "x": p.hotspot_x.min(w - 1),
+        "y": p.hotspot_y.min(h - 1),
+    })
+    .to_string()
+}
+
 fn union(a: &InclusiveRectangle, b: &InclusiveRectangle) -> InclusiveRectangle {
     InclusiveRectangle {
         left: a.left.min(b.left),
@@ -1105,6 +1151,9 @@ async fn session(
     let mut ui: UiLink = None;
     let mut waiting_ui = true;
     let mut in_flight = 0u32;
+    // Forme du pointeur à transmettre à l'onglet (la dernière l'emporte) et dernière envoyée.
+    let mut cursor: Option<String> = None;
+    let mut cursor_sent = String::new();
     // Le presse-papiers du PC est relu chaque seconde : une copie locale est
     // aussitôt proposée au serveur.
     let mut clip_poll = tokio::time::interval(Duration::from_secs(1));
@@ -1232,6 +1281,18 @@ async fn session(
                     .map(|f| vec![ActiveStageOutput::ResponseFrame(f)])
                     .unwrap_or_default()
             }
+            // Le pointeur change de forme : message court, sans attendre d'accusé.
+            _ = std::future::ready(()), if cursor.is_some() && ui.is_some() => {
+                if let (Some(message), Some((tx, _))) = (cursor.take(), ui.as_mut())
+                    && message != cursor_sent
+                {
+                    if tx.send(Message::Text(message.clone().into())).await.is_err() {
+                        ui = None;
+                    }
+                    cursor_sent = message;
+                }
+                Vec::new()
+            }
             // Une image part dès qu'il y a du nouveau et que l'interface suit.
             _ = std::future::ready(()), if !dirty.is_empty() && in_flight < MAX_IN_FLIGHT && ui.is_some() => {
                 let message = frame_message(&image, &dirty);
@@ -1254,6 +1315,9 @@ async fn session(
                     .await
                     .map_err(|e| err("Écriture", e))?,
                 ActiveStageOutput::GraphicsUpdate(r) => add_dirty(&mut dirty, r),
+                ActiveStageOutput::PointerDefault => cursor = Some(r#"{"c":"default"}"#.into()),
+                ActiveStageOutput::PointerHidden => cursor = Some(cursor_message(None)),
+                ActiveStageOutput::PointerBitmap(p) => cursor = Some(cursor_message(Some(&p))),
                 ActiveStageOutput::Terminate(reason) => {
                     return Err(format!("Session fermée par le serveur ({reason})."));
                 }
@@ -1342,13 +1406,32 @@ mod tests {
         out: mpsc::UnboundedSender<T>,
         map: impl Fn(&[u8]) -> T + Send + 'static,
     ) -> FrameLink {
+        test_link_text(out, map, |_| None)
+    }
+
+    /// Comme `test_link`, et les messages texte (pointeur) passent par `text`.
+    fn test_link_text<T: Send + 'static>(
+        out: mpsc::UnboundedSender<T>,
+        map: impl Fn(&[u8]) -> T + Send + 'static,
+        text: impl Fn(&str) -> Option<T> + Send + 'static,
+    ) -> FrameLink {
         let (link, port, token) = FrameLink::bind().unwrap();
         tokio::spawn(async move {
             let (ws, _) = tokio_tungstenite::connect_async(format!("ws://127.0.0.1:{port}/{token}")).await.unwrap();
             let (mut tx, mut rx) = ws.split();
-            while let Some(Ok(Message::Binary(f))) = rx.next().await {
-                let _ = out.send(map(&f));
-                let _ = tx.send(Message::Binary(Vec::new().into())).await;
+            while let Some(Ok(m)) = rx.next().await {
+                match m {
+                    Message::Binary(f) => {
+                        let _ = out.send(map(&f));
+                        let _ = tx.send(Message::Binary(Vec::new().into())).await;
+                    }
+                    Message::Text(t) => {
+                        if let Some(v) = text(&t) {
+                            let _ = out.send(v);
+                        }
+                    }
+                    _ => break,
+                }
             }
         });
         link
@@ -1374,6 +1457,22 @@ mod tests {
         add_dirty(&mut dirty, r(1000, 800, 1002, 802));
         assert_eq!(dirty.len(), 1);
         assert_eq!((dirty[0].left, dirty[0].top, dirty[0].right, dirty[0].bottom), (0, 0, 1919, 1079));
+    }
+
+    #[test]
+    fn cursor_message_shapes() {
+        assert_eq!(cursor_message(None), r#"{"c":"none"}"#);
+        let arrow = DecodedPointer { width: 2, height: 2, hotspot_x: 5, hotspot_y: 1, bitmap_data: vec![255; 16] };
+        let v: serde_json::Value = serde_json::from_str(&cursor_message(Some(&arrow))).unwrap();
+        assert_eq!(v["c"], "url");
+        assert_eq!(v["x"], 1, "point actif borné à l'image");
+        assert_eq!(v["y"], 1);
+        assert!(v["url"].as_str().unwrap().starts_with("data:image/png;base64,iVBORw0KGgo"));
+        let big = DecodedPointer { width: 200, height: 200, hotspot_x: 0, hotspot_y: 0, bitmap_data: vec![0; 200 * 200 * 4] };
+        assert_eq!(cursor_message(Some(&big)), r#"{"c":"default"}"#);
+        let short = DecodedPointer { width: 4, height: 4, hotspot_x: 0, hotspot_y: 0, bitmap_data: vec![0; 8] };
+        assert_eq!(cursor_message(Some(&short)), r#"{"c":"default"}"#);
+        assert_eq!(cursor_message(Some(&DecodedPointer::new_invisible())), r#"{"c":"none"}"#);
     }
 
     #[test]
@@ -1416,7 +1515,7 @@ mod tests {
             printers: false,
             wallpaper: false,
         };
-        let link = test_link(etx.clone(), |f| format!("frame {}", f.len()));
+        let link = test_link_text(etx.clone(), |f| format!("frame {}", f.len()), |t| Some(format!("cursor {t}")));
         spawn(p, link, rx, move |e| {
             let _ = etx.send(match e {
                 Event::Connected { width, height, .. } => format!("connected {width}x{height}"),
@@ -1429,16 +1528,22 @@ mod tests {
             .unwrap();
         assert!(first.starts_with("connected"), "{first}");
         let mut frames = 0;
+        let mut cursors = Vec::new();
         while let Ok(Some(e)) = tokio::time::timeout(Duration::from_secs(5), erx.recv()).await {
             if e.starts_with("frame") {
                 frames += 1;
             }
+            if let Some(c) = e.strip_prefix("cursor ") {
+                cursors.push(c.to_string());
+            }
             assert!(!e.starts_with("closed"), "{e}");
-            if frames > 3 {
+            if frames > 3 && !cursors.is_empty() {
                 break;
             }
         }
         assert!(frames > 0);
+        // Le serveur envoie la forme de son pointeur, transmise à l'onglet en image PNG.
+        assert!(cursors.iter().any(|c| c.contains("data:image/png;base64,")), "{cursors:?}");
         tx.send(Command::Close).unwrap();
     }
 

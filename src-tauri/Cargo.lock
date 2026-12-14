@@ -3322,6 +3322,7 @@ dependencies = [
  "ironrdp-tokio",
  "log",
  "pbkdf2 0.12.2",
+ "png",
  "rand 0.8.8",
  "roxmltree",
  "russh",
