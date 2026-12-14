@@ -42,6 +42,7 @@ const EN: Record<string, string> = {
   "Dossier créé.": "Folder created.",
   "JSON, CSV ou XML mRemoteNG": "JSON, CSV or mRemoteNG XML",
   "Erreur inconnue": "Unknown error",
+  "Mot de passe trop courant : il sera refusé.": "Password too common: it will be refused.",
   "Hôte": "Host",
   "Propres à cette connexion": "Specific to this connection",
   "· enregistrée dans le coffre": "· stored in the vault",

@@ -56,9 +56,14 @@ export const mock = {
   status: (): Promise<VaultStatus> => delay({ exists, unlocked }),
   async create(password: string) {
     if (password.length < 8) throw "Le mot de passe maître doit faire au moins 8 caractères.";
-    if (/^(password|12345678|azerty123|motdepasse)/i.test(password)) throw "Ce mot de passe maître est trop courant : choisissez-en un plus difficile à deviner.";
+    if (await mock.isCommonPassword(password)) throw "Ce mot de passe maître est trop courant : choisissez-en un plus difficile à deviner.";
     exists = unlocked = true;
     folders = [{ id: "mine", name: "Mes connexions", connections: [] }];
+  },
+  /** Version simplifiée de la liste du cœur Rust, pour la démo. */
+  async isCommonPassword(password: string) {
+    const p = password.trim().toLowerCase();
+    return /^[^a-z]*(password|azerty|qwerty|motdepasse|iloveyou|sunshine|bonjour)[^a-z]*$/.test(p) || /^(.{1,3})\1+$/.test(p) || /^\d+$/.test(p);
   },
   async unlock(password: string) {
     await delay(null);

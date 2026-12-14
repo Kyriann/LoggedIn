@@ -14,6 +14,8 @@ export type Rect = { x: number; y: number; width: number; height: number };
 export const api = {
   status: (): Promise<VaultStatus> => (isTauri() ? invoke("vault_status") : mock.status()),
   create: (password: string): Promise<void> => (isTauri() ? invoke("vault_create", { password }) : mock.create(password)),
+  isCommonPassword: (password: string): Promise<boolean> =>
+    isTauri() ? invoke("vault_password_is_common", { password }) : mock.isCommonPassword(password),
   unlock: (password: string): Promise<void> => (isTauri() ? invoke("vault_unlock", { password }) : mock.unlock(password)),
   lock: (): Promise<void> => (isTauri() ? invoke("vault_lock") : mock.lock()),
   changePassword: (current: string, next: string): Promise<void> =>

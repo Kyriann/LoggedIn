@@ -3,12 +3,15 @@
 Chaque version publiée reprend sa section ci-dessous comme notes de version (page Releases et fenêtre de mise à jour).
 Each published version uses its section below as release notes (Releases page and update window).
 
+## 0.7.11
+
+- Coffre : les mots de passe maîtres trop courants (« password », « 12345678 », « azerty123 »…) sont refusés à la création et au changement. La jauge de force les signale. Un coffre existant s'ouvre toujours.
+- Vault: master passwords that are too common ("password", "12345678", "qwerty123"…) are refused when creating or changing it. The strength meter flags them. An existing vault still opens.
+
 ## 0.7.10
 
 - Sécurité : mise à jour des composants du bureau à distance (correction d'un plantage qu'un serveur pouvait provoquer) et de Tauri.
-- Coffre : les mots de passe maîtres trop courants (« password », « 12345678 », « azerty123 »…) sont refusés à la création et au changement. Un coffre existant s'ouvre toujours.
 - Security: updated the remote desktop components (fixes a crash a server could trigger) and Tauri.
-- Vault: master passwords that are too common ("password", "12345678", "qwerty123"…) are refused when creating or changing it. An existing vault still opens.
 
 ## 0.7.9
 
