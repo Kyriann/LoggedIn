@@ -3,6 +3,11 @@
 Chaque version publiée reprend sa section ci-dessous comme notes de version (page Releases et fenêtre de mise à jour).
 Each published version uses its section below as release notes (Releases page and update window).
 
+## 0.7.13
+
+- Fenêtres de création et de modification (connexion, dossier, identifiants, paramètres…) : un clic à côté ne les ferme plus, même au retour depuis une autre application. On les ferme avec la croix, Annuler ou Échap.
+- Creation and edit windows (connection, folder, credentials, settings…): clicking outside no longer closes them, even when coming back from another app. Close them with the cross, Cancel or Esc.
+
 ## 0.7.12
 
 - Fenêtres de dialogue : elles restent ouvertes quand on revient dans l'application ou qu'on clique à côté après avoir commencé à les remplir.
