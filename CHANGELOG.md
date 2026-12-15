@@ -6,7 +6,9 @@ Each published version uses its section below as release notes (Releases page an
 ## 0.7.13
 
 - Fenêtres de création et de modification (connexion, dossier, identifiants, paramètres…) : un clic à côté ne les ferme plus, même au retour depuis une autre application. On les ferme avec la croix, Annuler ou Échap.
+- Mises à jour : LoggedIn les recherche aussi pendant qu'il est ouvert (toutes les heures par défaut, réglable). En cours de session, la fenêtre attend une pause pour ne rien interrompre.
 - Creation and edit windows (connection, folder, credentials, settings…): clicking outside no longer closes them, even when coming back from another app. Close them with the cross, Cancel or Esc.
+- Updates: LoggedIn also checks for them while open (hourly by default, adjustable). During a session, the window waits for a pause so nothing is interrupted.
 
 ## 0.7.12
 
