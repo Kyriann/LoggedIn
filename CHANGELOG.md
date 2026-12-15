@@ -3,6 +3,11 @@
 Chaque version publiée reprend sa section ci-dessous comme notes de version (page Releases et fenêtre de mise à jour).
 Each published version uses its section below as release notes (Releases page and update window).
 
+## 0.7.15
+
+- Sécurité : mise à jour des bibliothèques du bureau à distance et de SSH, qui corrige les derniers avis de sécurité connus sur les dépendances.
+- Security: updated the remote desktop and SSH libraries, fixing the last known security advisories in dependencies.
+
 ## 0.7.14
 
 - Arbre des connexions et fiche de droite : leur largeur se règle en glissant leur bord, et elle est mémorisée. Les noms longs s'affichent en entier au survol.
