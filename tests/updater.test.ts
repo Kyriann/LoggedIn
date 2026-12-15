@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { defaultSettings } from "../src/api";
-import { shouldPromptUpdate, UPDATE_IDLE_MS, UPDATE_INTERVALS } from "../src/updater";
+import { shouldPromptUpdate, UPDATE_IDLE_MS, UPDATE_INTERVALS, updateInterval } from "../src/updater";
 
 describe("recherche périodique des mises à jour", () => {
   it("vérifie par défaut toutes les heures, avec un intervalle proposé dans la liste", () => {
     expect(defaultSettings.updateCheckMinutes).toBe(60);
     expect(UPDATE_INTERVALS).toContain(defaultSettings.updateCheckMinutes);
     expect(UPDATE_INTERVALS).toContain(0);
+  });
+
+  it("n'accepte que les intervalles proposés (sinon 1 heure)", () => {
+    expect(updateInterval(30)).toBe(30);
+    expect(updateInterval(0)).toBe(0);
+    for (const v of [1, -5, 0.001, NaN, Infinity, "30", null, undefined]) expect(updateInterval(v)).toBe(60);
   });
 
   it("propose une nouvelle version quand l'utilisateur fait une pause", () => {

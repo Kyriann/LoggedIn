@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, defaultSettings, errorMessage } from "../api";
 import type { HelloStatus, RdpOptions, Settings } from "../types";
 import { Modal } from "./Modal";
-import { APP_VERSION, checkForUpdate, isPortable, UPDATE_INTERVALS } from "../updater";
+import { APP_VERSION, checkForUpdate, isPortable, UPDATE_INTERVALS, updateInterval } from "../updater";
 import { lang, tr } from "../i18n";
 
 interface Props {
@@ -127,7 +127,7 @@ export function SettingsDialog({ settings, onChange, onClose, notify, onStartTou
               </Row>
               {settings.autoUpdate && (
                 <Row label={tr("Vérifier aussi pendant l'utilisation")} hint={tr("Une nouvelle version est proposée dans la même fenêtre qu'au démarrage, dès que vous faites une pause. « Plus tard » ne la repropose plus jusqu'au prochain lancement.")}>
-                  <select value={settings.updateCheckMinutes} onChange={(e) => set("updateCheckMinutes", Number(e.target.value))}>
+                  <select value={updateInterval(settings.updateCheckMinutes)} onChange={(e) => set("updateCheckMinutes", Number(e.target.value))}>
                     {UPDATE_INTERVALS.map((n) => (
                       <option key={n} value={n}>
                         {n === 0 ? tr("Non, au démarrage seulement") : n < 60 ? tr("Toutes les {n} minutes", { n }) : n === 60 ? tr("Toutes les heures") : tr("Toutes les {n} heures", { n: n / 60 })}

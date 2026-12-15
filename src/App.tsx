@@ -16,7 +16,7 @@ import { CredentialsDialog } from "./components/CredentialsDialog";
 import { SnippetsDialog } from "./components/SnippetsDialog";
 import { HistoryDialog } from "./components/HistoryDialog";
 import { DiscoverDialog } from "./components/DiscoverDialog";
-import { APP_VERSION, checkForUpdate, shouldPromptUpdate, type UpdateInfo } from "./updater";
+import { APP_VERSION, checkForUpdate, shouldPromptUpdate, updateInterval, type UpdateInfo } from "./updater";
 import { UpdateDialog } from "./components/UpdateDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Logo } from "./components/Logo";
@@ -113,8 +113,8 @@ export default function App() {
   }, [settings.autoUpdate, onUpdateFound]);
   useEffect(() => {
     // Puis toutes les X minutes (réglage), tant que l'application reste ouverte.
-    const minutes = settings.updateCheckMinutes;
-    if (!settings.autoUpdate || DETACHED || !(minutes > 0)) return;
+    const minutes = updateInterval(settings.updateCheckMinutes);
+    if (!settings.autoUpdate || DETACHED || minutes === 0) return;
     const t = setInterval(() => checkForUpdate().then((u) => onUpdateFound(u, false)).catch(() => {}), minutes * 60_000);
     return () => clearInterval(t);
   }, [settings.autoUpdate, settings.updateCheckMinutes, onUpdateFound]);
