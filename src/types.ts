@@ -151,6 +151,8 @@ export interface Settings {
   /** Vérifie régulièrement que les serveurs répondent */
   checkAvailability: boolean;
   autoUpdate: boolean;
+  /** Recherche périodique des mises à jour (minutes), 0 = au démarrage seulement */
+  updateCheckMinutes: number;
   /** Langue de l'interface (par défaut, celle du système). */
   language?: "fr" | "en";
   // Sécurité

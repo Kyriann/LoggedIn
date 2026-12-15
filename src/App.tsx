@@ -16,7 +16,7 @@ import { CredentialsDialog } from "./components/CredentialsDialog";
 import { SnippetsDialog } from "./components/SnippetsDialog";
 import { HistoryDialog } from "./components/HistoryDialog";
 import { DiscoverDialog } from "./components/DiscoverDialog";
-import { APP_VERSION, checkForUpdate, type UpdateInfo } from "./updater";
+import { APP_VERSION, checkForUpdate, shouldPromptUpdate, updateInterval, type UpdateInfo } from "./updater";
 import { UpdateDialog } from "./components/UpdateDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Logo } from "./components/Logo";
@@ -90,27 +90,40 @@ export default function App() {
 
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const [updating, setUpdating] = useState<number | null | undefined>(undefined);
-  /** Fenêtre « mise à jour disponible » proposée au démarrage. */
-  const [updatePrompt, setUpdatePrompt] = useState(false);
+  /** Fenêtre « mise à jour disponible » : "startup" au lancement, "later" pour une version trouvée en cours de session. */
+  const [updatePrompt, setUpdatePrompt] = useState<false | "startup" | "later">(false);
+  /** Version repoussée avec « Plus tard » : les vérifications suivantes ne la reproposent pas. */
+  const dismissedUpdate = useRef<string | undefined>(undefined);
+  /** Version trouvée en cours de session, proposée dès que l'utilisateur fait une pause. */
+  const [pendingUpdate, setPendingUpdate] = useState(false);
+  const updateBusy = useRef(false);
+  const onUpdateFound = useCallback((u: UpdateInfo | null, startup: boolean) => {
+    // Pendant un téléchargement, on ne remplace pas la version en cours d'installation.
+    if (!u || updateBusy.current) return;
+    setUpdate(u);
+    if (u.version === dismissedUpdate.current) return;
+    if (startup) setUpdatePrompt("startup");
+    else setPendingUpdate(true);
+  }, []);
   useEffect(() => {
     if (!settings.autoUpdate || DETACHED) return;
     // Vérification discrète quelques secondes après le lancement.
-    const t = setTimeout(
-      () =>
-        checkForUpdate()
-          .then((u) => {
-            setUpdate(u);
-            setUpdatePrompt(!!u);
-          })
-          .catch(() => {}),
-      4000,
-    );
+    const t = setTimeout(() => checkForUpdate().then((u) => onUpdateFound(u, true)).catch(() => {}), 4000);
     return () => clearTimeout(t);
-  }, [settings.autoUpdate]);
+  }, [settings.autoUpdate, onUpdateFound]);
+  useEffect(() => {
+    // Puis toutes les X minutes (réglage), tant que l'application reste ouverte.
+    const minutes = updateInterval(settings.updateCheckMinutes);
+    if (!settings.autoUpdate || DETACHED || minutes === 0) return;
+    const t = setInterval(() => checkForUpdate().then((u) => onUpdateFound(u, false)).catch(() => {}), minutes * 60_000);
+    return () => clearInterval(t);
+  }, [settings.autoUpdate, settings.updateCheckMinutes, onUpdateFound]);
   const installUpdate = async () => {
     if (!update) return;
+    updateBusy.current = true;
     if (update.portable) {
       setUpdatePrompt(false);
+      updateBusy.current = false;
       update.install(() => {}).catch((e) => notify(tr("Mise à jour impossible : {e}", { e: errorMessage(e) })));
       return;
     }
@@ -118,11 +131,40 @@ export default function App() {
     try {
       await update.install(setUpdating);
     } catch (e) {
+      updateBusy.current = false;
       setUpdating(undefined);
       setUpdatePrompt(false);
       notify(tr("Mise à jour impossible : {e}", { e: errorMessage(e) }));
     }
   };
+
+  // Version trouvée en cours de session : on attend que l'utilisateur fasse une pause
+  // (aucune autre fenêtre ouverte, ni clavier ni souris depuis 30 s) pour ne pas couper une frappe.
+  const promptBusy = useRef(false);
+  useEffect(() => {
+    promptBusy.current = !!dialog || paletteOpen || tourOpen || !!updatePrompt || updating !== undefined;
+  });
+  useEffect(() => {
+    if (!pendingUpdate) return;
+    let last = Date.now();
+    const touch = () => (last = Date.now());
+    const events = ["mousemove", "mousedown", "keydown", "wheel"] as const;
+    events.forEach((e) => window.addEventListener(e, touch, { passive: true }));
+    // Sous Windows, les frappes dans une session RDP ne passent pas par la page.
+    const offRdp = api.onRdpActivity(touch);
+    const timer = setInterval(() => {
+      if (!update || update.version === dismissedUpdate.current) return setPendingUpdate(false);
+      if (shouldPromptUpdate({ found: update.version, dismissed: dismissedUpdate.current, busy: promptBusy.current, idleMs: Date.now() - last })) {
+        setPendingUpdate(false);
+        setUpdatePrompt("later");
+      }
+    }, 5_000);
+    return () => {
+      clearInterval(timer);
+      offRdp();
+      events.forEach((e) => window.removeEventListener(e, touch));
+    };
+  }, [pendingUpdate, update]);
 
   const refresh = useCallback(() => api.list().then(setFolders).catch((e) => notify(errorMessage(e))), [notify]);
 
@@ -707,7 +749,16 @@ export default function App() {
       {dialog?.kind === "snippets" && <SnippetsDialog onClose={() => setDialog(null)} onChanged={() => setSnippetsVersion((v) => v + 1)} />}
       {dialog?.kind === "credentials" && <CredentialsDialog onClose={() => setDialog(null)} onChanged={refresh} notify={notify} />}
       {updatePrompt && update && (
-        <UpdateDialog update={update} progress={updating} onInstall={installUpdate} onLater={() => setUpdatePrompt(false)} />
+        <UpdateDialog
+          update={update}
+          progress={updating}
+          inSession={updatePrompt === "later"}
+          onInstall={installUpdate}
+          onLater={() => {
+            dismissedUpdate.current = update.version;
+            setUpdatePrompt(false);
+          }}
+        />
       )}
       {dialog?.kind === "settings" && <SettingsDialog settings={settings} onChange={updateSettings} onClose={() => setDialog(null)} notify={notify} onStartTour={() => { setDialog(null); setTourOpen(true); }} />}
       {tourOpen && <Tour steps={tourSteps()} onStep={setTourGhost} onClose={() => { setTourOpen(false); localStorage.setItem(TOUR_KEY, "1"); }} />}

@@ -54,3 +54,29 @@ export async function checkForUpdate(): Promise<UpdateInfo | null> {
 }
 
 export const APP_VERSION = __APP_VERSION__;
+
+/** Intervalles proposés pour la recherche périodique (minutes ; 0 = au démarrage seulement). */
+export const UPDATE_INTERVALS: readonly number[] = [0, 30, 60, 120, 360, 1440];
+
+/** Intervalle lu dans les réglages locaux : seules les valeurs proposées sont acceptées, sinon 1 heure. */
+export function updateInterval(minutes: unknown): number {
+  return typeof minutes === "number" && UPDATE_INTERVALS.includes(minutes) ? minutes : 60;
+}
+
+/** Délai sans clavier ni souris avant d'afficher la fenêtre, pour ne pas couper une frappe en cours. */
+export const UPDATE_IDLE_MS = 30_000;
+
+/**
+ * Faut-il afficher la fenêtre « mise à jour disponible » ? Pas pour une version déjà
+ * repoussée avec « Plus tard » pendant cette session (le bouton de la barre du bas reste),
+ * ni tant qu'une autre fenêtre est ouverte ou que l'utilisateur est en train de travailler.
+ */
+export function shouldPromptUpdate(opts: {
+  found: string;
+  dismissed?: string;
+  busy: boolean;
+  idleMs: number;
+}): boolean {
+  if (opts.found === opts.dismissed) return false;
+  return !opts.busy && opts.idleMs >= UPDATE_IDLE_MS;
+}

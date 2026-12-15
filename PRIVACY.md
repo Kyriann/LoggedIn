@@ -15,7 +15,7 @@ LoggedIn est un gestionnaire de connexions à distance qui fonctionne entièreme
 - **Vers les serveurs que vous ouvrez** (SSH, RDP, VNC, web, Telnet), avec les identifiants que vous avez choisis.
 - **Indicateurs de disponibilité** : une simple ouverture de connexion TCP vers les hôtes de votre coffre, pour afficher le point vert ou rouge (désactivable : « Vérifier la disponibilité des serveurs »).
 - **Découverte** : le scan réseau et la lecture d'Active Directory ne se lancent que si vous les demandez.
-- **Mises à jour** : au démarrage, LoggedIn lit le fichier `latest.json` des Releases publiques du projet sur github.com. GitHub voit alors votre adresse IP, comme pour toute page web. Ce contrôle se désactive dans Paramètres > Général > « Rechercher les mises à jour au démarrage ».
+- **Mises à jour** : au démarrage, puis toutes les X minutes selon le réglage « Vérifier aussi pendant l'utilisation » (toutes les heures par défaut), LoggedIn lit le fichier `latest.json` des Releases publiques du projet sur github.com. GitHub voit alors votre adresse IP à chaque vérification, comme pour toute page web. Ces contrôles se désactivent dans Paramètres > Général > « Rechercher les mises à jour au démarrage » (la vérification pendant l'utilisation peut aussi être réglée sur « au démarrage seulement »).
 
 Aucune autre donnée n'est envoyée, à personne.
 
@@ -36,7 +36,7 @@ LoggedIn is a remote connection manager that runs entirely on your PC. It has no
 - **To the servers you open** (SSH, RDP, VNC, web, Telnet), with the credentials you chose.
 - **Availability indicators**: a plain TCP connection attempt to the hosts in your vault, to show the green or red dot (can be turned off: "Check server availability").
 - **Discovery**: network scans and Active Directory reads only run when you ask for them.
-- **Updates**: at startup, LoggedIn reads the `latest.json` file from the project's public Releases on github.com. GitHub then sees your IP address, as with any web page. Turn this off in Settings > General > "Check for updates on startup".
+- **Updates**: at startup, then every X minutes according to the "Also check while in use" setting (every hour by default), LoggedIn reads the `latest.json` file from the project's public Releases on github.com. GitHub then sees your IP address at each check, as with any web page. Turn these checks off in Settings > General > "Check for updates on startup" (the in-use check can also be set to "on startup only").
 
 No other data is sent to anyone.
 

@@ -3,11 +3,13 @@ import { Modal } from "./Modal";
 import { tr } from "../i18n";
 import { APP_VERSION, type UpdateInfo } from "../updater";
 
-/** Fenêtre affichée au démarrage quand une nouvelle version est publiée. */
-export function UpdateDialog({ update, progress, onInstall, onLater }: {
+/** Fenêtre affichée au démarrage, ou en cours de session, quand une nouvelle version est publiée. */
+export function UpdateDialog({ update, progress, inSession, onInstall, onLater }: {
   update: UpdateInfo;
   /** undefined : pas commencé ; null : téléchargement sans taille connue ; nombre : pourcentage. */
   progress: number | null | undefined;
+  /** Trouvée en cours de session : aucun bouton n'a le focus, pour qu'une touche Entrée ne lance rien. */
+  inSession?: boolean;
   onInstall: () => void;
   onLater: () => void;
 }) {
@@ -24,7 +26,7 @@ export function UpdateDialog({ update, progress, onInstall, onLater }: {
         </p>
         <footer>
           <button type="button" className="ghost" disabled={busy} onClick={onLater}>{tr("Plus tard")}</button>
-          <button type="button" className="primary" disabled={busy} onClick={onInstall} autoFocus>
+          <button type="button" className="primary" disabled={busy} onClick={onInstall} autoFocus={!inSession}>
             <Download size={14} />{" "}
             {busy
               ? tr("Téléchargement") + (progress !== null ? ` ${progress} %` : "…")

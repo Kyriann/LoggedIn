@@ -61,7 +61,7 @@ Une alternative gratuite et open source à mRemoteNG, Royal TS, MobaXterm ou Rem
 **Confort**
 - **Visite guidée** au premier lancement, relançable depuis les paramètres.
 - Thème sombre ou clair, interface en **français ou anglais**.
-- **Mises à jour automatiques** signées.
+- **Mises à jour automatiques** signées, recherchées au démarrage puis à intervalle réglable pendant l'utilisation.
 
 ### Captures d'écran
 
@@ -151,7 +151,7 @@ A free and open-source alternative to mRemoteNG, Royal TS, MobaXterm or Remote D
 **Comfort**
 - **Guided tour** on first launch, can be replayed from the settings.
 - Dark or light theme, UI in **English or French**.
-- Signed **automatic updates**.
+- Signed **automatic updates**, checked on startup and then at an adjustable interval while in use.
 
 ### Screenshots
 
