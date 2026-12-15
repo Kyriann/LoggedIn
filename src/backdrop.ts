@@ -8,7 +8,8 @@ if (typeof window !== "undefined") window.addEventListener("focus", () => (focus
 const ACTIVATION_MS = 400;
 
 /**
- * Fermeture d'une fenêtre de dialogue par un clic sur le fond, sans perte de saisie :
+ * Fermeture par un clic sur le fond (palette de connexion rapide seulement ; les fenêtres de
+ * dialogue ne se ferment plus au clic sur le fond, voir Modal.tsx) :
  * - le clic qui ramène LoggedIn au premier plan (retour depuis une autre application) ne ferme rien ;
  * - il faut appuyer ET relâcher sur le fond (une sélection de texte qui déborde ne ferme rien) ;
  * - dès que l'utilisateur a saisi quelque chose, le fond ne ferme plus : bouton Fermer, Annuler ou Échap.
