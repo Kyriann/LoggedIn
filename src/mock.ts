@@ -52,6 +52,21 @@ const guard = () => {
   if (!unlocked) throw "Le coffre est verrouillé.";
 };
 
+let rdpFrame: ((d: ArrayBuffer) => void) | undefined;
+/** Image de démonstration d'un bureau distant (dégradé), au format de drawFrame. */
+function mockDesktop(w: number, h: number) {
+  const buf = new ArrayBuffer(14 + w * h * 4);
+  const v = new DataView(buf);
+  [w, h, 1, 0, 0, w, h].forEach((n, i) => v.setUint16(i * 2, n, true));
+  const px = new Uint8Array(buf, 14);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      px[i] = 0; px[i + 1] = 90 + (y * 40) / h; px[i + 2] = 160 + (x * 40) / w; px[i + 3] = 255;
+    }
+  return buf;
+}
+
 export const mock = {
   status: (): Promise<VaultStatus> => delay({ exists, unlocked }),
   async create(password: string) {
@@ -281,17 +296,14 @@ export const mock = {
     await delay(null);
     const w = Math.max(640, Math.floor(width / 4) * 4), h = Math.max(480, height);
     onEvent({ type: "connected", width: w, height: h });
-    const buf = new ArrayBuffer(14 + w * h * 4);
-    const v = new DataView(buf);
-    [w, h, 1, 0, 0, w, h].forEach((n, i) => v.setUint16(i * 2, n, true));
-    const px = new Uint8Array(buf, 14);
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        const i = (y * w + x) * 4;
-        px[i] = 0; px[i + 1] = 90 + (y * 40) / h; px[i + 2] = 160 + (x * 40) / w; px[i + 3] = 255;
-      }
-    onFrame(buf);
+    rdpFrame = onFrame;
+    onFrame(mockDesktop(w, h));
     return "mock-rdp";
+  },
+  /** Démo : le bureau suit la taille de l'onglet, comme un serveur qui redimensionne. */
+  rdpResize(width: number, height: number) {
+    rdpFrame?.(mockDesktop(Math.max(200, width & ~1), Math.max(200, height)));
+    return Promise.resolve();
   },
   helloStatus: () => {
     const portable = new URLSearchParams(location.search).has("portable");
