@@ -1,6 +1,6 @@
 import { AppWindow, Camera, Code, Columns2, FolderOpen, Radar, RadioTower, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { clampTreeWidth, loadTreeWidth, storeTreeWidth } from "./treeWidth";
+import { clampPanel, INFO_PANEL, loadPanelWidth, storePanelWidth, TREE_PANEL } from "./panelWidth";
 import { api, errorMessage, loadSettings, storeSettings } from "./api";
 import type { Connection, Folder, Settings, VaultStatus } from "./types";
 import { Sidebar } from "./components/Sidebar";
@@ -64,21 +64,27 @@ export default function App() {
   /** Arbre des connexions (barre de gauche) affiché ou masqué, mémorisé entre deux lancements. */
   const [showTree, setShowTree] = useState(() => localStorage.getItem(TREE_KEY) !== "0");
   useEffect(() => localStorage.setItem(TREE_KEY, showTree ? "1" : "0"), [showTree]);
-  /** Largeur de l'arbre (glisser son bord droit), mémorisée entre deux lancements. */
-  const [treeWidth, setTreeWidth] = useState(loadTreeWidth);
+  /** Largeur de l'arbre et de la fiche (glisser leur bord), mémorisées entre deux lancements. */
+  const [treeWidth, setTreeWidth] = useState(() => loadPanelWidth(TREE_PANEL));
+  const [infoWidth, setInfoWidth] = useState(() => loadPanelWidth(INFO_PANEL));
   useEffect(() => {
-    const t = setTimeout(() => storeTreeWidth(treeWidth), 200);
+    const t = setTimeout(() => storePanelWidth(TREE_PANEL, treeWidth), 200);
     return () => clearTimeout(t);
   }, [treeWidth]);
-  // Fenêtre réduite : l'arbre ne dépasse pas la moitié de la largeur, sans oublier
-  // la largeur choisie (elle revient quand la fenêtre est agrandie).
+  useEffect(() => {
+    const t = setTimeout(() => storePanelWidth(INFO_PANEL, infoWidth), 200);
+    return () => clearTimeout(t);
+  }, [infoWidth]);
+  // Fenêtre réduite : les panneaux ne dépassent pas leur part de la largeur, sans
+  // oublier la largeur choisie (elle revient quand la fenêtre est agrandie).
   const [viewport, setViewport] = useState(() => window.innerWidth);
   useEffect(() => {
     const fit = () => setViewport(window.innerWidth);
     window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
   }, []);
-  const shownTreeWidth = clampTreeWidth(treeWidth, viewport);
+  const shownTreeWidth = clampPanel(TREE_PANEL, treeWidth, viewport);
+  const shownInfoWidth = clampPanel(INFO_PANEL, infoWidth, viewport);
   /** Demandes de connexion par onglet (double-clic, connexion rapide). */
   const [snippetsVersion, setSnippetsVersion] = useState(0);
   const [availability, setAvailability] = useState<Record<string, number | null>>({});
@@ -687,6 +693,8 @@ export default function App() {
             {infoConn && showInfo && (
               <InfoPanel
                 connection={infoConn}
+                width={shownInfoWidth}
+                onResize={setInfoWidth}
                 folderName={infoFolder && folderPath(folders, infoFolder.id)}
                 onConnect={tabIds.includes(infoConn.id) ? undefined : () => connect(infoConn)}
                 onEdit={() => setDialog({ kind: "connection", connection: infoConn, folderId: infoFolder?.id })}

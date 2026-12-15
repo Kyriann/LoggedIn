@@ -6,6 +6,8 @@ import { tr } from "../i18n";
 import { webUrl } from "./WebConsole";
 import { protocolLabel } from "./ProtocolBadge";
 import { useRdpControls } from "../rdpControls";
+import { INFO_PANEL } from "../panelWidth";
+import { PanelResizer } from "./PanelResizer";
 
 interface Props {
   connection: Connection;
@@ -15,9 +17,12 @@ interface Props {
   onConnect?: () => void;
   onDelete: () => void;
   onForgetFingerprint: () => void;
+  /** Largeur du panneau en pixels (réglable en glissant son bord gauche). */
+  width?: number;
+  onResize?: (width: number) => void;
 }
 
-export function InfoPanel({ connection, folderName, onEdit, onConnect, onDelete, onForgetFingerprint }: Props) {
+export function InfoPanel({ connection, folderName, onEdit, onConnect, onDelete, onForgetFingerprint, width, onResize }: Props) {
   const [confirming, setConfirming] = useState(false);
   const rdp = useRdpControls(connection.id);
   const [extError, setExtError] = useState<string>();
@@ -68,64 +73,75 @@ export function InfoPanel({ connection, folderName, onEdit, onConnect, onDelete,
     [tr("Dossier"), folderName ?? "—"],
   ];
   return (
-    <aside className="info" data-tour="info">
-      <h3>{connection.name}</h3>
-      <p className="muted">{connection.description || tr("Pas de description")}</p>
-      {rows.map(([k, v]) => (
-        <div className="kv" key={k}>
-          <span>{k}</span>
-          <span>{v}</span>
-        </div>
-      ))}
-      {(connection.protocol === "ssh" || connection.protocol === "rdp") && (
-        <div className="fingerprint">
-          <span className="muted">{connection.protocol === "rdp" ? tr("Empreinte du certificat") : tr("Empreinte du serveur")}</span>
-          {connection.fingerprint ? (
-            <>
-              <code>{connection.fingerprint}</code>
-              <button className="link" onClick={onForgetFingerprint}>{tr("Oublier (serveur réinstallé)")}</button>
-            </>
-          ) : (
-            <span className="muted small">{tr("Sera mémorisée à la première connexion.")}</span>
-          )}
-        </div>
+    <div className="info-wrap" style={width ? { width } : undefined}>
+      {onResize && (
+        <PanelResizer
+          panel={INFO_PANEL}
+          edge="left"
+          width={width ?? INFO_PANEL.def}
+          onResize={onResize}
+          label={tr("Largeur de la fiche de connexion")}
+        />
       )}
-      {connection.protocol === "ssh" && connection.hasPrivateKey && (
-        <button className="link pubkey" onClick={copyPublicKey}>
-          {pubKey ? <><Check size={12} /> {pubKey}</> : <><Copy size={12} /> {tr("Copier la clé publique")}</>}
-        </button>
-      )}
-      {connection.mac && (
-        <button className="link pubkey" onClick={wake}>
-          {woke ? <><Check size={12} /> {woke}</> : <><Power size={12} /> {tr("Réveiller (Wake-on-LAN)")}</>}
-        </button>
-      )}
-      {onConnect && (
-        <button className="primary info-connect" onClick={onConnect}><Play size={14} /> {tr("Se connecter")}</button>
-      )}
-      {connection.protocol === "rdp" && (
-        <div className="actions stack">
-          {rdp && (
-            <button className="secondary" title={tr("Envoyer Ctrl+Alt+Suppr au serveur")} onClick={rdp.ctrlAltDel}>
-              <Keyboard size={14} /> {tr("Ctrl+Alt+Suppr")}
-            </button>
-          )}
-          <button className="secondary" title={tr("Ouvrir dans le client Bureau à distance de Windows")} onClick={openExternal}>
-            <ExternalLink size={14} /> {tr("Client Windows")}
+      <aside className="info" data-tour="info">
+        <h3>{connection.name}</h3>
+        <p className="muted">{connection.description || tr("Pas de description")}</p>
+        {rows.map(([k, v]) => (
+          <div className="kv" key={k}>
+            <span>{k}</span>
+            <span>{v}</span>
+          </div>
+        ))}
+        {(connection.protocol === "ssh" || connection.protocol === "rdp") && (
+          <div className="fingerprint">
+            <span className="muted">{connection.protocol === "rdp" ? tr("Empreinte du certificat") : tr("Empreinte du serveur")}</span>
+            {connection.fingerprint ? (
+              <>
+                <code>{connection.fingerprint}</code>
+                <button className="link" onClick={onForgetFingerprint}>{tr("Oublier (serveur réinstallé)")}</button>
+              </>
+            ) : (
+              <span className="muted small">{tr("Sera mémorisée à la première connexion.")}</span>
+            )}
+          </div>
+        )}
+        {connection.protocol === "ssh" && connection.hasPrivateKey && (
+          <button className="link pubkey" onClick={copyPublicKey}>
+            {pubKey ? <><Check size={12} /> {pubKey}</> : <><Copy size={12} /> {tr("Copier la clé publique")}</>}
           </button>
-          {extError && <p className="error">{extError}</p>}
+        )}
+        {connection.mac && (
+          <button className="link pubkey" onClick={wake}>
+            {woke ? <><Check size={12} /> {woke}</> : <><Power size={12} /> {tr("Réveiller (Wake-on-LAN)")}</>}
+          </button>
+        )}
+        {onConnect && (
+          <button className="primary info-connect" onClick={onConnect}><Play size={14} /> {tr("Se connecter")}</button>
+        )}
+        {connection.protocol === "rdp" && (
+          <div className="actions stack">
+            {rdp && (
+              <button className="secondary" title={tr("Envoyer Ctrl+Alt+Suppr au serveur")} onClick={rdp.ctrlAltDel}>
+                <Keyboard size={14} /> {tr("Ctrl+Alt+Suppr")}
+              </button>
+            )}
+            <button className="secondary" title={tr("Ouvrir dans le client Bureau à distance de Windows")} onClick={openExternal}>
+              <ExternalLink size={14} /> {tr("Client Windows")}
+            </button>
+            {extError && <p className="error">{extError}</p>}
+          </div>
+        )}
+        <div className="actions">
+          <button className="secondary" onClick={onEdit}><Pencil size={14} /> {tr("Modifier")}</button>
+          <button
+            className={confirming ? "danger" : "secondary"}
+            onClick={() => (confirming ? onDelete() : setConfirming(true))}
+            onMouseLeave={() => setConfirming(false)}
+          >
+            {confirming ? tr("Confirmer ?") : <><Trash2 size={14} /> {tr("Supprimer")}</>}
+          </button>
         </div>
-      )}
-      <div className="actions">
-        <button className="secondary" onClick={onEdit}><Pencil size={14} /> {tr("Modifier")}</button>
-        <button
-          className={confirming ? "danger" : "secondary"}
-          onClick={() => (confirming ? onDelete() : setConfirming(true))}
-          onMouseLeave={() => setConfirming(false)}
-        >
-          {confirming ? tr("Confirmer ?") : <><Trash2 size={14} /> {tr("Supprimer")}</>}
-        </button>
-      </div>
-    </aside>
+      </aside>
+    </div>
   );
 }
