@@ -47,15 +47,12 @@ Relecture du code Rust et de l'interface, `cargo audit`, `npm audit`, recherche 
 - Les mots de passe ne transitent jamais vers l'interface ; les exports en clair sont optionnels et signalés par un avertissement.
 
 **Risques connus (acceptés)**
-- `rsa 0.10.0-rc.18` (RUSTSEC-2023-0071, attaque Marvin par mesure de temps) : utilisé par IronRDP pour NLA, sans version corrigée disponible ; exploitation à distance très difficile dans ce contexte.
-- `russh 0.64.1` (RUSTSEC-2026-0495) : concerne le serveur d'agent SSH, que LoggedIn n'utilise pas.
 - `heapless 0.7` (avis « unsound ») : dépendance indirecte d'IronRDP (cartes à puce), chemins de code non utilisés.
 - Première connexion SSH/RDP en confiance (TOFU), comme OpenSSH.
 - L'exe n'est pas signé (SmartScreen affiche un avertissement).
 
 **Recommandations**
 - Épingler les actions GitHub tierces sur un SHA de commit.
-- Mettre à jour IronRDP et russh dès que leurs versions compatibles sortent.
 
 ---
 
@@ -102,12 +99,9 @@ Review of the Rust core and UI, `cargo audit`, `npm audit`, secret scan of the w
 - Passwords never reach the UI; clear-text exports are opt-in with a warning.
 
 **Known, accepted risks**
-- `rsa 0.10.0-rc.18` (RUSTSEC-2023-0071, Marvin timing attack): used by IronRDP for NLA, no fixed version available; very hard to exploit remotely here.
-- `russh 0.64.1` (RUSTSEC-2026-0495): affects the SSH agent server, not used by LoggedIn.
 - `heapless 0.7` (unsound advisories): indirect IronRDP dependency (smart cards), unused code paths.
 - Trust on first use for SSH/RDP, like OpenSSH.
 - The .exe is not code-signed (SmartScreen shows a warning).
 
 **Recommendations**
 - Pin third-party GitHub Actions to a commit SHA.
-- Upgrade IronRDP and russh as soon as compatible releases ship.
