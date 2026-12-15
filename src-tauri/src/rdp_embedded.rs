@@ -221,6 +221,7 @@ fn config(p: &RdpParams) -> Result<ironrdp_connector::Config, String> {
             lossy_compression: true,
             color_depth: 32,
             codecs: client_codecs_capabilities(&[]).map_err(|e| err("Codecs", e))?,
+            drawing_orders: false,
         }),
         dig_product_id: String::new(),
         client_dir: "C:\\Windows\\System32\\mstscax.dll".into(),
@@ -233,7 +234,13 @@ fn config(p: &RdpParams) -> Result<ironrdp_connector::Config, String> {
         request_data: None,
         // Ouvre la session directement avec les identifiants du coffre.
         autologon: true,
+        #[allow(deprecated)] // champ encore obligatoire, remplacé par audio_playback_mode
         enable_audio_playback: p.audio,
+        audio_playback_mode: Some(if p.audio {
+            ironrdp_connector::AudioPlaybackMode::Client
+        } else {
+            ironrdp_connector::AudioPlaybackMode::Disabled
+        }),
         enable_audio_capture: false,
         // Comme mRemoteNG : sans fond d'écran (sauf réglage) ni animations, moins d'images
         // à transmettre (une sélection, un déplacement de fenêtre restent fluides).
@@ -251,6 +258,8 @@ fn config(p: &RdpParams) -> Result<ironrdp_connector::Config, String> {
         pointer_software_rendering: false,
         multitransport_flags: None,
         support_dyn_vc_gfx_protocol: false,
+        // Version annoncée jusqu'ici par IronRDP (comportement inchangé).
+        rdp_version: ironrdp_pdu::gcc::RdpVersion::V5_PLUS,
     })
 }
 
@@ -339,7 +348,7 @@ async fn kerberos_for(username: &str) -> Option<ironrdp_connector::credssp::Kerb
         .ok()
         .flatten()?;
     let computer = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "LoggedIn".into());
-    ironrdp_connector::credssp::KerberosConfig::new(None, computer).ok()
+    ironrdp_connector::credssp::KerberosConfig::new_with_kdc_url(None, computer).ok()
 }
 
 /// Connexion avec Kerberos quand c'est possible, puis NTLM si Kerberos échoue
