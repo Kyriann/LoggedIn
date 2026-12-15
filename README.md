@@ -40,7 +40,7 @@ Une alternative gratuite et open source à mRemoteNG, Royal TS, MobaXterm ou Rem
 
 **Connexions**
 - **SSH** avec terminal intégré, **SFTP** à côté du terminal, tunnels, rebond par un bastion, agent SSH (Pageant, OpenSSH) et génération de clés.
-- **RDP dans l'onglet** : copier-coller de texte, d'images et de fichiers, son du serveur, curseurs de la machine distante (redimensionnement, texte…), résolution adaptée à la fenêtre, Kerberos pour les comptes de domaine. Le client Windows (mstsc) reste disponible.
+- **RDP dans l'onglet** : copier-coller de texte, d'images et de fichiers, son du serveur, curseurs de la machine distante (redimensionnement, texte…), résolution adaptée à la fenêtre, raccourcis clavier transmis à la machine distante (touche Windows, Ctrl+clic, Maj+clic, pavé numérique…), Kerberos pour les comptes de domaine. Le client Windows (mstsc) reste disponible.
 - **VNC**, **consoles web** (iLO, iDRAC, routeurs, NAS…), **Telnet** et **port série**.
 - **Snippets** (commandes courantes fournies) et **saisie simultanée** dans plusieurs terminaux.
 - **Onglets** glissables et détachables, **vue partagée** de deux sessions.
@@ -131,7 +131,7 @@ A free and open-source alternative to mRemoteNG, Royal TS, MobaXterm or Remote D
 
 **Connections**
 - **SSH** with a built-in terminal, **SFTP** next to the terminal, tunnels, jump hosts, SSH agent (Pageant, OpenSSH) and key generation.
-- **RDP inside the tab**: copy-paste of text, images and files, server sound, the remote machine's mouse cursors (resize, text…), resolution that fits the window, Kerberos for domain accounts. The Windows client (mstsc) is still available.
+- **RDP inside the tab**: copy-paste of text, images and files, server sound, the remote machine's mouse cursors (resize, text…), resolution that fits the window, keyboard shortcuts passed to the remote machine (Windows key, Ctrl+click, Shift+click, numeric keypad…), Kerberos for domain accounts. The Windows client (mstsc) is still available.
 - **VNC**, **web consoles** (iLO, iDRAC, routers, NAS…), **Telnet** and **serial port**.
 - **Snippets** (common commands included) and **simultaneous input** to several terminals.
 - Draggable, detachable **tabs**, **split view** of two sessions.

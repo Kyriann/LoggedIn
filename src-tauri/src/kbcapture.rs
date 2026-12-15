@@ -6,7 +6,10 @@
 //! de même : un clic dans une session donne le focus clavier à une fenêtre native invisible,
 //! enfant de la fenêtre de LoggedIn. Elle envoie les touches (codes physiques, comme mstsc)
 //! à la session, et le crochet de la touche Windows refonctionne. Un clic ailleurs dans la
-//! page lui reprend le focus : les touches appuyées sont alors relâchées sur le serveur.
+//! page lui reprend le focus : les touches appuyées sont alors relâchées sur le serveur,
+//! après un court délai. Un clic dans la session passe d'abord par la page (qui prend le
+//! focus un instant) : si la session reprend le clavier pendant ce délai, Ctrl, Maj ou Alt
+//! maintenus restent appuyés sur le serveur, et Ctrl+clic ou Maj+clic marchent.
 //! Rien n'est journalisé des touches, sauf la touche Windows (oui ou non).
 
 #[cfg(windows)]
@@ -29,7 +32,7 @@ pub fn reset(app: &tauri::AppHandle, only: Option<tokio::sync::mpsc::UnboundedSe
 #[cfg(windows)]
 mod imp {
     use std::cell::RefCell;
-    use std::collections::HashSet;
+    use std::collections::HashMap;
     use std::time::{Duration, Instant};
 
     use tauri::Emitter;
@@ -37,12 +40,12 @@ mod imp {
     use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, SendInput,
-        SetFocus, VIRTUAL_KEY,
+        GetAsyncKeyState, GetFocus, GetKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
+        KEYEVENTF_KEYUP, SendInput, SetFocus, VIRTUAL_KEY,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DLGC_WANTALLKEYS, DefWindowProcW, DestroyWindow, GetMessageExtraInfo, GetParent, IsWindow, RegisterClassW, WINDOW_EX_STYLE,
-        WM_CHAR, WM_DEADCHAR, WM_GETDLGCODE, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_NCDESTROY, WM_SETFOCUS,
+        CreateWindowExW, DLGC_WANTALLKEYS, DefWindowProcW, DestroyWindow, GetMessageExtraInfo, GetParent, IsWindow, KillTimer, RegisterClassW,
+        SetTimer, WINDOW_EX_STYLE, WM_CHAR, WM_DEADCHAR, WM_GETDLGCODE, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_NCDESTROY, WM_SETFOCUS, WM_TIMER,
         WM_SYSCHAR, WM_SYSDEADCHAR, WM_SYSKEYDOWN, WM_SYSKEYUP, WNDCLASSW, WS_CHILD, WS_VISIBLE,
     };
     use windows::core::w;
@@ -51,6 +54,12 @@ mod imp {
 
     const VK_LWIN: usize = 0x5B;
     const VK_RWIN: usize = 0x5C;
+    const VK_PAUSE: usize = 0x13;
+    const VK_NUMLOCK: usize = 0x90;
+    /// Minuteur du relâchement différé des touches quand la session perd le focus.
+    const RELEASE_TIMER: usize = 1;
+    /// Délai laissé à un clic dans la session pour lui rendre le clavier.
+    const RELEASE_DELAY_MS: u32 = 400;
     /// Marque nos propres frappes injectées, pour ne pas les renvoyer à la session.
     const MARK: usize = 0x4C47_4B42;
 
@@ -78,8 +87,11 @@ mod imp {
         hwnd: HWND,
         /// Session qui reçoit le clavier.
         tx: Option<UnboundedSender<Command>>,
-        /// Touches appuyées, à relâcher sur le serveur si le focus part.
-        down: HashSet<u16>,
+        /// Touches appuyées (code envoyé → touche virtuelle), à relâcher sur le serveur si
+        /// le focus part.
+        down: HashMap<u16, u16>,
+        /// Verr. Num, Verr. Maj, Arrêt défil envoyés en dernier à la session.
+        locks: Option<(bool, bool, bool)>,
         /// Pour signaler l'activité au clavier (verrouillage automatique du coffre).
         app: tauri::AppHandle,
         last_activity: Option<Instant>,
@@ -101,12 +113,19 @@ mod imp {
                 .is_some_and(|s| unsafe { IsWindow(Some(s.hwnd)).as_bool() && GetParent(s.hwnd).is_ok_and(|p| p == parent) });
             if !reusable {
                 let hwnd = create(parent)?;
-                *state = Some(State { hwnd, tx: None, down: HashSet::new(), app, last_activity: None });
+                *state = Some(State { hwnd, tx: None, down: HashMap::new(), locks: None, app, last_activity: None });
             }
             let s = state.as_mut()?;
+            // SAFETY: fenêtre de ce fil (relâchement différé annulé : la session reprend la main).
+            unsafe {
+                let _ = KillTimer(Some(s.hwnd), RELEASE_TIMER);
+            }
             if !s.tx.as_ref().is_some_and(|t| t.same_channel(&tx)) {
                 release_keys(s);
                 s.tx = Some(tx);
+                s.locks = None;
+            } else {
+                release_lifted(s);
             }
             Some(s.hwnd)
         });
@@ -193,16 +212,57 @@ mod imp {
         if let Some(tx) = &s.tx
             && !s.down.is_empty()
         {
-            let ops = s.down.drain().map(|code| InputOp::Key { code, down: false }).collect();
+            let ops = s.down.drain().map(|(code, _)| InputOp::Key { code, down: false }).collect();
             let _ = tx.send(Command::Input(ops));
         }
         s.down.clear();
     }
 
+    /// Touche physiquement enfoncée (état réel, quel que soit le focus).
+    fn held(vk: u16) -> bool {
+        // SAFETY: simple lecture de l'état du clavier.
+        unsafe { GetAsyncKeyState(vk as i32) as u16 & 0x8000 != 0 }
+    }
+
+    /// Retour du clavier à la même session : relâche sur le serveur seulement les touches
+    /// lâchées pendant que la page avait le focus ; les autres restent appuyées.
+    fn release_lifted(s: &mut State) {
+        let lifted: Vec<u16> = s.down.iter().filter(|(_, vk)| !held(**vk)).map(|(code, _)| *code).collect();
+        if lifted.is_empty() {
+            return;
+        }
+        for code in &lifted {
+            s.down.remove(code);
+        }
+        if let Some(tx) = &s.tx {
+            let _ = tx.send(Command::Input(lifted.into_iter().map(|code| InputOp::Key { code, down: false }).collect()));
+        }
+    }
+
+    /// Envoie au serveur l'état des verrous du PC (Verr. Num pour le pavé numérique) s'il a
+    /// changé depuis le dernier envoi.
+    fn sync_locks(s: &mut State) {
+        // SAFETY: simples lectures de l'état du clavier (bit de bascule).
+        let on = |vk: i32| unsafe { GetKeyState(vk) } & 1 != 0;
+        let now = (on(0x90), on(0x14), on(0x91));
+        if s.locks == Some(now) {
+            return;
+        }
+        if let Some(tx) = &s.tx
+            && tx.send(Command::Input(vec![InputOp::Locks { num: now.0, caps: now.1, scroll: now.2 }])).is_ok()
+        {
+            s.locks = Some(now);
+        }
+    }
+
     unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         match msg {
             WM_SETFOCUS => {
-                let tx = STATE.with_borrow(|s| s.as_ref().and_then(|s| s.tx.clone()));
+                let tx = STATE.with_borrow_mut(|s| {
+                    let s = s.as_mut()?;
+                    sync_locks(s);
+                    s.tx.clone()
+                });
                 if tx.is_some() {
                     crate::keyhook::set_target(tx);
                     log::info!("Clavier RDP : session au premier plan, touche Windows réservée à la session.");
@@ -211,14 +271,33 @@ mod imp {
             }
             WM_KILLFOCUS => {
                 STATE.with_borrow_mut(|s| {
-                    if let Some(s) = s.as_mut() {
-                        release_keys(s);
-                        if let Some(tx) = &s.tx {
-                            crate::keyhook::release(tx);
-                        }
+                    if let Some(s) = s.as_mut()
+                        && let Some(tx) = &s.tx
+                    {
+                        crate::keyhook::release(tx);
                     }
                 });
+                // Les touches appuyées sont relâchées sur le serveur un peu plus tard, si la
+                // session n'a pas repris le clavier (un clic dans la session passe d'abord par
+                // la page : relâcher tout de suite casserait Ctrl+clic et Maj+clic).
+                // SAFETY: fenêtre de ce fil.
+                unsafe { SetTimer(Some(hwnd), RELEASE_TIMER, RELEASE_DELAY_MS, None) };
                 log::info!("Clavier RDP : session en arrière-plan, touche Windows rendue au PC{}.", crate::keyhook::focus_report());
+                LRESULT(0)
+            }
+            WM_TIMER if wparam.0 == RELEASE_TIMER => {
+                // SAFETY: fenêtre de ce fil.
+                unsafe {
+                    let _ = KillTimer(Some(hwnd), RELEASE_TIMER);
+                }
+                // SAFETY: lecture du focus clavier.
+                if unsafe { GetFocus() } != hwnd {
+                    STATE.with_borrow_mut(|s| {
+                        if let Some(s) = s.as_mut() {
+                            release_keys(s);
+                        }
+                    });
+                }
                 LRESULT(0)
             }
             // Toutes les touches vont à la session, y compris Tab, Échap et les flèches.
@@ -234,7 +313,23 @@ mod imp {
                 // Code physique (scancode) et bit « touche étendue » fournis par Windows.
                 let scan = ((lparam.0 >> 16) & 0xFF) as u16;
                 let extended = (lparam.0 >> 24) & 1 == 1;
-                let code = if extended { 0xE000 | scan } else { scan };
+                let code = match wparam.0 {
+                    // Windows marque Verr. Num comme touche étendue, mais son code RDP est 45
+                    // simple (sinon le serveur ne bascule pas le pavé numérique).
+                    VK_NUMLOCK => 0x45,
+                    // Pause partage le code 45 : séquence à part, envoyée à l'appui.
+                    VK_PAUSE => {
+                        if down
+                            && (lparam.0 >> 30) & 1 == 0
+                            && let Some(tx) = STATE.with_borrow(|s| s.as_ref().and_then(|s| s.tx.clone()))
+                        {
+                            let _ = tx.send(Command::Input(vec![InputOp::Pause]));
+                        }
+                        return LRESULT(0);
+                    }
+                    _ if extended => 0xE000 | scan,
+                    _ => scan,
+                };
                 let win_down = (wparam.0 == VK_LWIN || wparam.0 == VK_RWIN) && down;
                 if scan != 0 {
                     STATE.with_borrow_mut(|s| {
@@ -247,7 +342,7 @@ mod imp {
                                     s.last_activity = Some(Instant::now());
                                     let _ = s.app.emit("rdp-activity", ());
                                 }
-                                s.down.insert(code);
+                                s.down.insert(code, wparam.0 as u16);
                             } else {
                                 s.down.remove(&code);
                             }
