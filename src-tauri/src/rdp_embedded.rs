@@ -62,6 +62,14 @@ pub enum InputOp {
     Wheel { vertical: bool, delta: i16 },
     Key { code: u16, down: bool },
     Unicode { ch: char, down: bool },
+    /// État de Ctrl, Maj et Alt au moment d'un clic ou d'un tour de molette : la session
+    /// le reprend avant le clic, pour que Ctrl+clic ou Maj+clic marchent même si le clavier
+    /// était ailleurs (ou a perdu le focus) juste avant.
+    Mods { ctrl: bool, shift: bool, alt: bool },
+    /// Verr. Num, Verr. Maj et Arrêt défil : le serveur prend l'état de ce PC.
+    Locks { num: bool, caps: bool, scroll: bool },
+    /// Touche Pause (séquence spéciale E1 1D 45, sans code de touche simple).
+    Pause,
     ReleaseAll,
 }
 
@@ -1019,12 +1027,91 @@ fn add_dirty(dirty: &mut Vec<InclusiveRectangle>, r: InclusiveRectangle) {
     }
 }
 
-/// Entrées de l'interface converties en événements RDP (avec « tout relâcher »).
+/// Ctrl, Maj et Alt : (scancode gauche, scancode droit, touche virtuelle gauche, droite).
+const MODIFIERS: [(u16, u16, i32, i32); 3] = [(0x1d, 0xe01d, 0xA2, 0xA3), (0x2a, 0x36, 0xA0, 0xA1), (0x38, 0xe038, 0xA4, 0xA5)];
+
+/// Touche physiquement enfoncée sur ce PC (Windows : état réel, quel que soit le focus).
+#[cfg(windows)]
+fn physically_down(vk: i32) -> bool {
+    // SAFETY: simple lecture de l'état du clavier.
+    unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(vk) as u16 & 0x8000 != 0 }
+}
+
+/// Met Ctrl, Maj et Alt du serveur dans l'état voulu (`wanted` : touche gauche, droite).
+fn sync_modifiers(input: &mut Database, wanted: [(bool, bool); 3]) -> Vec<Operation> {
+    let mut ops = Vec::new();
+    for ((left, right, _, _), (want_left, want_right)) in MODIFIERS.into_iter().zip(wanted) {
+        for (code, want) in [(left, want_left), (right, want_right)] {
+            let s = Scancode::from_u16(code);
+            match (want, input.is_key_pressed(s)) {
+                (true, false) => ops.push(Operation::KeyPressed(s)),
+                (false, true) => ops.push(Operation::KeyReleased(s)),
+                _ => {}
+            }
+        }
+    }
+    ops
+}
+
+/// État voulu des modificateurs d'après l'interface (côté gauche si le serveur n'en a aucun
+/// d'appuyé ; sinon on garde le côté déjà appuyé).
+fn wanted_modifiers(input: &Database, ctrl: bool, shift: bool, alt: bool) -> [(bool, bool); 3] {
+    #[cfg(windows)]
+    {
+        // Sous Windows, l'état réel des touches fait foi (gauche et droite distinctes) :
+        // l'état vu par la page peut être en retard d'un changement de focus.
+        let _ = (input, ctrl, shift, alt);
+        MODIFIERS.map(|(_, _, l, r)| (physically_down(l), physically_down(r)))
+    }
+    #[cfg(not(windows))]
+    {
+        let mut i = 0;
+        [ctrl, shift, alt].map(|want| {
+            let (l, r, _, _) = MODIFIERS[i];
+            i += 1;
+            let (pl, pr) = (input.is_key_pressed(Scancode::from_u16(l)), input.is_key_pressed(Scancode::from_u16(r)));
+            if !want {
+                (false, false)
+            } else if pl || pr {
+                (pl, pr)
+            } else {
+                (true, false)
+            }
+        })
+    }
+}
+
+/// Entrées de l'interface converties en événements RDP, dans l'ordre.
 fn input_events(input: &mut Database, ops: Vec<InputOp>, image: &DecodedImage) -> Vec<FastPathInputEvent> {
-    let release = ops.iter().any(|o| matches!(o, InputOp::ReleaseAll));
-    let mut events: Vec<FastPathInputEvent> = input.apply(to_operations(ops, image.width(), image.height())).into_iter().collect();
-    if release {
-        events.extend(input.release_all());
+    use ironrdp_pdu::input::fast_path::KeyboardFlags;
+    let (width, height) = (image.width(), image.height());
+    let mut events: Vec<FastPathInputEvent> = Vec::new();
+    for op in ops {
+        match op {
+            InputOp::ReleaseAll => events.extend(input.release_all()),
+            InputOp::Mods { ctrl, shift, alt } => {
+                let wanted = wanted_modifiers(input, ctrl, shift, alt);
+                let sync = sync_modifiers(input, wanted);
+                events.extend(input.apply(sync));
+            }
+            InputOp::Locks { num, caps, scroll } => events.push(ironrdp_input::synchronize_event(scroll, num, caps, false)),
+            InputOp::Pause => {
+                // Comme mstsc : Ctrl « étendu 1 » puis Verr. Num, appuyés puis relâchés.
+                events.push(FastPathInputEvent::KeyboardEvent(KeyboardFlags::EXTENDED1, 0x1d));
+                events.push(FastPathInputEvent::KeyboardEvent(KeyboardFlags::empty(), 0x45));
+                events.push(FastPathInputEvent::KeyboardEvent(KeyboardFlags::EXTENDED1 | KeyboardFlags::RELEASE, 0x1d));
+                events.push(FastPathInputEvent::KeyboardEvent(KeyboardFlags::RELEASE, 0x45));
+            }
+            // Touche maintenue (répétition) : un simple nouvel appui, comme mstsc. La base
+            // d'IronRDP enverrait relâchement + appui, ce qui casse Maj ou Ctrl maintenus
+            // (et un Alt relâché seul ouvre les menus de Windows).
+            InputOp::Key { code, down: true } if input.is_key_pressed(Scancode::from_u16(code)) => {
+                let (extended, code) = Scancode::from_u16(code).as_u8();
+                let flags = if extended { KeyboardFlags::EXTENDED } else { KeyboardFlags::empty() };
+                events.push(FastPathInputEvent::KeyboardEvent(flags, code));
+            }
+            op => events.extend(input.apply(to_operation(op, width, height))),
+        }
     }
     events
 }
@@ -1051,40 +1138,38 @@ impl Drop for AbortOnDrop {
     }
 }
 
-fn to_operations(ops: Vec<InputOp>, width: u16, height: u16) -> Vec<Operation> {
-    ops.into_iter()
-        .filter_map(|op| match op {
-            InputOp::Move { x, y } => Some(Operation::MouseMove(MousePosition {
-                x: x.min(width.saturating_sub(1)),
-                y: y.min(height.saturating_sub(1)),
-            })),
-            InputOp::Button { button, down } => MouseButton::from_web_button(button).map(|b| {
-                if down {
-                    Operation::MouseButtonPressed(b)
-                } else {
-                    Operation::MouseButtonReleased(b)
-                }
-            }),
-            InputOp::Wheel { vertical, delta } => Some(Operation::WheelRotations(WheelRotations {
-                is_vertical: vertical,
-                rotation_units: delta,
-            })),
-            InputOp::Key { code, down } => {
-                let s = Scancode::from_u16(code);
-                Some(if down {
-                    Operation::KeyPressed(s)
-                } else {
-                    Operation::KeyReleased(s)
-                })
-            }
-            InputOp::Unicode { ch, down } => Some(if down {
-                Operation::UnicodeKeyPressed(ch)
+fn to_operation(op: InputOp, width: u16, height: u16) -> Option<Operation> {
+    match op {
+        InputOp::Move { x, y } => Some(Operation::MouseMove(MousePosition {
+            x: x.min(width.saturating_sub(1)),
+            y: y.min(height.saturating_sub(1)),
+        })),
+        InputOp::Button { button, down } => MouseButton::from_web_button(button).map(|b| {
+            if down {
+                Operation::MouseButtonPressed(b)
             } else {
-                Operation::UnicodeKeyReleased(ch)
-            }),
-            InputOp::ReleaseAll => None,
-        })
-        .collect()
+                Operation::MouseButtonReleased(b)
+            }
+        }),
+        InputOp::Wheel { vertical, delta } => Some(Operation::WheelRotations(WheelRotations {
+            is_vertical: vertical,
+            rotation_units: delta,
+        })),
+        InputOp::Key { code, down } => {
+            let s = Scancode::from_u16(code);
+            Some(if down {
+                Operation::KeyPressed(s)
+            } else {
+                Operation::KeyReleased(s)
+            })
+        }
+        InputOp::Unicode { ch, down } => Some(if down {
+            Operation::UnicodeKeyPressed(ch)
+        } else {
+            Operation::UnicodeKeyReleased(ch)
+        }),
+        InputOp::Mods { .. } | InputOp::Locks { .. } | InputOp::Pause | InputOp::ReleaseAll => None,
+    }
 }
 
 /// Lance la session dans son propre fil d'exécution (les futures d'IronRDP ne sont pas `Send`).
@@ -1581,6 +1666,61 @@ mod tests {
         assert_eq!(m.len(), second + 8 + 4 * 2 * 4);
         // Pixels opaques.
         assert!(m[6 + 8..6 + 8 + 16].chunks(4).all(|p| p[3] == 255));
+    }
+
+    #[test]
+    fn keyboard_events_keep_modifiers_and_locks() {
+        use ironrdp_pdu::input::fast_path::KeyboardFlags as F;
+        let image = DecodedImage::new(ironrdp_graphics::image_processing::PixelFormat::RgbA32, 64, 32);
+        let mut db = Database::new();
+        let key = |code: u16, down: bool| InputOp::Key { code, down };
+        let kb = |e: &FastPathInputEvent| match e {
+            FastPathInputEvent::KeyboardEvent(f, c) => Some((f.bits(), *c)),
+            _ => None,
+        };
+        // Maj maintenue (répétition) : de simples appuis, jamais de relâchement intermédiaire.
+        let ev = input_events(&mut db, vec![key(0x2a, true), key(0x2a, true), key(0x2a, true)], &image);
+        assert_eq!(ev.iter().filter_map(kb).collect::<Vec<_>>(), vec![(0, 0x2a); 3]);
+        // Touche étendue maintenue : le drapeau « étendu » reste.
+        let ev = input_events(&mut db, vec![key(0xe01d, true), key(0xe01d, true)], &image);
+        assert_eq!(ev.iter().filter_map(kb).collect::<Vec<_>>(), vec![(F::EXTENDED.bits(), 0x1d); 2]);
+        let _ = input_events(&mut db, vec![InputOp::ReleaseAll], &image);
+        assert!(!db.is_key_pressed(Scancode::from_u16(0x2a)));
+        // Pause : séquence E1 1D 45.
+        let ev = input_events(&mut db, vec![InputOp::Pause], &image);
+        let e1 = F::EXTENDED1.bits();
+        assert_eq!(ev.iter().filter_map(kb).collect::<Vec<_>>(), vec![(e1, 0x1d), (0, 0x45), (e1 | 1, 0x1d), (1, 0x45)]);
+        // Verrous : un événement de synchronisation.
+        let ev = input_events(&mut db, vec![InputOp::Locks { num: true, caps: false, scroll: false }], &image);
+        assert!(matches!(ev[..], [FastPathInputEvent::SyncEvent(f)] if f.bits() == 2));
+    }
+
+    /// Hors Windows, l'état des modificateurs vient de la page.
+    #[cfg(not(windows))]
+    #[test]
+    fn click_takes_modifier_state() {
+        let image = DecodedImage::new(ironrdp_graphics::image_processing::PixelFormat::RgbA32, 64, 32);
+        let mut db = Database::new();
+        let click = |ctrl, shift| {
+            vec![
+                InputOp::Mods { ctrl, shift, alt: false },
+                InputOp::Button { button: 0, down: true },
+                InputOp::Button { button: 0, down: false },
+            ]
+        };
+        // Ctrl+clic alors que le serveur n'avait pas Ctrl : Ctrl est appuyé avant le clic.
+        let ev = input_events(&mut db, click(true, false), &image);
+        assert!(matches!(ev[0], FastPathInputEvent::KeyboardEvent(f, 0x1d) if f.is_empty()));
+        assert!(matches!(ev[1], FastPathInputEvent::MouseEvent(_)));
+        // Ctrl droit déjà appuyé : on le garde, pas de Ctrl gauche en plus.
+        let _ = input_events(&mut db, vec![InputOp::ReleaseAll, InputOp::Key { code: 0xe01d, down: true }], &image);
+        let ev = input_events(&mut db, click(true, true), &image);
+        assert!(matches!(ev[0], FastPathInputEvent::KeyboardEvent(f, 0x2a) if f.is_empty()), "seul Maj est ajouté");
+        assert!(db.is_key_pressed(Scancode::from_u16(0xe01d)));
+        // Clic sans modificateur : Ctrl et Maj sont relâchés avant.
+        let ev = input_events(&mut db, click(false, false), &image);
+        assert_eq!(ev.iter().filter(|e| matches!(e, FastPathInputEvent::KeyboardEvent(..))).count(), 2);
+        assert!(!db.is_key_pressed(Scancode::from_u16(0xe01d)) && !db.is_key_pressed(Scancode::from_u16(0x2a)));
     }
 
     /// Nécessite un serveur xrdp local : `cargo test -- --ignored rdp_live`

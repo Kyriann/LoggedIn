@@ -244,6 +244,11 @@ export type RdpInputOp =
   | { t: "button"; button: number; down: boolean }
   | { t: "wheel"; vertical: boolean; delta: number }
   | { t: "key"; code: number; down: boolean }
+  /** État de Ctrl, Maj et Alt au moment d'un clic (Ctrl+clic, Maj+clic…). */
+  | { t: "mods"; ctrl: boolean; shift: boolean; alt: boolean }
+  /** Verr. Num, Verr. Maj et Arrêt défil de ce PC (pavé numérique). */
+  | { t: "locks"; num: boolean; caps: boolean; scroll: boolean }
+  | { t: "pause" }
   | { t: "unicode"; ch: string; down: boolean }
   | { t: "releaseAll" };
 

@@ -237,23 +237,36 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
       if (wait <= 0) flushMove();
       else moveTimer ??= setTimeout(flushMove, wait);
     };
+    // Ctrl, Maj et Alt tels qu'au moment du clic : la session les reprend avant le clic
+    // (Ctrl+clic, Maj+clic), même si le clavier était ailleurs juste avant.
+    const mods = (e: MouseEvent): RdpInputOp => ({ t: "mods", ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey });
+    // Hors Windows natif : Verr. Num (pavé numérique), Verr. Maj et Arrêt défil suivent ce PC.
+    let locks = "";
+    const syncLocks = (e: MouseEvent | KeyboardEvent): RdpInputOp[] => {
+      if (native) return [];
+      const l = { num: e.getModifierState("NumLock"), caps: e.getModifierState("CapsLock"), scroll: e.getModifierState("ScrollLock") };
+      const k = `${l.num}${l.caps}${l.scroll}`;
+      if (k === locks) return [];
+      locks = k;
+      return [{ t: "locks", ...l }];
+    };
     const down = (e: MouseEvent) => {
       pendingMove = undefined;
       grab();
       e.preventDefault();
-      send([{ t: "move", ...pos(e) }, { t: "button", button: e.button, down: true }]);
+      send([...syncLocks(e), mods(e), { t: "move", ...pos(e) }, { t: "button", button: e.button, down: true }]);
     };
     const up = (e: MouseEvent) => {
       pendingMove = undefined;
       e.preventDefault();
-      send([{ t: "move", ...pos(e) }, { t: "button", button: e.button, down: false }]);
+      send([mods(e), { t: "move", ...pos(e) }, { t: "button", button: e.button, down: false }]);
     };
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       const vertical = Math.abs(e.deltaY) >= Math.abs(e.deltaX);
       const d = vertical ? -e.deltaY : e.deltaX;
       const units = Math.max(-255, Math.min(255, Math.round(d * (e.deltaMode === 1 ? 40 : 1.2))));
-      if (units) send([{ t: "wheel", vertical, delta: units }]);
+      if (units) send([mods(e), { t: "wheel", vertical, delta: units }]);
     };
     const key = (down: boolean) => (e: KeyboardEvent) => {
       const code = SCANCODES[e.code];
@@ -261,8 +274,12 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
       e.stopPropagation();
       // Touche Windows : empêche le menu Démarrer du PC de s'ouvrir au relâchement.
       if (down && !e.repeat && (e.code === "MetaLeft" || e.code === "MetaRight")) api.rdpWinMask().catch(() => {});
-      if (code !== undefined) send([{ t: "key", code, down }]);
-      else if (e.key.length === 1) send([{ t: "unicode", ch: e.key, down }]);
+      // Verrous lus avant la touche (sauf si c'est le verrou lui-même, que le serveur bascule).
+      const pre = ["NumLock", "CapsLock", "ScrollLock"].includes(e.code) ? [] : syncLocks(e);
+      if (e.code === "Pause") {
+        if (down && !e.repeat) send([{ t: "pause" }]);
+      } else if (code !== undefined) send([...pre, { t: "key", code, down }]);
+      else if (e.key.length === 1) send([...pre, { t: "unicode", ch: e.key, down }]);
     };
     const keydown = key(true);
     const keyup = key(false);
