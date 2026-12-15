@@ -32,7 +32,7 @@ base64 = "0.23.1"
 png = "0.18"
 tauri-plugin-dialog = "2"
 csv = "1.4.0"
-russh = { version = "0.66.1", default-features = false, features = ["ring", "flate2", "rsa"] }
+russh = { version = "0.66.1", default-features = false, features = ["ring", "flate2", "key-rsa", "key-encryption", "key-ecdsa", "kex-ecdh", "kex-dh", "cipher-aes-ctr", "cipher-aes-gcm", "hash-sha1"] }
 tokio = { version = "1.54.1", features = ["full"] }
 tokio-tungstenite = "0.30.0"
 futures-util = "0.3.34"
