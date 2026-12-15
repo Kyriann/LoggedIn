@@ -3,6 +3,13 @@
 Chaque version publiée reprend sa section ci-dessous comme notes de version (page Releases et fenêtre de mise à jour).
 Each published version uses its section below as release notes (Releases page and update window).
 
+## 0.7.14
+
+- Arbre des connexions et fiche de droite : leur largeur se règle en glissant leur bord, et elle est mémorisée. Les noms longs s'affichent en entier au survol.
+- Bureau à distance : la résolution suit la taille de l'onglet aussi à l'ouverture d'une fenêtre agrandie ou en passant en plein écran pendant la connexion (plus de bureau en 4:3 avec des bandes noires).
+- Connection tree and right-hand panel: drag their edge to set their width, which is remembered. Long names show in full on hover.
+- RDP: the resolution follows the tab size also when opening in a maximized window or switching to full screen while connecting (no more 4:3 desktop with black bars).
+
 ## 0.7.13
 
 - Fenêtres de création et de modification (connexion, dossier, identifiants, paramètres…) : un clic à côté ne les ferme plus, même au retour depuis une autre application. On les ferme avec la croix, Annuler ou Échap.
