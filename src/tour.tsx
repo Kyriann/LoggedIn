@@ -8,7 +8,7 @@ export function tourSteps(): TourStep[] {
   return [
     { icon: <Sparkles size={s} />, title: tr("Bienvenue dans LoggedIn"), text: tr("Une courte visite pour découvrir l'interface. Vous pouvez la passer à tout moment et la relancer depuis les paramètres.") },
     { target: "tree", icon: <Network size={s} />, title: tr("Arbre des connexions"), text: tr("Affiche ou masque la liste de vos serveurs (Ctrl+B) pour laisser plus de place aux sessions.") },
-    { target: "sidebar", icon: <FolderTree size={s} />, title: tr("Vos connexions"), text: tr("Rangez vos serveurs dans des dossiers et sous-dossiers. Un clic affiche la fiche, un double-clic ouvre la session. Glissez-déposez pour réorganiser, clic droit pour les autres actions.") },
+    { target: "sidebar", icon: <FolderTree size={s} />, title: tr("Vos connexions"), text: tr("Rangez vos serveurs dans des dossiers et sous-dossiers. Un clic affiche la fiche, un double-clic ouvre la session. Glissez-déposez pour réorganiser, clic droit pour les autres actions. Glissez le bord droit pour élargir la liste.") },
     { target: "vault", icon: <Vault size={s} />, title: tr("Coffre"), text: tr("Tout est chiffré par votre mot de passe maître. Importez ici vos connexions mRemoteNG ou RDCMan, ou exportez une sauvegarde.") },
     { target: "credentials", icon: <KeyRound size={s} />, title: tr("Identifiants partagés"), text: tr("Enregistrez un compte une seule fois et réutilisez-le sur plusieurs connexions. Le changer met tout à jour.") },
     { target: "discover", icon: <Radar size={s} />, title: tr("Découvrir des machines"), text: tr("Scannez un réseau ou importez les ordinateurs d'un Active Directory pour créer les connexions en quelques clics.") },

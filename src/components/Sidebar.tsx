@@ -3,11 +3,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Connection, Folder } from "../types";
 import { ProtocolBadge } from "./ProtocolBadge";
 import { tr } from "../i18n";
+import { clampTreeWidth, TREE_WIDTH_DEFAULT, TREE_WIDTH_MIN, treeWidthMax } from "../treeWidth";
 import { childFolders, folderOptions, folderPath, isWithin, totalConnections } from "../folders";
 
 interface Props {
   /** Arbre masqué (Ctrl+B) : il reste monté pour garder la recherche et les dossiers repliés. */
   hidden?: boolean;
+  /** Largeur du panneau en pixels (réglable en glissant son bord droit). */
+  width?: number;
+  onResize?: (width: number) => void;
   folders: Folder[];
   selectedId?: string;
   openIds: Set<string>;
@@ -281,7 +285,7 @@ export function Sidebar(props: Props) {
         <div className={`folder${dropBefore ? " drop-before" : ""}`} onMouseDown={(e) => startFolderDrag(e, f)} onContextMenu={(e) => openMenu(e, { folder: f })}>
           <button className="folder-toggle" onClick={() => !justDropped.current && toggle(f.id)}>
             <span className="chevron">{isCollapsed ? "▸" : "▾"}</span>
-            {f.name}
+            <span className="folder-name" title={f.name}>{f.name}</span>
           </button>
           <span className="folder-tools" onMouseDown={(e) => e.stopPropagation()}>
             {f.connections.length > 0 && (
@@ -319,7 +323,7 @@ export function Sidebar(props: Props) {
           if (!picked) setMulti(new Set());
           openMenu(e, picked ? { conns: picked } : { conn: c });
         }}
-        title={`${c.host}:${c.port} · double-clic pour se connecter`}
+        title={`${c.name}\n${c.host}:${c.port} · ${tr("double-clic pour se connecter")}`}
       >
         <ProtocolBadge protocol={c.protocol} />
         <span className="node-name">{c.name}</span>
@@ -360,7 +364,12 @@ export function Sidebar(props: Props) {
   };
 
   return (
-    <aside className={`sidebar${drag?.active ? " is-dragging" : ""}`} hidden={props.hidden} data-tour="sidebar">
+    <aside
+      className={`sidebar${drag?.active ? " is-dragging" : ""}`}
+      hidden={props.hidden}
+      data-tour="sidebar"
+      style={props.width ? { width: props.width } : undefined}
+    >
       <header className="sidebar-head">
         <span>{tr("CONNEXIONS")}</span>
         <span>
@@ -445,6 +454,64 @@ export function Sidebar(props: Props) {
           {drag.name}
         </div>
       )}
+      {props.onResize && <TreeResizer width={props.width ?? TREE_WIDTH_DEFAULT} onResize={props.onResize} />}
     </aside>
+  );
+}
+
+/**
+ * Poignée sur le bord droit de l'arbre : glisser pour élargir ou rétrécir,
+ * double-clic pour revenir à la largeur par défaut, flèches au clavier.
+ */
+function TreeResizer({ width, onResize }: { width: number; onResize: (w: number) => void }) {
+  const start = useRef<{ x: number; w: number } | null>(null);
+  const [active, setActive] = useState(false);
+
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    start.current = { x: e.clientX, w: width };
+    setActive(true);
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!start.current) return;
+    onResize(clampTreeWidth(start.current.w + e.clientX - start.current.x));
+  };
+  const stop = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!start.current) return;
+    start.current = null;
+    setActive(false);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+  };
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = e.shiftKey ? 50 : 10;
+    if (e.key === "ArrowLeft") onResize(clampTreeWidth(width - step));
+    else if (e.key === "ArrowRight") onResize(clampTreeWidth(width + step));
+    else if (e.key === "Home") onResize(TREE_WIDTH_MIN);
+    else if (e.key === "End") onResize(treeWidthMax());
+    else if (e.key === "Enter") onResize(TREE_WIDTH_DEFAULT);
+    else return;
+    e.preventDefault();
+  };
+
+  return (
+    <div
+      className={`tree-resizer${active ? " active" : ""}`}
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={tr("Largeur de l'arbre des connexions")}
+      aria-valuemin={TREE_WIDTH_MIN}
+      aria-valuemax={treeWidthMax()}
+      aria-valuenow={width}
+      tabIndex={0}
+      title={tr("Glisser pour redimensionner, double-clic pour la largeur par défaut")}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={stop}
+      onPointerCancel={stop}
+      onDoubleClick={() => onResize(TREE_WIDTH_DEFAULT)}
+      onKeyDown={onKeyDown}
+    />
   );
 }

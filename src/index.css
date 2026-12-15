@@ -564,3 +564,11 @@ div.node { cursor: default; user-select: none; position: relative; }
 .content { position: relative; }
 .tour-bubble:focus { outline: none; }
 .tour-anchor.show { visibility: visible; }
+
+/* Arbre des connexions redimensionnable : poignée sur le bord droit. */
+.sidebar { position: relative; flex: none; min-width: 0; }
+.tree-resizer { position: absolute; top: 0; right: -3px; width: 6px; height: 100%; cursor: col-resize; z-index: 5; touch-action: none; }
+.tree-resizer::after { content: ""; position: absolute; top: 0; bottom: 0; left: 2px; width: 2px; background: transparent; transition: background .12s; }
+.tree-resizer:hover::after, .tree-resizer.active::after, .tree-resizer:focus-visible::after { background: var(--accent); }
+.tree-resizer:focus-visible { outline: none; }
+.folder-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
