@@ -94,6 +94,7 @@ Les mises à jour suivantes s'installent depuis l'application (fenêtre au déma
 - **Windows Hello** : Paramètres > Sécurité.
 - **Langue** : Paramètres > Général.
 - **Revoir la visite guidée** : Paramètres > Général > Relancer la visite.
+- **Noms longs** : glissez le bord droit de l'arbre des connexions pour l'élargir (double-clic sur ce bord pour revenir à la largeur d'origine). La largeur est mémorisée.
 
 Raccourcis : `Ctrl+K` connexion rapide · `Ctrl+B` masquer / afficher l'arbre des connexions (ou l'icône Connexions du rail) · `Ctrl+W` fermer l'onglet · `Ctrl+Tab` onglet suivant · `Ctrl+L` verrouiller. Dans un terminal, ajoutez `Maj`.
 
@@ -184,6 +185,7 @@ Later updates install from inside the app (startup window, bottom bar or Setting
 - **Windows Hello**: Settings > Security.
 - **Language**: Settings > General.
 - **Replay the guided tour**: Settings > General > Replay the tour.
+- **Long names**: drag the right edge of the connection tree to widen it (double-click that edge to go back to the original width). The width is remembered.
 
 Shortcuts: `Ctrl+K` quick connect · `Ctrl+B` hide / show the connection tree (or the Connections icon in the rail) · `Ctrl+W` close tab · `Ctrl+Tab` next tab · `Ctrl+L` lock. In a terminal, add `Shift`.
 
