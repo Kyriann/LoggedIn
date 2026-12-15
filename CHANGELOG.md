@@ -3,6 +3,11 @@
 Chaque version publiée reprend sa section ci-dessous comme notes de version (page Releases et fenêtre de mise à jour).
 Each published version uses its section below as release notes (Releases page and update window).
 
+## 0.7.16
+
+- Bureau à distance : Ctrl, Maj et Alt + clic, Ctrl + molette, pavé numérique, Verr. Num et Verr. Maj, touches maintenues et touche Pause fonctionnent dans la session.
+- Remote desktop: Ctrl, Shift and Alt + click, Ctrl + wheel, numeric keypad, Num Lock and Caps Lock, held keys and the Pause key now work in the session.
+
 ## 0.7.15
 
 - Sécurité : mise à jour des bibliothèques du bureau à distance et de SSH, qui corrige les derniers avis de sécurité connus sur les dépendances.
