@@ -78,6 +78,12 @@ pub enum Event {
         height: u16,
         fingerprint: String,
     },
+    /// Le serveur n'a pas suivi la nouvelle taille (pas de redimensionnement dynamique) :
+    /// l'onglet peut reconnecter la session à cette taille.
+    ResizeUnsupported {
+        width: u16,
+        height: u16,
+    },
     Closed(Option<String>),
 }
 
@@ -852,6 +858,34 @@ fn clip_frames(
     stage.process_svc_processor_messages(messages).ok()
 }
 
+/// Délai laissé au serveur, après la connexion, pour ouvrir son canal de redimensionnement.
+const RESIZE_GRACE: Duration = Duration::from_secs(5);
+
+/// Que faire d'une taille demandée par l'onglet et pas encore appliquée.
+#[derive(Debug, PartialEq)]
+enum ResizeStep {
+    /// Déjà à cette taille.
+    Done,
+    /// Le canal est prêt : on envoie la demande au serveur.
+    Send(u32, u32),
+    /// Canal pas encore ouvert : on garde la demande.
+    Wait,
+    /// Le serveur ne redimensionne pas : l'onglet reconnectera.
+    Unsupported(u32, u32),
+}
+
+fn resize_step(wanted: (u32, u32), current: (u32, u32), channel_ready: bool, since_connect: Duration) -> ResizeStep {
+    if wanted == current {
+        ResizeStep::Done
+    } else if channel_ready {
+        ResizeStep::Send(wanted.0, wanted.1)
+    } else if since_connect < RESIZE_GRACE {
+        ResizeStep::Wait
+    } else {
+        ResizeStep::Unsupported(wanted.0, wanted.1)
+    }
+}
+
 /// Taille acceptée par le canal Display Control : largeur paire, de 200 à 8192 pixels.
 fn fit_size(width: u16, height: u16) -> (u32, u32) {
     let width = u32::from(width).clamp(200, 8192) & !1;
@@ -1163,6 +1197,14 @@ async fn session(
     let share_devices = p.drives || p.printers;
     let mut devices_poll = tokio::time::interval(Duration::from_millis(10));
     devices_poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    // Taille voulue par l'onglet, en attente tant que le serveur n'a pas ouvert son canal de
+    // redimensionnement (il l'ouvre quelques instants après la connexion) : une demande faite
+    // pendant ce temps (fenêtre agrandie, plein écran, onglet pas encore à sa taille) n'est
+    // plus perdue.
+    let mut wanted: Option<(u32, u32)> = None;
+    let connected_at = tokio::time::Instant::now();
+    let mut resize_poll = tokio::time::interval(Duration::from_millis(200));
+    resize_poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
     loop {
         let outputs = tokio::select! {
@@ -1218,22 +1260,9 @@ async fn session(
                     stage.process_fastpath_input(&mut image, &events).map_err(|e| err("Entrée", e))?
                 }
                 Some(Command::Resize(width, height)) => {
-                    let (width, height) = fit_size(width, height);
-                    if (width, height) == (u32::from(image.width()), u32::from(image.height())) {
-                        Vec::new()
-                    } else {
-                        match stage.encode_resize(width, height, None, None) {
-                            Some(Ok(frame)) => vec![ActiveStageOutput::ResponseFrame(frame)],
-                            Some(Err(e)) => {
-                                log::warn!("Redimensionnement RDP : {e}");
-                                Vec::new()
-                            }
-                            None => {
-                                log::info!("Redimensionnement RDP non pris en charge par ce serveur.");
-                                Vec::new()
-                            }
-                        }
-                    }
+                    wanted = Some(fit_size(width, height));
+                    resize_poll.reset_immediately();
+                    Vec::new()
                 }
             },
             Some(ev) = clip_rx.recv() => {
@@ -1275,6 +1304,41 @@ async fn session(
                 native_clip_frames(&mut stage, message)
                     .map(|f| vec![ActiveStageOutput::ResponseFrame(f)])
                     .unwrap_or_default()
+            }
+            _ = resize_poll.tick(), if wanted.is_some() => {
+                let target = wanted.unwrap_or_default();
+                let current = (u32::from(image.width()), u32::from(image.height()));
+                let ready = stage.display_control_capabilities().is_some();
+                match resize_step(target, current, ready, connected_at.elapsed()) {
+                    ResizeStep::Wait => Vec::new(),
+                    ResizeStep::Done => {
+                        wanted = None;
+                        Vec::new()
+                    }
+                    ResizeStep::Send(width, height) => {
+                        wanted = None;
+                        match stage.encode_resize(width, height, None, None) {
+                            Some(Ok(frame)) => vec![ActiveStageOutput::ResponseFrame(frame)],
+                            Some(Err(e)) => {
+                                log::warn!("Redimensionnement RDP : {e}");
+                                Vec::new()
+                            }
+                            None => {
+                                wanted = Some((width, height));
+                                Vec::new()
+                            }
+                        }
+                    }
+                    ResizeStep::Unsupported(width, height) => {
+                        wanted = None;
+                        log::info!("Redimensionnement RDP non pris en charge par ce serveur : reconnexion à la taille de l'onglet.");
+                        emit(Event::ResizeUnsupported {
+                            width: u16::try_from(width).unwrap_or(u16::MAX),
+                            height: u16::try_from(height).unwrap_or(u16::MAX),
+                        });
+                        Vec::new()
+                    }
+                }
             }
             _ = devices_poll.tick(), if share_devices => {
                 devices_frames(&mut stage)
@@ -1370,6 +1434,21 @@ async fn session(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resize_waits_for_channel_then_falls_back() {
+        let ms = Duration::from_millis;
+        // Déjà à la bonne taille : rien à faire.
+        assert_eq!(resize_step((1920, 1080), (1920, 1080), false, ms(0)), ResizeStep::Done);
+        // Juste après la connexion, le canal n'est pas encore là : on garde la demande.
+        assert_eq!(resize_step((1920, 1080), (1024, 768), false, ms(300)), ResizeStep::Wait);
+        // Canal prêt : la demande part.
+        assert_eq!(resize_step((1920, 1080), (1024, 768), true, ms(300)), ResizeStep::Send(1920, 1080));
+        assert_eq!(resize_step((1920, 1080), (1024, 768), true, ms(60_000)), ResizeStep::Send(1920, 1080));
+        // Toujours pas de canal après le délai : le serveur ne sait pas redimensionner.
+        assert_eq!(resize_step((1920, 1080), (1024, 768), false, RESIZE_GRACE), ResizeStep::Unsupported(1920, 1080));
+        assert_eq!(fit_size(1921, 50), (1920, 200));
+    }
 
     #[test]
     fn splits_domain_user() {
@@ -1519,6 +1598,7 @@ mod tests {
         spawn(p, link, rx, move |e| {
             let _ = etx.send(match e {
                 Event::Connected { width, height, .. } => format!("connected {width}x{height}"),
+                Event::ResizeUnsupported { width, height } => format!("resize unsupported {width}x{height}"),
                 Event::Closed(r) => format!("closed {r:?}"),
             });
         });
@@ -1554,7 +1634,7 @@ mod tests {
     #[ignore]
     async fn rdp_live_resize() {
         let (tx, rx) = mpsc::unbounded_channel();
-        let (etx, mut erx) = mpsc::unbounded_channel::<(u16, u16, bool)>();
+        let (etx, mut erx) = mpsc::unbounded_channel::<(u16, u16, bool, bool)>();
         let p = RdpParams {
             host: "127.0.0.1".into(),
             port: 3389,
@@ -1569,22 +1649,24 @@ mod tests {
             printers: false,
             wallpaper: false,
         };
-        let link = test_link(etx.clone(), |f| (u16::from_le_bytes([f[0], f[1]]), u16::from_le_bytes([f[2], f[3]]), false));
+        // (largeur, hauteur, session fermée, redimensionnement refusé)
+        let link = test_link(etx.clone(), |f| (u16::from_le_bytes([f[0], f[1]]), u16::from_le_bytes([f[2], f[3]]), false, false));
         spawn(p, link, rx, move |e| {
             let _ = etx.send(match e {
-                Event::Connected { width, height, .. } => (width, height, false),
-                Event::Closed(_) => (0, 0, true),
+                Event::Connected { width, height, .. } => (width, height, false, false),
+                Event::ResizeUnsupported { width, height } => (width, height, false, true),
+                Event::Closed(_) => (0, 0, true, false),
             });
         });
-        // Laisse le temps au serveur d'envoyer ses capacités Display Control.
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(8);
-        while let Ok(Some(e)) = tokio::time::timeout_at(deadline, erx.recv()).await {
-            assert!(!e.2, "session fermée");
-        }
+        // Demande faite dès la connexion, avant que le serveur ait ouvert son canal de
+        // redimensionnement (fenêtre agrandie pendant la connexion) : elle doit être gardée.
+        let first = tokio::time::timeout(Duration::from_secs(20), erx.recv()).await.expect("pas de connexion").unwrap();
+        assert!(!first.2, "session fermée");
         tx.send(Command::Resize(1281, 720)).unwrap();
         let mut resized = false;
-        while let Ok(Some(e)) = tokio::time::timeout(Duration::from_secs(10), erx.recv()).await {
+        while let Ok(Some(e)) = tokio::time::timeout(Duration::from_secs(15), erx.recv()).await {
             assert!(!e.2, "session fermée");
+            assert!(!e.3, "le serveur ne redimensionne pas (xrdp >= 0.10 requis)");
             if (e.0, e.1) == (1280, 720) {
                 resized = true;
                 break;

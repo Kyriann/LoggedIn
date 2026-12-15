@@ -181,7 +181,7 @@ export const api = {
   rdpInput: (sessionId: string, ops: RdpInputOp[]): Promise<void> =>
     isTauri() ? invoke("rdp_input", { sessionId, ops }) : Promise.resolve(),
   rdpResize: (sessionId: string, width: number, height: number): Promise<void> =>
-    isTauri() ? invoke("rdp_resize", { sessionId, width, height }) : Promise.resolve(),
+    isTauri() ? invoke("rdp_resize", { sessionId, width, height }) : mock.rdpResize(width, height),
   rdpFocus: (sessionId: string, focused: boolean): Promise<void> =>
     isTauri() ? invoke("rdp_focus", { sessionId, focused }) : Promise.resolve(),
   /** Windows : une fenêtre native prend le clavier de la session (voir kbcapture.rs). */
@@ -228,7 +228,11 @@ export function rdpCursorStyle(message: string): string {
   return "default";
 }
 
-export type RdpEvent = { type: "connected"; width: number; height: number } | { type: "closed"; reason?: string | null };
+export type RdpEvent =
+  | { type: "connected"; width: number; height: number }
+  /** Le serveur ne redimensionne pas en cours de session : rouvrir à la taille de l'onglet. */
+  | { type: "resizeUnsupported"; width: number; height: number }
+  | { type: "closed"; reason?: string | null };
 /** Session RDP ouverte : `send` renvoie false tant que la liaison locale n'est pas prête. */
 export interface RdpLink {
   id: string;

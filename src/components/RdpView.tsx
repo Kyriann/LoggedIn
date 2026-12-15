@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { api, errorMessage, type RdpInputOp, type RdpLink } from "../api";
 import type { SessionStatus } from "./Terminal";
@@ -70,6 +70,14 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
   const readyRef = useRef(onReady);
   /** Donne le clavier à la session ; remplacé une fois la connexion lancée. */
   const grabRef = useRef<() => void>(() => canvas.current?.focus());
+  /** Ajuste la résolution à la taille de l'onglet ; remplacé une fois la connexion lancée. */
+  const fitRef = useRef<() => void>(() => {});
+  /**
+   * Serveur sans redimensionnement dynamique : la session est rouverte à la taille de
+   * l'onglet. `reconnectedFor` évite de recommencer pour une taille déjà demandée.
+   */
+  const [generation, setGeneration] = useState(0);
+  const reconnectedFor = useRef("");
   useEffect(() => {
     statusRef.current = onStatus;
     readyRef.current = onReady;
@@ -99,21 +107,56 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
     };
     grabRef.current = grab;
 
-    const { width, height } = box.current!.getBoundingClientRect();
+    /** Taille de l'onglet en pixels, ou undefined s'il n'est pas (encore) affiché. */
+    const boxSize = () => {
+      const r = box.current?.getBoundingClientRect();
+      if (!r || r.width < 50 || r.height < 50) return undefined;
+      return { w: Math.round(r.width), h: Math.round(r.height) };
+    };
+    let connected = false;
+    // L'onglet n'a plus la taille du bureau distant : on demande la sienne au serveur. Le cœur
+    // garde la demande tant que le serveur n'est pas prêt à redimensionner (juste après la
+    // connexion), donc une fenêtre agrandie ou passée en plein écran pendant la connexion est
+    // aussi prise en compte.
+    const fit = () => {
+      const size = boxSize();
+      if (!session || !connected || !size) return;
+      if (Math.abs(size.w - cv.width) > 2 || Math.abs(size.h - cv.height) > 2) api.rdpResize(session, size.w, size.h).catch(() => {});
+    };
+    fitRef.current = fit;
+
     statusRef.current("connecting");
     // Démarrage différé : un montage annulé aussitôt (mode strict de React) n'ouvre pas
-    // de seconde session, qui prendrait la place de la première sur le serveur.
-    const timer = setTimeout(() => api
+    // de seconde session, qui prendrait la place de la première sur le serveur. On attend
+    // aussi que la page soit mise en page (au démarrage de l'appli, l'onglet peut encore
+    // être à zéro ou à sa taille d'avant l'agrandissement de la fenêtre).
+    const timer = setTimeout(async () => {
+      for (let i = 0; i < 30 && !boxSize() && !disposed; i++) await new Promise((r) => requestAnimationFrame(r));
+      if (disposed) return;
+      const start = boxSize() ?? { w: 1280, h: 720 };
+      api
       .rdpOpen(
         connectionId,
-        Math.round(width),
-        Math.round(height),
+        start.w,
+        start.h,
         clipboard,
         redirect,
         (buf) => drawFrame(cv, ctx, buf),
         (e) => {
           if (disposed) return;
+          if (e.type === "resizeUnsupported") {
+            // Le serveur ne suit pas : on rouvre la session à la taille de l'onglet, une seule
+            // fois par taille (un serveur qui impose la sienne ne provoque pas de boucle).
+            const size = boxSize();
+            const key = size ? `${size.w}x${size.h}` : "";
+            if (size && key !== reconnectedFor.current && (Math.abs(size.w - cv.width) > 2 || Math.abs(size.h - cv.height) > 2)) {
+              reconnectedFor.current = key;
+              setGeneration((g) => g + 1);
+            }
+            return;
+          }
           if (e.type === "connected") {
+            connected = true;
             cv.width = e.width;
             cv.height = e.height;
             ctx.fillStyle = "#0a0c10";
@@ -127,6 +170,8 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
               },
             });
             grab();
+            // Taille de l'onglet changée pendant la connexion, ou ouverte avant la mise en page.
+            requestAnimationFrame(fit);
           } else {
             cv.style.cursor = "";
             setCapturer(connectionId, undefined);
@@ -148,21 +193,17 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
         const id = (session = l.id);
         if (native) grab();
         else if (document.activeElement === cv) api.rdpFocus(id, true).catch(() => {});
+        fit();
       })
-      .catch((err) => statusRef.current("error", errorMessage(err))), 0);
+      .catch((err) => statusRef.current("error", errorMessage(err)));
+    }, 0);
 
     // L'onglet change de taille (fenêtre déplacée ou redimensionnée, arbre ou panneau
     // masqué) : on demande au serveur la nouvelle résolution, une fois le geste terminé.
     let resizeTimer: ReturnType<typeof setTimeout> | undefined;
     const observer = new ResizeObserver(() => {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => {
-        const r = box.current?.getBoundingClientRect();
-        if (!session || !r || r.width < 50 || r.height < 50) return;
-        const w = Math.round(r.width);
-        const h = Math.round(r.height);
-        if (Math.abs(w - cv.width) > 2 || Math.abs(h - cv.height) > 2) api.rdpResize(session, w, h).catch(() => {});
-      }, 400);
+      resizeTimer = setTimeout(fit, 400);
     });
     observer.observe(box.current!);
 
@@ -266,11 +307,16 @@ export function RdpView({ connectionId, active, clipboard, redirect, onStatus, o
       cv.removeEventListener("blur", blur);
       cv.removeEventListener("contextmenu", menu);
     };
-  }, [connectionId]);
+  }, [connectionId, generation]);
 
   useEffect(() => {
     // Retour sur l'onglet : la session reprend le clavier (fenêtre native sous Windows).
-    if (active) requestAnimationFrame(() => grabRef.current());
+    // La taille a pu changer pendant que l'onglet était caché (plein écran, fenêtre agrandie).
+    if (active)
+      requestAnimationFrame(() => {
+        grabRef.current();
+        fitRef.current();
+      });
   }, [active]);
 
   return (

@@ -771,6 +771,8 @@ pub fn rdp_launch(
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum RdpUiEvent {
     Connected { width: u16, height: u16 },
+    /// Le serveur ne suit pas la taille de l'onglet : reconnecter à cette taille.
+    ResizeUnsupported { width: u16, height: u16 },
     Closed { reason: Option<String> },
 }
 
@@ -857,6 +859,9 @@ pub fn rdp_open(
             opened.store(true, std::sync::atomic::Ordering::Relaxed);
             log_event(&app.state::<AppState>(), &conn, LogEvent::Opened, None);
             let _ = on_event.send(RdpUiEvent::Connected { width, height });
+        }
+        rdp_embedded::Event::ResizeUnsupported { width, height } => {
+            let _ = on_event.send(RdpUiEvent::ResizeUnsupported { width, height });
         }
         rdp_embedded::Event::Closed(reason) => {
             let closed = app.state::<AppState>().rdp_sessions.lock().ok().and_then(|mut s| s.remove(&sid));
