@@ -270,6 +270,7 @@ export const defaultSettings: Settings = {
   vncShared: true,
   checkAvailability: true,
   autoUpdate: true,
+  updateCheckMinutes: 60,
   autoLockMinutes: 15,
   lockOnMinimize: false,
 };
