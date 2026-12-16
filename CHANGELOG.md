@@ -3,6 +3,13 @@
 Chaque version publiée reprend sa section ci-dessous comme notes de version (page Releases et fenêtre de mise à jour).
 Each published version uses its section below as release notes (Releases page and update window).
 
+## 0.7.17
+
+- Onglets : quand la fenêtre est étroite, la barre d'onglets défile avec des flèches ou la molette, l'onglet actif reste visible et les boutons d'action restent accessibles.
+- README : captures d'écran mises à jour.
+- Tabs: in a narrow window, the tab bar scrolls with arrows or the mouse wheel, the active tab stays visible and the action buttons remain accessible.
+- README: updated screenshots.
+
 ## 0.7.16
 
 - Bureau à distance : Ctrl, Maj et Alt + clic, Ctrl + molette, pavé numérique, Verr. Num et Verr. Maj, touches maintenues et touche Pause fonctionnent dans la session.
