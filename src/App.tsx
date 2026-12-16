@@ -1,4 +1,4 @@
-import { AppWindow, Camera, Code, Columns2, FolderOpen, Radar, RadioTower, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
+import { AppWindow, Camera, ChevronLeft, ChevronRight, Code, Columns2, FolderOpen, Radar, RadioTower, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { clampPanel, INFO_PANEL, loadPanelWidth, storePanelWidth, TREE_PANEL } from "./panelWidth";
 import { api, errorMessage, loadSettings, storeSettings } from "./api";
@@ -359,6 +359,45 @@ export default function App() {
       notify(errorMessage(e));
     }
   };
+  // Barre d'onglets : quand elle déborde (fenêtre étroite), elle défile
+  // à la molette ou avec les flèches, sans barre de défilement qui rogne les
+  // onglets, et les boutons d'action restent toujours visibles à droite.
+  const tabsStrip = useRef<HTMLDivElement>(null);
+  const [tabsOverflow, setTabsOverflow] = useState(false);
+  useEffect(() => {
+    const strip = tabsStrip.current;
+    if (!strip) return;
+    const measure = () => setTabsOverflow(strip.scrollWidth > strip.clientWidth + 1);
+    const onWheel = (e: WheelEvent) => {
+      if (strip.scrollWidth <= strip.clientWidth) return;
+      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (!delta) return;
+      e.preventDefault();
+      strip.scrollLeft += delta;
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(strip);
+    strip.addEventListener("wheel", onWheel, { passive: false });
+    measure();
+    return () => {
+      observer.disconnect();
+      strip.removeEventListener("wheel", onWheel);
+    };
+  }, [status?.unlocked]);
+  useEffect(() => {
+    const strip = tabsStrip.current;
+    if (strip) setTabsOverflow(strip.scrollWidth > strip.clientWidth + 1);
+  }, [tabIds]);
+  useEffect(() => {
+    const strip = tabsStrip.current;
+    const el = activeId ? strip?.querySelector<HTMLElement>(`[data-tab-id="${CSS.escape(activeId)}"]`) : null;
+    if (!strip || !el) return;
+    // Amène l'onglet actif dans la partie visible, sans faire défiler la page.
+    if (el.offsetLeft < strip.scrollLeft) strip.scrollLeft = el.offsetLeft - 8;
+    else if (el.offsetLeft + el.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = el.offsetLeft + el.offsetWidth - strip.clientWidth + 8;
+  }, [activeId, tabIds, tabsOverflow]);
+  const scrollTabs = (dir: 1 | -1) => tabsStrip.current?.scrollBy({ left: dir * Math.max(160, tabsStrip.current.clientWidth * 0.6), behavior: "smooth" });
+
   const tabDrag = useRef<{ id: string; x: number; y: number; moved: boolean }>(null);
   const [draggingTab, setDraggingTab] = useState<string>();
   const onTabPointerDown = (e: React.PointerEvent, id: string) => {
@@ -574,6 +613,12 @@ export default function App() {
 
         <main className="workspace">
           <div className="tabs">
+            {tabsOverflow && (
+              <button className="tabs-scroll" title={tr("Onglets précédents")} onClick={() => scrollTabs(-1)}>
+                <ChevronLeft size={15} />
+              </button>
+            )}
+            <div className="tabs-strip" ref={tabsStrip}>
             {tabs.map((t) => (
               <div
                 key={t.id}
@@ -592,7 +637,7 @@ export default function App() {
                 }}
               >
                 <ProtocolBadge protocol={t.protocol} />
-                {t.name}
+                <span className="tab-name">{t.name}</span>
                 <button
                   className="tab-close"
                   title={tr("Fermer")}
@@ -606,6 +651,13 @@ export default function App() {
               </div>
             ))}
             <button className="tab add" title={tr("Connexion rapide")} onClick={() => setPaletteOpen(true)}><Plus size={15} /></button>
+            </div>
+            {tabsOverflow && (
+              <button className="tabs-scroll" title={tr("Onglets suivants")} onClick={() => scrollTabs(1)}>
+                <ChevronRight size={15} />
+              </button>
+            )}
+            <div className="tabs-actions">
             {tourOpen && !active && <span className={ghost("tabs")} data-tour="anchor-tabs"><Camera size={16} /><AppWindow size={16} /><RadioTower size={16} /><Columns2 size={16} /></span>}
             {active && (
               <button
@@ -661,6 +713,7 @@ export default function App() {
                 ⓘ
               </button>
             )}
+            </div>
           </div>
           <div className="content">
             {tourOpen && (
