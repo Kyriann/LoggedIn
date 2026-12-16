@@ -587,3 +587,36 @@ div.node { cursor: default; user-select: none; position: relative; }
 .panel-resizer:hover::after, .panel-resizer.active::after, .panel-resizer:focus-visible::after { background: var(--accent); }
 .panel-resizer:focus-visible { outline: none; }
 .folder-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Arbre replié en icônes : poignée centrée sur le bord droit, infobulle au survol. */
+.panel-collapse { position: absolute; top: 50%; right: -10px; transform: translateY(-50%); z-index: 6; width: 18px; height: 44px; border-radius: 9px; display: grid; place-items: center; color: var(--muted); background: var(--panel-2); border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(0, 0, 0, .35); opacity: .75; transition: opacity .12s, color .12s, border-color .12s; }
+.panel-collapse:hover, .panel-collapse:focus-visible { opacity: 1; color: var(--text); border-color: var(--accent); outline: none; }
+.sidebar.collapsed { width: 56px; }
+.sidebar.collapsed .sidebar-head { justify-content: center; padding: 12px 0 6px; }
+.icon-tree { flex: 1; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; padding: 0 0 12px; }
+.icon-section { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; }
+.icon-sep { width: 28px; height: 1px; margin: 8px 0 6px; background: var(--line); display: grid; place-items: center; color: var(--muted); }
+.icon-sep svg { background: var(--panel); padding: 0 3px; box-sizing: content-box; }
+.icon-node { position: relative; width: 38px; height: 34px; border-radius: 8px; display: grid; place-items: center; }
+.icon-node:hover { background: var(--panel-2); }
+.icon-node.selected { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 2px 0 var(--accent); }
+.icon-node .dot { position: absolute; right: 5px; bottom: 5px; width: 7px; height: 7px; margin: 0; box-shadow: 0 0 0 2px var(--panel); }
+.icon-node .avail { position: absolute; right: 5px; top: 5px; }
+.proto-rdp { color: var(--accent-2); }
+.proto-ssh { color: var(--ok); }
+.proto-vnc { color: var(--warn); }
+.proto-web { color: #f472b6; }
+.proto-telnet { color: #cbd5e1; }
+.proto-serial { color: #a3e635; }
+.icon-tip { position: fixed; z-index: 60; transform: translateY(-50%); pointer-events: none; display: flex; flex-direction: column; gap: 3px; max-width: 320px; padding: 7px 10px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); white-space: nowrap; }
+.icon-tip strong { overflow: hidden; text-overflow: ellipsis; }
+.icon-tip span { color: var(--muted); font-size: 11.5px; display: flex; align-items: center; gap: 6px; }
+.icon-tip::before { content: ""; position: absolute; left: -5px; top: 50%; width: 8px; height: 8px; background: var(--panel-2); border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: translateY(-50%) rotate(45deg); }
+.panel-collapse.left { right: auto; left: -10px; }
+.info-wrap.collapsed { width: 56px; }
+.info.info-icons { padding: 12px 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.icon-node.static { cursor: default; outline: none; }
+.icon-node.static:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
+.info-icons .icon-node:not(.static) { color: var(--muted); }
+.info-icons .icon-node:not(.static):hover { color: var(--text); }
+.icon-tip.left::before { left: auto; right: -5px; border-left: 0; border-bottom: 0; border-right: 1px solid var(--line); border-top: 1px solid var(--line); }

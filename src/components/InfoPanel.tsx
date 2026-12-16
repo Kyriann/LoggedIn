@@ -1,10 +1,10 @@
-import { Check, Copy, ExternalLink, Keyboard, Pencil, Play, Power, Trash2 } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy, ExternalLink, Keyboard, Pencil, Play, Power, Trash2 } from "lucide-react";
 import { api, errorMessage } from "../api";
 import { useState } from "react";
 import type { Connection } from "../types";
 import { tr } from "../i18n";
 import { webUrl } from "./WebConsole";
-import { protocolLabel } from "./ProtocolBadge";
+import { ProtocolBadge, ProtocolIcon, protocolLabel } from "./ProtocolBadge";
 import { useRdpControls } from "../rdpControls";
 import { INFO_PANEL } from "../panelWidth";
 import { PanelResizer } from "./PanelResizer";
@@ -20,12 +20,17 @@ interface Props {
   /** Largeur du panneau en pixels (réglable en glissant son bord gauche). */
   width?: number;
   onResize?: (width: number) => void;
+  /** Fiche repliée vers la droite : seules quelques icônes d'action restent visibles. */
+  collapsed?: boolean;
+  onToggleCollapsed?: () => void;
 }
 
-export function InfoPanel({ connection, folderName, onEdit, onConnect, onDelete, onForgetFingerprint, width, onResize }: Props) {
+export function InfoPanel({ connection, folderName, onEdit, onConnect, onDelete, onForgetFingerprint, width, onResize, collapsed, onToggleCollapsed }: Props) {
   const [confirming, setConfirming] = useState(false);
   const rdp = useRdpControls(connection.id);
   const [extError, setExtError] = useState<string>();
+  /** Infobulle de la fiche repliée : texte et position de l'icône survolée. */
+  const [tip, setTip] = useState<{ title: string; sub?: React.ReactNode; x: number; y: number }>();
   const openExternal = () => {
     setExtError(undefined);
     return (rdp ? rdp.openExternal() : api.rdpLaunch(connection.id)).catch((e) => setExtError(errorMessage(e)));
@@ -72,8 +77,71 @@ export function InfoPanel({ connection, folderName, onEdit, onConnect, onDelete,
     ...(connection.mac ? [[tr("Adresse MAC"), connection.mac] as [string, string]] : []),
     [tr("Dossier"), folderName ?? "—"],
   ];
+  const collapseHandle = onToggleCollapsed && (
+    <button
+      className="panel-collapse left"
+      data-tour="info-collapse"
+      title={collapsed ? tr("Déplier la fiche de connexion") : tr("Replier la fiche de connexion")}
+      aria-label={collapsed ? tr("Déplier la fiche de connexion") : tr("Replier la fiche de connexion")}
+      aria-expanded={!collapsed}
+      onClick={() => {
+        setTip(undefined);
+        onToggleCollapsed();
+      }}
+    >
+      {collapsed ? <ChevronLeft size={13} /> : <ChevronRight size={13} />}
+    </button>
+  );
+
+  if (collapsed) {
+    /** Bouton de la fiche repliée, avec son infobulle à gauche. */
+    const tipFor = (title: string, sub?: React.ReactNode) => ({
+      onMouseEnter: (e: React.MouseEvent<HTMLElement>) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        setTip({ title, sub, x: window.innerWidth - r.left + 10, y: r.top + r.height / 2 });
+      },
+      onFocus: (e: React.FocusEvent<HTMLElement>) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        setTip({ title, sub, x: window.innerWidth - r.left + 10, y: r.top + r.height / 2 });
+      },
+      onMouseLeave: () => setTip(undefined),
+      onBlur: () => setTip(undefined),
+    });
+    return (
+      <div className="info-wrap collapsed">
+        {collapseHandle}
+        <aside className="info info-icons" data-tour="info" aria-label={connection.name}>
+          <span className="icon-node static" tabIndex={0} {...tipFor(connection.name, <><ProtocolBadge protocol={connection.protocol} /> {connection.host}{connection.port ? `:${connection.port}` : ""}</>)}>
+            <ProtocolIcon protocol={connection.protocol} />
+          </span>
+          <div className="icon-sep" />
+          {onConnect && (
+            <button className="icon-node" aria-label={tr("Se connecter")} onClick={onConnect} {...tipFor(tr("Se connecter"))}><Play size={17} /></button>
+          )}
+          {connection.protocol === "rdp" && rdp && (
+            <button className="icon-node" aria-label={tr("Ctrl+Alt+Suppr")} onClick={rdp.ctrlAltDel} {...tipFor(tr("Envoyer Ctrl+Alt+Suppr au serveur"))}><Keyboard size={17} /></button>
+          )}
+          {connection.protocol === "rdp" && (
+            <button className="icon-node" aria-label={tr("Client Windows")} onClick={openExternal} {...tipFor(tr("Ouvrir dans le client Bureau à distance de Windows"), extError)}><ExternalLink size={17} /></button>
+          )}
+          {connection.mac && (
+            <button className="icon-node" aria-label={tr("Réveiller (Wake-on-LAN)")} onClick={wake} {...tipFor(tr("Réveiller (Wake-on-LAN)"), woke)}><Power size={17} /></button>
+          )}
+          <button className="icon-node" aria-label={tr("Modifier")} onClick={onEdit} {...tipFor(tr("Modifier"))}><Pencil size={17} /></button>
+        </aside>
+        {tip && (
+          <div className="icon-tip left" role="tooltip" style={{ right: tip.x, top: tip.y }}>
+            <strong>{tip.title}</strong>
+            {tip.sub && <span>{tip.sub}</span>}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="info-wrap" style={width ? { width } : undefined}>
+      {collapseHandle}
       {onResize && (
         <PanelResizer
           panel={INFO_PANEL}
