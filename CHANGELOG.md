@@ -3,6 +3,11 @@
 Chaque version publiée reprend sa section ci-dessous comme notes de version (page Releases et fenêtre de mise à jour).
 Each published version uses its section below as release notes (Releases page and update window).
 
+## 0.7.18
+
+- Arbre des connexions et fiche de droite : une poignée les replie en une colonne d'icônes (nom au survol, double-clic pour ouvrir, clic droit pour le menu). L'état est mémorisé.
+- Connection tree and right-hand panel: a handle folds them into a column of icons (name on hover, double-click to open, right-click for the menu). The state is remembered.
+
 ## 0.7.17
 
 - Onglets : quand la fenêtre est étroite, la barre d'onglets défile avec des flèches ou la molette, l'onglet actif reste visible et les boutons d'action restent accessibles.
