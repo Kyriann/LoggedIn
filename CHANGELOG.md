@@ -3,6 +3,13 @@
 Chaque version publiée reprend sa section ci-dessous comme notes de version (page Releases et fenêtre de mise à jour).
 Each published version uses its section below as release notes (Releases page and update window).
 
+## 0.7.19
+
+- Le menu clic droit du navigateur (Actualiser, Enregistrer sous, Imprimer…) et ses raccourcis (F5, Ctrl+R…) ne s'affichent plus dans LoggedIn : plus de rechargement accidentel qui coupe les sessions. Les touches restent transmises au terminal et au bureau à distance.
+- Le bouton ⓘ de la barre d'onglets replie et déplie la fiche de droite.
+- The browser's right-click menu (Refresh, Save as, Print…) and its shortcuts (F5, Ctrl+R…) no longer appear in LoggedIn: no more accidental reload cutting sessions. The keys still reach the terminal and remote desktop.
+- The ⓘ button in the tab bar folds and unfolds the right-hand panel.
+
 ## 0.7.18
 
 - Arbre des connexions et fiche de droite : une poignée les replie en une colonne d'icônes (nom au survol, double-clic pour ouvrir, clic droit pour le menu). L'état est mémorisé.
