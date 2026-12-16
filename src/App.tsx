@@ -719,7 +719,20 @@ export default function App() {
               </button>
             )}
             {infoConn && (
-              <button className={`info-toggle${showInfo ? " on" : ""}`} title={tr("Afficher / masquer le panneau d'informations")} onClick={() => setShowInfo((v) => !v)}>
+              <button
+                className={`info-toggle${showInfo && !infoCollapsed ? " on" : ""}`}
+                title={showInfo && !infoCollapsed ? tr("Replier la fiche de connexion") : tr("Déplier la fiche de connexion")}
+                aria-label={showInfo && !infoCollapsed ? tr("Replier la fiche de connexion") : tr("Déplier la fiche de connexion")}
+                aria-expanded={showInfo && !infoCollapsed}
+                onClick={() => {
+                  // Même effet que la poignée de la fiche : replier en icônes / déplier.
+                  // Si la fiche est masquée (réglage), le bouton l'affiche dépliée.
+                  if (!showInfo) {
+                    setShowInfo(true);
+                    setInfoCollapsed(false);
+                  } else setInfoCollapsed((v) => !v);
+                }}
+              >
                 ⓘ
               </button>
             )}

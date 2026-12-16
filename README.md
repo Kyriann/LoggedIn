@@ -95,7 +95,7 @@ Les mises à jour suivantes s'installent depuis l'application (fenêtre au déma
 - **Langue** : Paramètres > Général.
 - **Revoir la visite guidée** : Paramètres > Général > Relancer la visite.
 - **Largeur des panneaux** : glissez le bord de l'arbre des connexions (à gauche) ou de la fiche (à droite) pour l'élargir, utile pour les noms longs. Un double-clic sur ce bord revient à la largeur d'origine ; la largeur est mémorisée.
-- **Replier les panneaux** : la petite poignée au milieu du bord de l'arbre ou de la fiche les replie en une colonne d'icônes (protocole de chaque connexion, actions de la fiche), avec le nom complet au survol. Un clic les redéplie ; l'état est mémorisé.
+- **Replier les panneaux** : la petite poignée au milieu du bord de l'arbre ou de la fiche les replie en une colonne d'icônes (protocole de chaque connexion, actions de la fiche), avec le nom complet au survol. Un clic les redéplie ; l'état est mémorisé. Le bouton ⓘ à droite des onglets replie ou déplie aussi la fiche.
 
 Raccourcis : `Ctrl+K` connexion rapide · `Ctrl+B` masquer / afficher l'arbre des connexions (ou l'icône Connexions du rail) · `Ctrl+W` fermer l'onglet · `Ctrl+Tab` onglet suivant · `Ctrl+L` verrouiller. Dans un terminal, ajoutez `Maj`.
 
@@ -187,7 +187,7 @@ Later updates install from inside the app (startup window, bottom bar or Setting
 - **Language**: Settings > General.
 - **Replay the guided tour**: Settings > General > Replay the tour.
 - **Panel width**: drag the edge of the connection tree (left) or of the details panel (right) to widen it, handy for long names. Double-click that edge to go back to the original width; the width is remembered.
-- **Fold the panels**: the small handle in the middle of the tree's or the details panel's edge folds them into a column of icons (each connection's protocol, the panel's actions), with the full name on hover. Click again to unfold; the state is remembered.
+- **Fold the panels**: the small handle in the middle of the tree's or the details panel's edge folds them into a column of icons (each connection's protocol, the panel's actions), with the full name on hover. Click again to unfold; the state is remembered. The ⓘ button at the right of the tabs also folds or unfolds the details panel.
 
 Shortcuts: `Ctrl+K` quick connect · `Ctrl+B` hide / show the connection tree (or the Connections icon in the rail) · `Ctrl+W` close tab · `Ctrl+Tab` next tab · `Ctrl+L` lock. In a terminal, add `Shift`.
 
