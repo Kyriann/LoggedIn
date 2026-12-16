@@ -612,3 +612,11 @@ div.node { cursor: default; user-select: none; position: relative; }
 .icon-tip strong { overflow: hidden; text-overflow: ellipsis; }
 .icon-tip span { color: var(--muted); font-size: 11.5px; display: flex; align-items: center; gap: 6px; }
 .icon-tip::before { content: ""; position: absolute; left: -5px; top: 50%; width: 8px; height: 8px; background: var(--panel-2); border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: translateY(-50%) rotate(45deg); }
+.panel-collapse.left { right: auto; left: -10px; }
+.info-wrap.collapsed { width: 56px; }
+.info.info-icons { padding: 12px 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.icon-node.static { cursor: default; outline: none; }
+.icon-node.static:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
+.info-icons .icon-node:not(.static) { color: var(--muted); }
+.info-icons .icon-node:not(.static):hover { color: var(--text); }
+.icon-tip.left::before { left: auto; right: -5px; border-left: 0; border-bottom: 0; border-right: 1px solid var(--line); border-top: 1px solid var(--line); }
