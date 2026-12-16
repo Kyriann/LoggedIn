@@ -1,7 +1,7 @@
-import { Clock, FolderInput, FolderOutput, FolderPlus, Pencil, Play, Plus, Star, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, FolderInput, FolderOutput, FolderPlus, Pencil, Play, Plus, Star, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Connection, Folder } from "../types";
-import { ProtocolBadge } from "./ProtocolBadge";
+import { ProtocolBadge, ProtocolIcon, protocolLabel } from "./ProtocolBadge";
 import { tr } from "../i18n";
 import { TREE_PANEL } from "../panelWidth";
 import { PanelResizer } from "./PanelResizer";
@@ -13,6 +13,9 @@ interface Props {
   /** Largeur du panneau en pixels (réglable en glissant son bord droit). */
   width?: number;
   onResize?: (width: number) => void;
+  /** Arbre replié vers la gauche : seules les icônes des connexions restent visibles. */
+  collapsed?: boolean;
+  onToggleCollapsed?: () => void;
   folders: Folder[];
   selectedId?: string;
   openIds: Set<string>;
@@ -87,6 +90,8 @@ export function Sidebar(props: Props) {
   // Sélection multiple : Ctrl+clic ajoute ou retire, Maj+clic prend la plage depuis le dernier clic.
   const [multi, setMulti] = useState<Set<string>>(new Set());
   const anchor = useRef<string>(undefined);
+  /** Infobulle de l'arbre replié : connexion survolée et position de son icône. */
+  const [tip, setTip] = useState<{ c: Connection; x: number; y: number }>();
 
   // Échap vide la sélection (une connexion supprimée y reste sans effet : elle n'est plus affichée).
   useEffect(() => {
@@ -364,6 +369,97 @@ export function Sidebar(props: Props) {
     );
   };
 
+  const collapseHandle = props.onToggleCollapsed && (
+    <button
+      className="panel-collapse"
+      data-tour="tree-collapse"
+      title={props.collapsed ? tr("Déplier l'arbre des connexions") : tr("Replier l'arbre des connexions")}
+      aria-label={props.collapsed ? tr("Déplier l'arbre des connexions") : tr("Replier l'arbre des connexions")}
+      aria-expanded={!props.collapsed}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={() => {
+        setTip(undefined);
+        props.onToggleCollapsed?.();
+      }}
+    >
+      {props.collapsed ? <ChevronRight size={13} /> : <ChevronLeft size={13} />}
+    </button>
+  );
+
+  /** Icône d'une connexion dans l'arbre replié (même clic, double-clic et clic droit que déplié). */
+  const iconNode = (c: Connection, key: string) => (
+    <button
+      key={key}
+      className={`icon-node${c.id === selectedId || multi.has(c.id) ? " selected" : ""}`}
+      aria-label={`${c.name} (${protocolLabel(c.protocol)})`}
+      onClick={(e) => clickNode(e, c)}
+      onDoubleClick={() => onConnect(c)}
+      onContextMenu={(e) => {
+        setMulti(new Set());
+        setTip(undefined);
+        openMenu(e, { conn: c });
+      }}
+      onMouseEnter={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        setTip({ c, x: r.right + 10, y: r.top + r.height / 2 });
+      }}
+      onMouseLeave={() => setTip(undefined)}
+      onFocus={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        setTip({ c, x: r.right + 10, y: r.top + r.height / 2 });
+      }}
+      onBlur={() => setTip(undefined)}
+    >
+      <ProtocolIcon protocol={c.protocol} />
+      {openIds.has(c.id) && <span className="dot" />}
+      {c.id in availability && availability[c.id] === null && <span className="avail down" />}
+    </button>
+  );
+
+  /** Dossiers dans l'ordre de l'arbre (sous-dossiers compris). */
+  const flatFolders = (parentId: string | null): Folder[] =>
+    childFolders(folders, parentId).flatMap((f) => [f, ...flatFolders(f.id)]);
+
+  if (props.collapsed) {
+    return (
+      <aside className="sidebar collapsed" hidden={props.hidden} data-tour="sidebar" onScroll={() => setTip(undefined)}>
+        <header className="sidebar-head">
+          <button className="icon-btn" title={tr("Nouvelle connexion")} onClick={() => props.onNewConnection()}><Plus size={15} /></button>
+        </header>
+        <nav className="icon-tree" onScroll={() => setTip(undefined)}>
+          {favorites.length > 0 && (
+            <section className="icon-section" aria-label={tr("Favoris")}>
+              <div className="icon-sep" title={tr("Favoris")}><Star size={10} /></div>
+              {favorites.map((c) => iconNode(c, `fav-${c.id}`))}
+            </section>
+          )}
+          {flatFolders(null)
+            .filter((f) => f.connections.length > 0)
+            .map((f) => (
+              <section key={f.id} className="icon-section" aria-label={folderPath(folders, f.id)}>
+                <div className="icon-sep" title={folderPath(folders, f.id)} />
+                {f.connections.map((c) => iconNode(c, c.id))}
+              </section>
+            ))}
+        </nav>
+        {tip && (
+          <div className="icon-tip" role="tooltip" style={{ left: tip.x, top: tip.y }}>
+            <strong>{tip.c.name}</strong>
+            <span><ProtocolBadge protocol={tip.c.protocol} /> {tip.c.host}{tip.c.port ? `:${tip.c.port}` : ""}</span>
+          </div>
+        )}
+        {menu?.conn && (
+          <div className="ctx-menu" role="menu" style={{ left: menu.x, top: menu.y }}>
+            <button role="menuitem" onClick={() => { setMenu(undefined); onConnect(menu.conn!); }}><Play size={13} /> {tr("Se connecter")}</button>
+            <button role="menuitem" onClick={() => { setMenu(undefined); props.onEditConnection(menu.conn!); }}><Pencil size={13} /> {tr("Modifier")}</button>
+            <button role="menuitem" onClick={() => { setMenu(undefined); onToggleFavorite(menu.conn!); }}><Star size={13} /> {menu.conn.favorite ? tr("Retirer des favoris") : tr("Ajouter aux favoris")}</button>
+          </div>
+        )}
+        {collapseHandle}
+      </aside>
+    );
+  }
+
   return (
     <aside
       className={`sidebar${drag?.active ? " is-dragging" : ""}`}
@@ -464,6 +560,7 @@ export function Sidebar(props: Props) {
           label={tr("Largeur de l'arbre des connexions")}
         />
       )}
+      {collapseHandle}
     </aside>
   );
 }

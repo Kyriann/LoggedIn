@@ -44,6 +44,7 @@ type Dialog =
   | null;
 
 const TREE_KEY = "loggedin.showTree";
+const TREE_COLLAPSED_KEY = "loggedin.treeCollapsed";
 const TOUR_KEY = "loggedin.tourDone";
 
 export default function App() {
@@ -64,6 +65,9 @@ export default function App() {
   /** Arbre des connexions (barre de gauche) affiché ou masqué, mémorisé entre deux lancements. */
   const [showTree, setShowTree] = useState(() => localStorage.getItem(TREE_KEY) !== "0");
   useEffect(() => localStorage.setItem(TREE_KEY, showTree ? "1" : "0"), [showTree]);
+  /** Arbre replié en icônes (poignée sur son bord droit), mémorisé entre deux lancements. */
+  const [treeCollapsed, setTreeCollapsed] = useState(() => localStorage.getItem(TREE_COLLAPSED_KEY) === "1");
+  useEffect(() => localStorage.setItem(TREE_COLLAPSED_KEY, treeCollapsed ? "1" : "0"), [treeCollapsed]);
   /** Largeur de l'arbre et de la fiche (glisser leur bord), mémorisées entre deux lancements. */
   const [treeWidth, setTreeWidth] = useState(() => loadPanelWidth(TREE_PANEL));
   const [infoWidth, setInfoWidth] = useState(() => loadPanelWidth(INFO_PANEL));
@@ -591,6 +595,8 @@ export default function App() {
           hidden={!showTree}
           width={shownTreeWidth}
           onResize={setTreeWidth}
+          collapsed={treeCollapsed}
+          onToggleCollapsed={() => setTreeCollapsed((v) => !v)}
           folders={folders}
           selectedId={selectedId ?? activeId}
           openIds={new Set(tabIds)}
