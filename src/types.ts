@@ -177,6 +177,14 @@ export interface Snippet {
   id: string;
   name: string;
   command: string;
+  /** Dossier de la commande ; absent : « sans dossier ». */
+  folderId?: string | null;
+}
+
+/** Dossier de snippets (un seul niveau). */
+export interface SnippetFolder {
+  id: string;
+  name: string;
 }
 
 export type LogEvent = "opened" | "failed" | "closed";

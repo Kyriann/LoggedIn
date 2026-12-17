@@ -363,12 +363,13 @@ div.node { cursor: default; user-select: none; position: relative; }
 .pw-field .pw-btn:hover:not(:disabled) { color: var(--text); background: var(--panel); }
 
 /* Snippets */
-.session-tools { position: absolute; top: 10px; right: 18px; z-index: 3; display: flex; gap: 6px; }
 .files-toggle.static { position: static; display: inline-flex; align-items: center; gap: 6px; }
 .snippets { position: relative; }
-.snippets-pop { position: absolute; right: 0; top: calc(100% + 6px); width: 340px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 16px 40px rgba(0, 0, 0, .45); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.snippets-pop { position: fixed; z-index: 40; width: 360px; max-width: calc(100vw - 16px); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 16px 40px rgba(0, 0, 0, .45); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 .snippets-pop input { width: 100%; }
-.snippets-pop ul { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow: auto; }
+.snippets-pop ul { list-style: none; margin: 0; padding: 0; max-height: min(360px, 60vh); overflow: auto; }
+.snippets-pop li.snippets-group { cursor: default; padding: 8px 8px 3px; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.snippets-pop li.snippets-group:hover { background: none; }
 .snippets-pop li { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 7px; cursor: pointer; }
 .snippets-pop li:hover { background: var(--panel-2); }
 .snippets-pop li > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; }
@@ -567,8 +568,7 @@ div.node { cursor: default; user-select: none; position: relative; }
 .tour-note { display: flex; align-items: center; gap: 6px; margin: -6px 0 14px; padding: 7px 10px; border-radius: 7px; font-size: 12px; color: var(--text); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .tour-anchor { pointer-events: none; opacity: .55; z-index: 5; visibility: hidden; color: var(--muted); }
 .tour-anchor-tabs { margin-left: auto; align-self: center; height: 28px; margin-right: 8px; flex-shrink: 0; display: flex; align-items: center; gap: 20px; padding: 0 8px; }
-.tour-anchor-tools { position: absolute; top: 10px; right: 278px; display: flex; gap: 6px; }
-.tour-anchor-tools > span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); }
+.tour-anchor-tools { display: flex; align-items: center; gap: 20px; }
 .tour-anchor-info { position: absolute; top: 0; right: 0; bottom: 0; width: 260px; padding: 20px 16px; display: flex; flex-direction: column; gap: 14px; background: var(--panel); border-left: 1px solid var(--line); }
 .tour-anchor-info i { display: block; height: 10px; border-radius: 5px; background: var(--line); }
 .content { position: relative; }
@@ -621,6 +621,34 @@ div.node { cursor: default; user-select: none; position: relative; }
 .info-icons .icon-node:not(.static):hover { color: var(--text); }
 .icon-tip.left::before { left: auto; right: -5px; border-left: 0; border-bottom: 0; border-right: 1px solid var(--line); border-top: 1px solid var(--line); }
 
+/* Boutons Snippets et Fichiers de la session, dans la barre des onglets (à côté de la capture). */
+.session-tools-slot { display: contents; }
+.session-tools-slot .snippets { display: inline-flex; }
+.tool-toggle { display: inline-flex; align-items: center; justify-content: center; margin-left: 0; }
+.tabs-actions > .session-tools-slot:not(:empty) + .capture-toggle { margin-left: 0; }
+
+/* Dossiers de snippets (fenêtre « Commandes enregistrées »). */
+.modal:has(.snippets-panel) { width: 640px; }
+.snippets-panel { display: flex; flex-direction: column; gap: 10px; }
+.snippets-panel.is-dragging, .snippets-panel.is-dragging * { cursor: grabbing !important; }
+.snippets-bar { display: flex; gap: 8px; }
+.snippets-bar .search { flex: 1; margin: 0; }
+.snippets-bar button { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.snippet-tree { max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: 4px; user-select: none; }
+.snippet-tree .folder { cursor: default; }
+.snippet-tree .folder.unfiled .folder-name { font-style: italic; }
+.snippet-tree .snippet-node { padding: 5px 8px 5px 24px; }
+.snippet-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; }
+.snippet-main strong { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snippet-tools { display: none; gap: 2px; flex-shrink: 0; }
+.snippet-tools button { width: 24px; height: 24px; border-radius: 5px; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }
+.snippet-tools button:hover { background: var(--panel); color: var(--text); }
+.snippet-node:hover .snippet-tools { display: flex; }
+.snippet-folder-input { flex: 1; margin: 3px 6px; padding: 4px 8px; font-weight: 600; }
+.snippet-tree .new-folder { padding: 0; }
+.snippet-tree p.empty { text-align: center; padding: 20px; margin: 0; }
+.snippets-hint { margin: 0; }
+.ctx-menu button:disabled { opacity: .4; cursor: default; background: none; }
 /* Vue partagée par glisser-déposer : moitiés gauche et droite de l'espace de travail. */
 .drop-zones { position: absolute; left: 0; top: 0; bottom: 0; z-index: 20; display: flex; gap: 6px; padding: 8px; pointer-events: none; }
 .drop-zones > div { flex: 1; display: grid; place-items: center; border: 2px dashed var(--line); border-radius: 10px; background: color-mix(in srgb, var(--bg) 55%, transparent); color: var(--muted); transition: background .12s, border-color .12s; }

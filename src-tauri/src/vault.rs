@@ -244,6 +244,7 @@ mod tests {
             known_hosts: Default::default(),
             credentials: vec![],
             snippets: vec![],
+            snippet_folders: vec![],
             history: vec![],
             snippets_seeded: false,
             folders: vec![Folder {
