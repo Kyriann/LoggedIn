@@ -6,6 +6,17 @@ Each published version uses its section below as release notes (Releases page an
 Dans chaque section, les lignes en français d'abord, puis les mêmes en anglais : la fenêtre de mise à jour n'affiche que la langue choisie.
 In each section, French lines first, then the same in English: the update window only shows the chosen language.
 
+## 0.7.20
+
+- Plusieurs sessions vers la même machine : « Ouvrir une nouvelle session » au clic droit (arbre ou onglet) ouvre une deuxième console, que l'on peut afficher côte à côte.
+- Vue partagée par glisser-déposer : glisser une connexion ou un onglet sur l'espace de travail pour l'afficher à gauche ou à droite.
+- Snippets : rangement en dossiers et sous-dossiers, par glisser-déposer. Les boutons Snippets et Fichiers sont maintenant dans la barre d'onglets, à côté de la capture.
+- Fenêtre de mise à jour : les notes de version s'affichent dans la langue choisie.
+- Several sessions to the same machine: "Open a new session" on right-click (tree or tab) opens a second console, which can be shown side by side.
+- Split view by drag and drop: drag a connection or a tab onto the workspace to show it on the left or right.
+- Snippets: organise them in folders and subfolders, by drag and drop. The Snippets and Files buttons are now in the tab bar, next to the screenshot button.
+- Update window: release notes are shown in the chosen language.
+
 ## 0.7.19
 
 - Le menu clic droit du navigateur (Actualiser, Enregistrer sous, Imprimer…) et ses raccourcis (F5, Ctrl+R…) ne s'affichent plus dans LoggedIn : plus de rechargement accidentel qui coupe les sessions. Les touches restent transmises au terminal et au bureau à distance.
