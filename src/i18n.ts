@@ -44,7 +44,7 @@ const EN: Record<string, string> = {
   "Ouvrez au moins deux onglets pour la vue partagée.": "Open at least two tabs to use the split view.",
   "Nouvelle session côte à côte": "New session side by side",
   "Nouvelle session dans un onglet": "New session in a tab",
-  "Nouvelle session": "New session",
+  "Ouvrir une nouvelle session": "Open a new session",
   "Détacher dans une nouvelle fenêtre": "Detach into a new window",
   "Fermer l'onglet": "Close tab",
   "Afficher à gauche": "Show on the left",

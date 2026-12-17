@@ -462,8 +462,8 @@ export function Sidebar(props: Props) {
         {menu?.conn && (
           <div className="ctx-menu" role="menu" style={{ left: menu.x, top: menu.y }}>
             <button role="menuitem" onClick={() => { setMenu(undefined); onConnect(menu.conn!); }}><Play size={13} /> {tr("Se connecter")}</button>
-            {openIds.has(menu.conn.id) && allowsSeveralSessions(menu.conn.protocol) && props.onConnectAgain && (
-              <button role="menuitem" onClick={() => { setMenu(undefined); props.onConnectAgain!(menu.conn!); }}><CopyPlus size={13} /> {tr("Nouvelle session")}</button>
+            {allowsSeveralSessions(menu.conn.protocol) && props.onConnectAgain && (
+              <button role="menuitem" onClick={() => { setMenu(undefined); props.onConnectAgain!(menu.conn!); }}><CopyPlus size={13} /> {tr("Ouvrir une nouvelle session")}</button>
             )}
             <button role="menuitem" onClick={() => { setMenu(undefined); props.onEditConnection(menu.conn!); }}><Pencil size={13} /> {tr("Modifier")}</button>
             <button role="menuitem" onClick={() => { setMenu(undefined); onToggleFavorite(menu.conn!); }}><Star size={13} /> {menu.conn.favorite ? tr("Retirer des favoris") : tr("Ajouter aux favoris")}</button>
@@ -536,8 +536,8 @@ export function Sidebar(props: Props) {
             return (
               <>
                 <button role="menuitem" onClick={() => { setMenu(undefined); onConnect(c); }}><Play size={13} /> {tr("Se connecter")}</button>
-                {openIds.has(c.id) && allowsSeveralSessions(c.protocol) && props.onConnectAgain && (
-                  <button role="menuitem" onClick={() => { setMenu(undefined); props.onConnectAgain!(c); }}><CopyPlus size={13} /> {tr("Nouvelle session")}</button>
+                {allowsSeveralSessions(c.protocol) && props.onConnectAgain && (
+                  <button role="menuitem" onClick={() => { setMenu(undefined); props.onConnectAgain!(c); }}><CopyPlus size={13} /> {tr("Ouvrir une nouvelle session")}</button>
                 )}
                 <button role="menuitem" onClick={() => { setMenu(undefined); props.onEditConnection(c); }}><Pencil size={13} /> {tr("Modifier")}</button>
                 <button role="menuitem" onClick={() => { setMenu(undefined); onToggleFavorite(c); }}><Star size={13} /> {c.favorite ? tr("Retirer des favoris") : tr("Ajouter aux favoris")}</button>
