@@ -42,6 +42,7 @@ let helloEnabled = new URLSearchParams(location.search).has("hello");
 let snippetFolders: SnippetFolder[] = [
   { id: "sf-sys", name: "Système" },
   { id: "sf-mysql", name: "MySQL" },
+  { id: "sf-mysql-rep", name: "Réplication", parentId: "sf-mysql" },
   { id: "sf-apache", name: "Apache" },
 ];
 let snippets: Snippet[] = [
@@ -49,7 +50,7 @@ let snippets: Snippet[] = [
   { id: "s3", name: "Derniers journaux", command: "journalctl -n 50 --no-pager", folderId: "sf-sys" },
   { id: "s4", name: "Mémoire", command: "free -h", folderId: "sf-sys" },
   { id: "s5", name: "Processus MySQL", command: "mysqladmin processlist", folderId: "sf-mysql" },
-  { id: "s6", name: "État de la réplication", command: "mysql -e 'SHOW REPLICA STATUS\\G'", folderId: "sf-mysql" },
+  { id: "s6", name: "État de la réplication", command: "mysql -e 'SHOW REPLICA STATUS\\G'", folderId: "sf-mysql-rep" },
   { id: "s2", name: "Redémarrer Apache", command: "sudo systemctl restart apache2", folderId: "sf-apache" },
   { id: "s7", name: "Vérifier la configuration", command: "apachectl configtest", folderId: "sf-apache" },
   { id: "s8", name: "Ports en écoute", command: "ss -tulpn" },
@@ -382,26 +383,34 @@ export const mock = {
   async moveSnippets(ids: string[], folderId: string | null, beforeId?: string) {
     mockMoveSnippets(ids, folderId, beforeId);
   },
-  async saveSnippetFolder(id: string | undefined, name: string) {
+  async saveSnippetFolder(id: string | undefined, name: string, parentId?: string | null) {
     const old = snippetFolders.find((f) => f.id === id);
     if (old) {
       old.name = name.trim();
       return old.id;
     }
-    const f = { id: crypto.randomUUID(), name: name.trim() };
+    const f = { id: crypto.randomUUID(), name: name.trim(), parentId: parentId ?? null };
     snippetFolders.push(f);
     return f.id;
   },
-  async moveSnippetFolder(id: string, beforeId?: string) {
+  async moveSnippetFolder(id: string, parentId: string | null, beforeId?: string) {
     const f = snippetFolders.find((x) => x.id === id);
     if (!f) return;
+    if (parentId && isWithin(snippetFolders, parentId, id)) throw "Un dossier ne peut pas aller dans lui-même ou dans un de ses sous-dossiers.";
     snippetFolders = snippetFolders.filter((x) => x.id !== id);
     const at = beforeId ? snippetFolders.findIndex((x) => x.id === beforeId) : -1;
-    snippetFolders.splice(at < 0 ? snippetFolders.length : at, 0, f);
+    snippetFolders.splice(at < 0 ? snippetFolders.length : at, 0, { ...f, parentId });
   },
   async deleteSnippetFolder(id: string, withSnippets: boolean) {
-    snippets = withSnippets ? snippets.filter((s) => s.folderId !== id) : snippets.map((s) => (s.folderId === id ? { ...s, folderId: null } : s));
-    snippetFolders = snippetFolders.filter((f) => f.id !== id);
+    const parent = snippetFolders.find((f) => f.id === id)?.parentId ?? null;
+    if (withSnippets) {
+      const gone = new Set(snippetFolders.filter((f) => isWithin(snippetFolders, f.id, id)).map((f) => f.id));
+      snippets = snippets.filter((s) => !(s.folderId && gone.has(s.folderId)));
+      snippetFolders = snippetFolders.filter((f) => !gone.has(f.id));
+    } else {
+      snippets = snippets.map((s) => (s.folderId === id ? { ...s, folderId: parent } : s));
+      snippetFolders = snippetFolders.filter((f) => f.id !== id).map((f) => (f.parentId === id ? { ...f, parentId: parent } : f));
+    }
   },
   async checkHosts() {
     await delay(null);

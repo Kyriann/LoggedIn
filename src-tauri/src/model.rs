@@ -279,7 +279,7 @@ impl VaultData {
                 // Rangées dans un dossier « Système », créé seulement s'il sert.
                 let folder = folder_id.get_or_insert_with(|| {
                     let id = new_id();
-                    self.snippet_folders.push(SnippetFolder { id: id.clone(), name: DEFAULT_SNIPPET_FOLDER.into() });
+                    self.snippet_folders.push(SnippetFolder { id: id.clone(), name: DEFAULT_SNIPPET_FOLDER.into(), parent_id: None });
                     id
                 });
                 self.snippets.push(Snippet {
@@ -312,8 +312,79 @@ impl VaultData {
         }
     }
 
-    /// Crée ou renomme un dossier de snippets ; renvoie son identifiant.
-    pub fn save_snippet_folder(&mut self, id: Option<String>, name: &str) -> Result<String, String> {
+    /// Parent vérifié d'un dossier de snippets : `None` s'il est à la racine, si son parent
+    /// a disparu ou s'il est pris dans une boucle (coffre abîmé).
+    pub fn snippet_parent(&self, f: &SnippetFolder) -> Option<String> {
+        let parent = f.parent_id.as_ref()?;
+        let mut cur = Some(parent.clone());
+        for _ in 0..=self.snippet_folders.len() {
+            let Some(id) = cur else { return Some(parent.clone()) };
+            if id == f.id {
+                return None;
+            }
+            cur = self.snippet_folders.iter().find(|x| x.id == id)?.parent_id.clone();
+        }
+        None
+    }
+
+    /// Vrai si `id` est `ancestor` ou l'un de ses sous-dossiers.
+    pub fn snippet_folder_within(&self, id: &str, ancestor: &str) -> bool {
+        let mut cur = Some(id.to_string());
+        for _ in 0..=self.snippet_folders.len() {
+            let Some(c) = cur else { return false };
+            if c == ancestor {
+                return true;
+            }
+            cur = self.snippet_folders.iter().find(|f| f.id == c).and_then(|f| self.snippet_parent(f));
+        }
+        false
+    }
+
+    /// Profondeur d'un dossier de snippets (1 à la racine).
+    fn snippet_folder_depth(&self, id: &str) -> usize {
+        let mut depth = 0;
+        let mut cur = self.snippet_folders.iter().find(|f| f.id == id);
+        while let Some(f) = cur {
+            depth += 1;
+            if depth > self.snippet_folders.len() {
+                break;
+            }
+            cur = self.snippet_parent(f).and_then(|p| self.snippet_folders.iter().find(|x| x.id == p));
+        }
+        depth
+    }
+
+    /// Hauteur du sous-arbre d'un dossier (1 s'il n'a pas de sous-dossier).
+    fn snippet_subtree_height(&self, id: &str) -> usize {
+        let base = self.snippet_folder_depth(id);
+        self.snippet_folders
+            .iter()
+            .filter(|f| self.snippet_folder_within(&f.id, id))
+            .map(|f| self.snippet_folder_depth(&f.id) + 1 - base)
+            .max()
+            .unwrap_or(1)
+    }
+
+    /// Dossiers envoyés à l'interface, avec des parents vérifiés.
+    pub fn snippet_folders_view(&self) -> Vec<SnippetFolder> {
+        self.snippet_folders.iter().map(|f| SnippetFolder { parent_id: self.snippet_parent(f), ..f.clone() }).collect()
+    }
+
+    fn check_snippet_parent(&self, parent_id: &Option<String>, height: usize) -> Result<(), String> {
+        if let Some(p) = parent_id {
+            if !self.snippet_folders.iter().any(|f| &f.id == p) {
+                return Err("Dossier parent introuvable.".into());
+            }
+            if self.snippet_folder_depth(p) + height > FOLDER_MAX_DEPTH {
+                return Err("Trop de niveaux de sous-dossiers.".into());
+            }
+        }
+        Ok(())
+    }
+
+    /// Crée un dossier de snippets dans `parent_id` (racine si absent), ou renomme
+    /// un dossier existant (son parent ne change pas) ; renvoie son identifiant.
+    pub fn save_snippet_folder(&mut self, id: Option<String>, name: &str, parent_id: Option<String>) -> Result<String, String> {
         let name = name.trim();
         if name.is_empty() {
             return Err("Le nom du dossier est obligatoire.".into());
@@ -331,36 +402,55 @@ impl VaultData {
                 if self.snippet_folders.len() >= SNIPPET_FOLDERS_MAX {
                     return Err("Trop de dossiers.".into());
                 }
+                self.check_snippet_parent(&parent_id, 1)?;
                 let id = new_id();
-                self.snippet_folders.push(SnippetFolder { id: id.clone(), name: name.into() });
+                self.snippet_folders.push(SnippetFolder { id: id.clone(), name: name.into(), parent_id });
                 Ok(id)
             }
         }
     }
 
-    /// Range un dossier de snippets juste avant `before_id`, ou à la fin.
-    pub fn move_snippet_folder(&mut self, id: &str, before_id: Option<&str>) -> Result<(), String> {
+    /// Range un dossier de snippets dans `parent_id` (racine si absent), juste avant
+    /// `before_id` ou à la fin. Un dossier ne va ni dans lui-même ni dans ses sous-dossiers.
+    pub fn move_snippet_folder(&mut self, id: &str, parent_id: Option<String>, before_id: Option<&str>) -> Result<(), String> {
+        if !self.snippet_folders.iter().any(|f| f.id == id) {
+            return Err("Dossier introuvable.".into());
+        }
+        if let Some(p) = &parent_id
+            && self.snippet_folder_within(p, id)
+        {
+            return Err("Un dossier ne peut pas aller dans lui-même ou dans un de ses sous-dossiers.".into());
+        }
+        self.check_snippet_parent(&parent_id, self.snippet_subtree_height(id))?;
         let i = self.snippet_folders.iter().position(|f| f.id == id).ok_or("Dossier introuvable.")?;
-        let folder = self.snippet_folders.remove(i);
+        let mut folder = self.snippet_folders.remove(i);
+        folder.parent_id = parent_id;
         let at = before_id.and_then(|b| self.snippet_folders.iter().position(|f| f.id == b)).unwrap_or(self.snippet_folders.len());
         self.snippet_folders.insert(at, folder);
         Ok(())
     }
 
-    /// Supprime un dossier de snippets. Ses commandes sont supprimées avec lui
-    /// si `with_snippets`, sinon elles passent « sans dossier ».
+    /// Supprime un dossier de snippets. Si `with_snippets`, ses sous-dossiers et toutes
+    /// leurs commandes partent avec lui ; sinon son contenu remonte dans son dossier parent.
     pub fn delete_snippet_folder(&mut self, id: &str, with_snippets: bool) -> Result<(), String> {
-        if !self.snippet_folders.iter().any(|f| f.id == id) {
-            return Err("Dossier introuvable.".into());
-        }
+        let folder = self.snippet_folders.iter().find(|f| f.id == id).ok_or("Dossier introuvable.")?;
         if with_snippets {
-            self.snippets.retain(|s| s.folder_id.as_deref() != Some(id));
+            let gone: std::collections::HashSet<String> =
+                self.snippet_folders.iter().filter(|f| self.snippet_folder_within(&f.id, id)).map(|f| f.id.clone()).collect();
+            self.snippets.retain(|s| !s.folder_id.as_ref().is_some_and(|f| gone.contains(f)));
+            self.snippet_folders.retain(|f| !gone.contains(&f.id));
         } else {
-            for s in self.snippets.iter_mut().filter(|s| s.folder_id.as_deref() == Some(id)) {
-                s.folder_id = None;
+            let parent = self.snippet_parent(folder);
+            let children: Vec<String> =
+                self.snippet_folders.iter().filter(|f| self.snippet_parent(f).as_deref() == Some(id)).map(|f| f.id.clone()).collect();
+            for f in self.snippet_folders.iter_mut().filter(|f| children.contains(&f.id)) {
+                f.parent_id = parent.clone();
             }
+            for s in self.snippets.iter_mut().filter(|s| s.folder_id.as_deref() == Some(id)) {
+                s.folder_id = parent.clone();
+            }
+            self.snippet_folders.retain(|f| f.id != id);
         }
-        self.snippet_folders.retain(|f| f.id != id);
         Ok(())
     }
 
@@ -459,6 +549,9 @@ pub struct Snippet {
 pub struct SnippetFolder {
     pub id: String,
     pub name: String,
+    /// Dossier parent (sous-dossier) ; absent pour un dossier à la racine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<String>,
 }
 
 /// Dossier où sont rangées les commandes courantes proposées à la création du coffre.
@@ -1028,8 +1121,8 @@ mod tests {
     #[test]
     fn snippets_move_between_folders_in_order() {
         let mut d = VaultData::default();
-        let sys = d.save_snippet_folder(None, " Système ").unwrap();
-        let sql = d.save_snippet_folder(None, "MySQL").unwrap();
+        let sys = d.save_snippet_folder(None, " Système ", None).unwrap();
+        let sql = d.save_snippet_folder(None, "MySQL", None).unwrap();
         assert_eq!(d.snippet_folders[0].name, "Système");
         d.snippets = vec![snip("a", None), snip("b", Some(&sys)), snip("c", Some(&sys)), snip("d", Some(&sql))];
         // Plusieurs commandes vers MySQL, avant « d », dans l'ordre donné.
@@ -1048,16 +1141,16 @@ mod tests {
     #[test]
     fn snippet_folders_reorder_rename_delete() {
         let mut d = VaultData::default();
-        let a = d.save_snippet_folder(None, "A").unwrap();
-        let b = d.save_snippet_folder(None, "B").unwrap();
-        d.move_snippet_folder(&b, Some(&a)).unwrap();
+        let a = d.save_snippet_folder(None, "A", None).unwrap();
+        let b = d.save_snippet_folder(None, "B", None).unwrap();
+        d.move_snippet_folder(&b, None, Some(&a)).unwrap();
         assert_eq!(d.snippet_folders[0].id, b);
-        d.move_snippet_folder(&b, None).unwrap();
+        d.move_snippet_folder(&b, None, None).unwrap();
         assert_eq!(d.snippet_folders[1].id, b);
-        d.save_snippet_folder(Some(a.clone()), "Apache").unwrap();
+        d.save_snippet_folder(Some(a.clone()), "Apache", None).unwrap();
         assert_eq!(d.snippet_folders[0].name, "Apache");
-        assert!(d.save_snippet_folder(None, "  ").is_err());
-        assert!(d.save_snippet_folder(None, &"x".repeat(SNIPPET_NAME_MAX + 1)).is_err());
+        assert!(d.save_snippet_folder(None, "  ", None).is_err());
+        assert!(d.save_snippet_folder(None, &"x".repeat(SNIPPET_NAME_MAX + 1), None).is_err());
         d.snippets = vec![snip("1", Some(&a)), snip("2", Some(&b))];
         d.delete_snippet_folder(&a, false).unwrap();
         assert_eq!(d.snippets[0].folder_id, None, "commandes gardées, sans dossier");
@@ -1067,9 +1160,52 @@ mod tests {
     }
 
     #[test]
+    fn snippet_subfolders() {
+        let mut d = VaultData::default();
+        let sql = d.save_snippet_folder(None, "MySQL", None).unwrap();
+        let rep = d.save_snippet_folder(None, "Réplication", Some(sql.clone())).unwrap();
+        let deep = d.save_snippet_folder(None, "Avancé", Some(rep.clone())).unwrap();
+        assert!(d.save_snippet_folder(None, "x", Some("inconnu".into())).is_err());
+        assert!(d.snippet_folder_within(&deep, &sql));
+        // Pas de boucle : un dossier ne va pas dans son propre sous-dossier.
+        assert!(d.move_snippet_folder(&sql, Some(deep.clone()), None).is_err());
+        assert!(d.move_snippet_folder(&sql, Some(sql.clone()), None).is_err());
+        // Remonter un sous-dossier à la racine, puis le ranger ailleurs.
+        d.move_snippet_folder(&rep, None, Some(&sql)).unwrap();
+        assert_eq!(d.snippet_folders[0].id, rep);
+        assert_eq!(d.snippet_folders[0].parent_id, None);
+        d.move_snippet_folder(&rep, Some(sql.clone()), None).unwrap();
+        // Supprimer en gardant le contenu : il remonte d'un niveau.
+        d.snippets = vec![snip("1", Some(&rep)), snip("2", Some(&deep))];
+        d.delete_snippet_folder(&rep, false).unwrap();
+        assert_eq!(d.snippets[0].folder_id.as_deref(), Some(sql.as_str()));
+        assert_eq!(d.snippet_folders.iter().find(|f| f.id == deep).unwrap().parent_id.as_deref(), Some(sql.as_str()));
+        // Supprimer avec le contenu : sous-dossiers et commandes partent.
+        d.delete_snippet_folder(&sql, true).unwrap();
+        assert!(d.snippet_folders.is_empty() && d.snippets.is_empty());
+    }
+
+    #[test]
+    fn snippet_folder_depth_and_loops_are_bounded() {
+        let mut d = VaultData::default();
+        let mut parent = None;
+        for i in 0..FOLDER_MAX_DEPTH {
+            parent = Some(d.save_snippet_folder(None, &format!("n{i}"), parent).unwrap());
+        }
+        assert!(d.save_snippet_folder(None, "trop", parent.clone()).is_err());
+        let other = d.save_snippet_folder(None, "autre", None).unwrap();
+        let child = d.save_snippet_folder(None, "enfant", Some(other.clone())).unwrap();
+        assert!(d.move_snippet_folder(&other, parent, None).is_err(), "le sous-arbre dépasserait la limite");
+        // Boucle dans un coffre abîmé : les dossiers sont vus à la racine.
+        d.snippet_folders.iter_mut().find(|f| f.id == other).unwrap().parent_id = Some(child.clone());
+        let view = d.snippet_folders_view();
+        assert!(view.iter().filter(|f| f.id == other || f.id == child).all(|f| f.parent_id.is_none()));
+    }
+
+    #[test]
     fn saving_a_snippet_keeps_or_moves_it() {
         let mut d = VaultData::default();
-        let a = d.save_snippet_folder(None, "A").unwrap();
+        let a = d.save_snippet_folder(None, "A", None).unwrap();
         d.snippets = vec![snip("1", Some(&a)), snip("2", Some(&a)), snip("3", None)];
         d.save_snippet(Some("1".into()), "Un", "uptime".into(), Some(a.clone())).unwrap();
         assert_eq!(d.snippets[0].name, "Un", "même dossier : même place");

@@ -998,7 +998,7 @@ pub fn list_snippets(state: State<AppState>) -> Res<Vec<Snippet>> {
 
 #[tauri::command]
 pub fn list_snippet_folders(state: State<AppState>) -> Res<Vec<SnippetFolder>> {
-    with_vault(&state, |v| Ok(v.data.snippet_folders.clone()))
+    with_vault(&state, |v| Ok(v.data.snippet_folders_view()))
 }
 
 /// Crée ou modifie un snippet, dans `folder_id` (absent : sans dossier).
@@ -1037,21 +1037,21 @@ pub fn move_snippets(state: State<AppState>, ids: Vec<String>, folder_id: Option
     })
 }
 
-/// Crée ou renomme un dossier de snippets ; renvoie son identifiant.
+/// Crée un dossier de snippets dans `parent_id` (racine si absent) ou en renomme un ; renvoie son identifiant.
 #[tauri::command]
-pub fn save_snippet_folder(state: State<AppState>, id: Option<String>, name: String) -> Res<String> {
+pub fn save_snippet_folder(state: State<AppState>, id: Option<String>, name: String, parent_id: Option<String>) -> Res<String> {
     with_vault(&state, |v| {
-        let id = v.data.save_snippet_folder(id, &name)?;
+        let id = v.data.save_snippet_folder(id, &name, parent_id)?;
         save(v)?;
         Ok(id)
     })
 }
 
-/// Range un dossier de snippets avant `before_id`, ou à la fin.
+/// Range un dossier de snippets dans `parent_id` (racine si absent), avant `before_id` ou à la fin.
 #[tauri::command]
-pub fn move_snippet_folder(state: State<AppState>, id: String, before_id: Option<String>) -> Res<()> {
+pub fn move_snippet_folder(state: State<AppState>, id: String, parent_id: Option<String>, before_id: Option<String>) -> Res<()> {
     with_vault(&state, |v| {
-        v.data.move_snippet_folder(&id, before_id.as_deref())?;
+        v.data.move_snippet_folder(&id, parent_id, before_id.as_deref())?;
         save(v)
     })
 }
