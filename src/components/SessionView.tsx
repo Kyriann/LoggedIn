@@ -3,6 +3,7 @@ import { FileUp, FolderOpen, Plus } from "lucide-react";
 import { Logo } from "./Logo";
 import { ExternalLink, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { api, errorMessage } from "../api";
 import type { Connection, Settings } from "../types";
 import { ProtocolBadge } from "./ProtocolBadge";
@@ -32,10 +33,15 @@ interface Props {
   onFocusPane?: () => void;
   /** Une fenêtre de dialogue recouvre l'onglet (les vues web natives s'effacent). */
   covered?: boolean;
+  /**
+   * Emplacement des boutons Snippets et Fichiers dans la barre des onglets, à côté de la capture
+   * d'écran ; donné seulement à la session concernée (onglet actif ou volet ayant le focus).
+   */
+  toolsTarget?: HTMLElement | null;
 }
 
 /** Contenu d'un onglet : carte de connexion, puis terminal / visionneuse. */
-export function SessionView({ connection, active, startSignal, settings, onStatus, onConnected, onManageSnippets, snippetsVersion, pane, focused = true, onFocusPane, covered = false }: Props) {
+export function SessionView({ connection, active, startSignal, settings, onStatus, onConnected, onManageSnippets, snippetsVersion, pane, focused = true, onFocusPane, covered = false, toolsTarget }: Props) {
   // `run` change à chaque (re)connexion pour recréer la session.
   const [run, setRun] = useState(0);
   const [status, setStatus] = useState<SessionStatus | "idle">("idle");
@@ -112,16 +118,26 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
       {live && (connection.protocol === "ssh" || connection.protocol === "telnet" || connection.protocol === "serial") && (
         <div className="ssh-split">
           <Terminal key={run} connectionId={connection.id} protocol={connection.protocol} active={active} settings={settings} onStatus={update} onSession={setSshSession} />
-          {sshSession && (
-            <div className="session-tools" style={showFiles ? { right: 398 } : undefined}>
-              <SnippetsMenu onSend={(text) => broadcast.send(sshSession, text)} onManage={onManageSnippets} version={snippetsVersion} />
-              {!showFiles && connection.protocol === "ssh" && (
-                <button className="files-toggle static" title={tr("Parcourir les fichiers du serveur (SFTP)")} onClick={() => setShowFiles(true)}>
-                  <FolderOpen size={14} /> {tr("Fichiers")}
-                </button>
-              )}
-            </div>
-          )}
+          {sshSession &&
+            toolsTarget &&
+            createPortal(
+              <>
+                <SnippetsMenu onSend={(text) => broadcast.send(sshSession, text)} onManage={onManageSnippets} version={snippetsVersion} />
+                {connection.protocol === "ssh" && (
+                  <button
+                    data-tour="files"
+                    className={`info-toggle tool-toggle${showFiles ? " on" : ""}`}
+                    title={showFiles ? tr("Fermer le panneau des fichiers") : tr("Parcourir les fichiers du serveur (SFTP)")}
+                    aria-label={tr("Fichiers")}
+                    aria-pressed={showFiles}
+                    onClick={() => setShowFiles((v) => !v)}
+                  >
+                    <FolderOpen size={16} />
+                  </button>
+                )}
+              </>,
+              toolsTarget,
+            )}
           {sshSession && showFiles && <SftpPanel key={sshSession} sessionId={sshSession} onClose={() => setShowFiles(false)} />}
         </div>
       )}

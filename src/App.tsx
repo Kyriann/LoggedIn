@@ -1,4 +1,4 @@
-import { AppWindow, Camera, ChevronLeft, ChevronRight, Code, Columns2, FolderOpen, Radar, RadioTower, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
+import { AppWindow, Camera, ChevronLeft, ChevronRight, Columns2, SquareCode, FolderOpen, Radar, RadioTower, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { clampPanel, INFO_PANEL, loadPanelWidth, storePanelWidth, TREE_PANEL } from "./panelWidth";
 import { api, errorMessage, loadSettings, storeSettings } from "./api";
@@ -95,6 +95,8 @@ export default function App() {
   const shownInfoWidth = clampPanel(INFO_PANEL, infoWidth, viewport);
   /** Demandes de connexion par onglet (double-clic, connexion rapide). */
   const [snippetsVersion, setSnippetsVersion] = useState(0);
+  /** Emplacement des boutons Snippets et Fichiers de la session affichée, dans la barre des onglets. */
+  const [toolsSlot, setToolsSlot] = useState<HTMLElement | null>(null);
   const [availability, setAvailability] = useState<Record<string, number | null>>({});
   const [splitId, setSplitId] = useState<string>();
   const bc = useBroadcast();
@@ -668,7 +670,8 @@ export default function App() {
               </button>
             )}
             <div className="tabs-actions">
-            {tourOpen && !active && <span className={ghost("tabs")} data-tour="anchor-tabs"><Camera size={16} /><AppWindow size={16} /><RadioTower size={16} /><Columns2 size={16} /></span>}
+            {tourOpen && !active && <span className={`${ghost("tabs")}${tourGhost === "anchor-tools" ? " show" : ""}`} data-tour="anchor-tabs"><span className="tour-anchor-tools" data-tour="anchor-tools"><SquareCode size={16} /><FolderOpen size={16} /></span><Camera size={16} /><AppWindow size={16} /><RadioTower size={16} /><Columns2 size={16} /></span>}
+            <span className="session-tools-slot" ref={setToolsSlot} />
             {active && (
               <button
                 data-tour="capture"
@@ -741,7 +744,6 @@ export default function App() {
           <div className="content">
             {tourOpen && (
               <>
-                {!active && <span className={ghost("tools")} data-tour="anchor-tools"><span><Code size={14} /> Snippets</span><span><FolderOpen size={14} /> {tr("Fichiers")}</span></span>}
                 {!(infoConn && showInfo) && <span className={ghost("info")} data-tour="anchor-info"><i style={{ width: "60%" }} /><i style={{ width: "40%" }} /><i /><i /><i /><i /><i style={{ width: "70%" }} /></span>}
               </>
             )}
@@ -759,6 +761,7 @@ export default function App() {
                 onStatus={(st) => (live.current[t.id] = st)}
                 onManageSnippets={() => setDialog({ kind: "snippets" })}
                 snippetsVersion={snippetsVersion}
+                toolsTarget={t.id === captureConn?.id ? toolsSlot : null}
                 onConnected={() => {
                   remember([t.id]);
                   if (!t.fingerprint && (t.protocol === "ssh" || t.protocol === "rdp")) refresh();

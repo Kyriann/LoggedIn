@@ -1,5 +1,5 @@
 // Données de démonstration pour l'aperçu dans un navigateur (sans Tauri).
-import type { LogEntry, Snippet, Connection, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, SshEvent, VaultStatus } from "./types";
+import type { LogEntry, Snippet, SnippetFolder, Connection, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, SshEvent, VaultStatus } from "./types";
 import { DEFAULT_PORTS } from "./types";
 import { isWithin } from "./folders";
 
@@ -39,11 +39,34 @@ let folders: Folder[] = [
 let credentials: Credential[] = [];
 let history: LogEntry[] = [];
 let helloEnabled = new URLSearchParams(location.search).has("hello");
-let snippets: Snippet[] = [
-  { id: "s1", name: "Espace disque", command: "df -h" },
-  { id: "s2", name: "Redémarrer Nginx", command: "sudo systemctl restart nginx" },
-  { id: "s3", name: "Derniers journaux", command: "journalctl -n 50 --no-pager" },
+let snippetFolders: SnippetFolder[] = [
+  { id: "sf-sys", name: "Système" },
+  { id: "sf-mysql", name: "MySQL" },
+  { id: "sf-apache", name: "Apache" },
 ];
+let snippets: Snippet[] = [
+  { id: "s1", name: "Espace disque", command: "df -h", folderId: "sf-sys" },
+  { id: "s3", name: "Derniers journaux", command: "journalctl -n 50 --no-pager", folderId: "sf-sys" },
+  { id: "s4", name: "Mémoire", command: "free -h", folderId: "sf-sys" },
+  { id: "s5", name: "Processus MySQL", command: "mysqladmin processlist", folderId: "sf-mysql" },
+  { id: "s6", name: "État de la réplication", command: "mysql -e 'SHOW REPLICA STATUS\\G'", folderId: "sf-mysql" },
+  { id: "s2", name: "Redémarrer Apache", command: "sudo systemctl restart apache2", folderId: "sf-apache" },
+  { id: "s7", name: "Vérifier la configuration", command: "apachectl configtest", folderId: "sf-apache" },
+  { id: "s8", name: "Ports en écoute", command: "ss -tulpn" },
+];
+
+/** Même règle que le cœur Rust : déplace des snippets (dans l'ordre donné) vers un dossier. */
+function mockMoveSnippets(ids: string[], folderId: string | null, beforeId?: string) {
+  const moved = ids.map((id) => snippets.find((s) => s.id === id)).filter((s): s is Snippet => !!s);
+  snippets = snippets.filter((s) => !ids.includes(s.id));
+  const inTarget = (s: Snippet) => (s.folderId ?? null) === folderId;
+  let at = beforeId ? snippets.findIndex((s) => s.id === beforeId && inTarget(s)) : -1;
+  if (at < 0) {
+    const last = snippets.map(inTarget).lastIndexOf(true);
+    at = last >= 0 ? last + 1 : snippets.length;
+  }
+  snippets.splice(at, 0, ...moved.map((s) => ({ ...s, folderId })));
+}
 
 const mockSessions = new Map<string, { emit: (e: SshEvent) => void; prompt: string; line: string }>();
 
@@ -333,15 +356,52 @@ export const mock = {
     guard();
     return structuredClone(snippets);
   },
-  async saveSnippet(id: string | undefined, name: string, command: string) {
+  async listSnippetFolders() {
+    guard();
+    return structuredClone(snippetFolders);
+  },
+  async saveSnippet(id: string | undefined, name: string, command: string, folderId?: string | null) {
     guard();
     const old = snippets.find((x) => x.id === id);
-    if (old) Object.assign(old, { name, command });
-    else snippets.push({ id: crypto.randomUUID(), name, command });
-    snippets.sort((a, b) => a.name.localeCompare(b.name));
+    const target = folderId ?? null;
+    if (old) {
+      Object.assign(old, { name, command });
+      if ((old.folderId ?? null) !== target) mockMoveSnippets([old.id], target);
+    } else {
+      const s = { id: crypto.randomUUID(), name, command, folderId: target };
+      snippets.push(s);
+      mockMoveSnippets([s.id], target);
+    }
   },
   async deleteSnippet(id: string) {
     snippets = snippets.filter((x) => x.id !== id);
+  },
+  async deleteSnippets(ids: string[]) {
+    snippets = snippets.filter((x) => !ids.includes(x.id));
+  },
+  async moveSnippets(ids: string[], folderId: string | null, beforeId?: string) {
+    mockMoveSnippets(ids, folderId, beforeId);
+  },
+  async saveSnippetFolder(id: string | undefined, name: string) {
+    const old = snippetFolders.find((f) => f.id === id);
+    if (old) {
+      old.name = name.trim();
+      return old.id;
+    }
+    const f = { id: crypto.randomUUID(), name: name.trim() };
+    snippetFolders.push(f);
+    return f.id;
+  },
+  async moveSnippetFolder(id: string, beforeId?: string) {
+    const f = snippetFolders.find((x) => x.id === id);
+    if (!f) return;
+    snippetFolders = snippetFolders.filter((x) => x.id !== id);
+    const at = beforeId ? snippetFolders.findIndex((x) => x.id === beforeId) : -1;
+    snippetFolders.splice(at < 0 ? snippetFolders.length : at, 0, f);
+  },
+  async deleteSnippetFolder(id: string, withSnippets: boolean) {
+    snippets = withSnippets ? snippets.filter((s) => s.folderId !== id) : snippets.map((s) => (s.folderId === id ? { ...s, folderId: null } : s));
+    snippetFolders = snippetFolders.filter((f) => f.id !== id);
   },
   async checkHosts() {
     await delay(null);

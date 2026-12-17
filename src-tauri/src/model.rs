@@ -209,6 +209,9 @@ pub struct VaultData {
     pub credentials: Vec<Credential>,
     #[serde(default)]
     pub snippets: Vec<Snippet>,
+    /// Dossiers des snippets, dans l'ordre affiché (un seul niveau).
+    #[serde(default)]
+    pub snippet_folders: Vec<SnippetFolder>,
     /// Journal des connexions (les plus récentes à la fin), chiffré avec le reste du coffre.
     #[serde(default)]
     pub history: Vec<LogEntry>,
@@ -270,13 +273,148 @@ impl VaultData {
         if self.snippets_seeded {
             return false;
         }
+        let mut folder_id = None;
         for (name, command) in DEFAULT_SNIPPETS {
             if !self.snippets.iter().any(|s| s.command == *command) {
-                self.snippets.push(Snippet { id: new_id(), name: (*name).into(), command: (*command).into() });
+                // Rangées dans un dossier « Système », créé seulement s'il sert.
+                let folder = folder_id.get_or_insert_with(|| {
+                    let id = new_id();
+                    self.snippet_folders.push(SnippetFolder { id: id.clone(), name: DEFAULT_SNIPPET_FOLDER.into() });
+                    id
+                });
+                self.snippets.push(Snippet {
+                    id: new_id(),
+                    name: (*name).into(),
+                    command: (*command).into(),
+                    folder_id: Some(folder.clone()),
+                });
             }
         }
         self.snippets_seeded = true;
         true
+    }
+
+    /// Dossier de snippets existant, ou `None` (sans dossier) s'il a disparu.
+    pub fn snippet_folder_of(&self, s: &Snippet) -> Option<String> {
+        let id = s.folder_id.as_ref()?;
+        self.snippet_folders.iter().any(|f| &f.id == id).then(|| id.clone())
+    }
+
+    /// Snippets envoyés à l'interface : un dossier disparu (coffre abîmé) devient « sans dossier ».
+    pub fn snippets_view(&self) -> Vec<Snippet> {
+        self.snippets.iter().map(|s| Snippet { folder_id: self.snippet_folder_of(s), ..s.clone() }).collect()
+    }
+
+    fn check_snippet_folder(&self, folder_id: &Option<String>) -> Result<(), String> {
+        match folder_id {
+            Some(id) if !self.snippet_folders.iter().any(|f| &f.id == id) => Err("Dossier introuvable.".into()),
+            _ => Ok(()),
+        }
+    }
+
+    /// Crée ou renomme un dossier de snippets ; renvoie son identifiant.
+    pub fn save_snippet_folder(&mut self, id: Option<String>, name: &str) -> Result<String, String> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("Le nom du dossier est obligatoire.".into());
+        }
+        if name.chars().count() > SNIPPET_NAME_MAX {
+            return Err("Nom trop long.".into());
+        }
+        match id {
+            Some(id) => {
+                let f = self.snippet_folders.iter_mut().find(|f| f.id == id).ok_or("Dossier introuvable.")?;
+                f.name = name.into();
+                Ok(id)
+            }
+            None => {
+                if self.snippet_folders.len() >= SNIPPET_FOLDERS_MAX {
+                    return Err("Trop de dossiers.".into());
+                }
+                let id = new_id();
+                self.snippet_folders.push(SnippetFolder { id: id.clone(), name: name.into() });
+                Ok(id)
+            }
+        }
+    }
+
+    /// Range un dossier de snippets juste avant `before_id`, ou à la fin.
+    pub fn move_snippet_folder(&mut self, id: &str, before_id: Option<&str>) -> Result<(), String> {
+        let i = self.snippet_folders.iter().position(|f| f.id == id).ok_or("Dossier introuvable.")?;
+        let folder = self.snippet_folders.remove(i);
+        let at = before_id.and_then(|b| self.snippet_folders.iter().position(|f| f.id == b)).unwrap_or(self.snippet_folders.len());
+        self.snippet_folders.insert(at, folder);
+        Ok(())
+    }
+
+    /// Supprime un dossier de snippets. Ses commandes sont supprimées avec lui
+    /// si `with_snippets`, sinon elles passent « sans dossier ».
+    pub fn delete_snippet_folder(&mut self, id: &str, with_snippets: bool) -> Result<(), String> {
+        if !self.snippet_folders.iter().any(|f| f.id == id) {
+            return Err("Dossier introuvable.".into());
+        }
+        if with_snippets {
+            self.snippets.retain(|s| s.folder_id.as_deref() != Some(id));
+        } else {
+            for s in self.snippets.iter_mut().filter(|s| s.folder_id.as_deref() == Some(id)) {
+                s.folder_id = None;
+            }
+        }
+        self.snippet_folders.retain(|f| f.id != id);
+        Ok(())
+    }
+
+    /// Déplace des snippets (dans l'ordre donné) vers un dossier (`None` : sans dossier),
+    /// juste avant le snippet `before_id` s'il est dans ce dossier, sinon à la fin du dossier.
+    pub fn move_snippets(&mut self, ids: &[String], folder_id: Option<String>, before_id: Option<&str>) -> Result<(), String> {
+        self.check_snippet_folder(&folder_id)?;
+        let mut moved = Vec::new();
+        for id in ids {
+            if let Some(i) = self.snippets.iter().position(|s| &s.id == id) {
+                moved.push(self.snippets.remove(i));
+            }
+        }
+        if moved.is_empty() {
+            return Err("Commande introuvable.".into());
+        }
+        let target = folder_id.clone();
+        let at = before_id
+            .and_then(|b| self.snippets.iter().position(|s| s.id == b && self.snippet_folder_of(s) == target))
+            .or_else(|| self.snippets.iter().rposition(|s| self.snippet_folder_of(s) == target).map(|i| i + 1))
+            .unwrap_or(self.snippets.len());
+        for (k, mut s) in moved.into_iter().enumerate() {
+            s.folder_id = folder_id.clone();
+            self.snippets.insert(at + k, s);
+        }
+        Ok(())
+    }
+
+    /// Crée ou modifie un snippet. Une commande qui change de dossier passe à la fin du nouveau.
+    pub fn save_snippet(&mut self, id: Option<String>, name: &str, command: String, folder_id: Option<String>) -> Result<(), String> {
+        let name = name.trim().to_string();
+        if name.is_empty() || command.trim().is_empty() {
+            return Err("Le nom et la commande sont obligatoires.".into());
+        }
+        self.check_snippet_folder(&folder_id)?;
+        let existing = id.and_then(|id| self.snippets.iter().position(|s| s.id == id));
+        match existing {
+            Some(i) => {
+                let changed = self.snippet_folder_of(&self.snippets[i]) != folder_id;
+                let s = &mut self.snippets[i];
+                s.name = name;
+                s.command = command;
+                if changed {
+                    let id = s.id.clone();
+                    self.move_snippets(&[id], folder_id, None)?;
+                }
+            }
+            None => {
+                let id = new_id();
+                self.snippets.push(Snippet { id: id.clone(), name, command, folder_id: None });
+                self.move_snippets(&[id], folder_id, None)?;
+            }
+        }
+        Ok(())
     }
 
     /// Ajoute une entrée au journal, en ne gardant que les `HISTORY_MAX` dernières.
@@ -310,7 +448,25 @@ pub struct Snippet {
     pub id: String,
     pub name: String,
     pub command: String,
+    /// Dossier de la commande ; absent : « sans dossier » (snippets d'avant les dossiers).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder_id: Option<String>,
 }
+
+/// Dossier de snippets (ex. « Système », « MySQL »).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SnippetFolder {
+    pub id: String,
+    pub name: String,
+}
+
+/// Dossier où sont rangées les commandes courantes proposées à la création du coffre.
+pub const DEFAULT_SNIPPET_FOLDER: &str = "Système";
+/// Longueur maximale d'un nom de dossier de snippets.
+pub const SNIPPET_NAME_MAX: usize = 200;
+/// Nombre maximal de dossiers de snippets.
+pub const SNIPPET_FOLDERS_MAX: usize = 1000;
 
 /// Vue envoyée à l'interface : le mot de passe ne quitte jamais le cœur Rust.
 #[derive(Debug, Clone, Serialize)]
@@ -847,9 +1003,84 @@ mod tests {
         let mut d = VaultData::default();
         assert!(d.seed_snippets());
         assert_eq!(d.snippets.len(), DEFAULT_SNIPPETS.len());
+        assert_eq!(d.snippet_folders.len(), 1, "rangées dans « Système »");
+        assert!(d.snippets.iter().all(|s| s.folder_id.as_deref() == Some(d.snippet_folders[0].id.as_str())));
         d.snippets.clear();
         assert!(!d.seed_snippets(), "une commande supprimée ne revient pas");
         assert!(d.snippets.is_empty());
+    }
+
+    fn snip(id: &str, folder: Option<&str>) -> Snippet {
+        Snippet { id: id.into(), name: id.into(), command: "ls".into(), folder_id: folder.map(str::to_string) }
+    }
+
+    fn order(d: &VaultData) -> Vec<(String, Option<String>)> {
+        d.snippets_view().into_iter().map(|s| (s.id, s.folder_id)).collect()
+    }
+
+    #[test]
+    fn old_snippets_load_without_folder() {
+        let d: VaultData = serde_json::from_str(r#"{"folders":[],"snippets":[{"id":"x","name":"n","command":"c"}]}"#).unwrap();
+        assert_eq!(d.snippets[0].folder_id, None);
+        assert!(d.snippet_folders.is_empty());
+    }
+
+    #[test]
+    fn snippets_move_between_folders_in_order() {
+        let mut d = VaultData::default();
+        let sys = d.save_snippet_folder(None, " Système ").unwrap();
+        let sql = d.save_snippet_folder(None, "MySQL").unwrap();
+        assert_eq!(d.snippet_folders[0].name, "Système");
+        d.snippets = vec![snip("a", None), snip("b", Some(&sys)), snip("c", Some(&sys)), snip("d", Some(&sql))];
+        // Plusieurs commandes vers MySQL, avant « d », dans l'ordre donné.
+        d.move_snippets(&["c".into(), "a".into()], Some(sql.clone()), Some("d")).unwrap();
+        let o = order(&d);
+        let ids: Vec<&str> = o.iter().map(|x| x.0.as_str()).collect();
+        assert_eq!(ids, ["b", "c", "a", "d"]);
+        assert!(o[1..].iter().all(|x| x.1.as_deref() == Some(sql.as_str())));
+        // « before » d'un autre dossier : ignoré, fin du dossier visé.
+        d.move_snippets(&["d".into()], None, Some("b")).unwrap();
+        assert_eq!(order(&d).last().unwrap(), &("d".to_string(), None));
+        assert!(d.move_snippets(&["b".into()], Some("inconnu".into()), None).is_err());
+        assert!(d.move_snippets(&["inconnu".into()], None, None).is_err());
+    }
+
+    #[test]
+    fn snippet_folders_reorder_rename_delete() {
+        let mut d = VaultData::default();
+        let a = d.save_snippet_folder(None, "A").unwrap();
+        let b = d.save_snippet_folder(None, "B").unwrap();
+        d.move_snippet_folder(&b, Some(&a)).unwrap();
+        assert_eq!(d.snippet_folders[0].id, b);
+        d.move_snippet_folder(&b, None).unwrap();
+        assert_eq!(d.snippet_folders[1].id, b);
+        d.save_snippet_folder(Some(a.clone()), "Apache").unwrap();
+        assert_eq!(d.snippet_folders[0].name, "Apache");
+        assert!(d.save_snippet_folder(None, "  ").is_err());
+        assert!(d.save_snippet_folder(None, &"x".repeat(SNIPPET_NAME_MAX + 1)).is_err());
+        d.snippets = vec![snip("1", Some(&a)), snip("2", Some(&b))];
+        d.delete_snippet_folder(&a, false).unwrap();
+        assert_eq!(d.snippets[0].folder_id, None, "commandes gardées, sans dossier");
+        d.delete_snippet_folder(&b, true).unwrap();
+        assert_eq!(d.snippets.len(), 1, "commandes supprimées avec le dossier");
+        assert!(d.snippet_folders.is_empty());
+    }
+
+    #[test]
+    fn saving_a_snippet_keeps_or_moves_it() {
+        let mut d = VaultData::default();
+        let a = d.save_snippet_folder(None, "A").unwrap();
+        d.snippets = vec![snip("1", Some(&a)), snip("2", Some(&a)), snip("3", None)];
+        d.save_snippet(Some("1".into()), "Un", "uptime".into(), Some(a.clone())).unwrap();
+        assert_eq!(d.snippets[0].name, "Un", "même dossier : même place");
+        d.save_snippet(Some("1".into()), "Un", "uptime".into(), None).unwrap();
+        assert_eq!(order(&d).last().unwrap(), &("1".to_string(), None));
+        d.save_snippet(None, "Nouveau", "df".into(), Some(a.clone())).unwrap();
+        assert_eq!(d.snippets[1].name, "Nouveau", "à la fin de son dossier");
+        assert!(d.save_snippet(None, "x", "df".into(), Some("inconnu".into())).is_err());
+        // Dossier disparu (coffre abîmé) : vu comme « sans dossier ».
+        d.snippets[0].folder_id = Some("perdu".into());
+        assert_eq!(d.snippets_view()[0].folder_id, None);
     }
 
     #[test]

@@ -10,7 +10,7 @@ use zeroize::Zeroizing;
 use crate::{
     model::{
         Connection, ConnectionInput, ConnectionView, Credential, CredentialInput, CredentialView,
-        Folder, FolderView, LogEntry, LogEvent, Protocol, Snippet, VaultData, host_key, new_id, non_empty,
+        Folder, FolderView, LogEntry, LogEvent, Protocol, Snippet, SnippetFolder, VaultData, host_key, new_id, non_empty,
     },
     hello, rdp, rdp_embedded, sftp, ssh, tunnel,
     transfer::{self, Format, ImportReport},
@@ -993,24 +993,19 @@ pub async fn vnc_open(state: State<'_, AppState>, connection_id: String) -> Res<
 
 #[tauri::command]
 pub fn list_snippets(state: State<AppState>) -> Res<Vec<Snippet>> {
-    with_vault(&state, |v| Ok(v.data.snippets.clone()))
+    with_vault(&state, |v| Ok(v.data.snippets_view()))
 }
 
 #[tauri::command]
-pub fn save_snippet(state: State<AppState>, id: Option<String>, name: String, command: String) -> Res<()> {
+pub fn list_snippet_folders(state: State<AppState>) -> Res<Vec<SnippetFolder>> {
+    with_vault(&state, |v| Ok(v.data.snippet_folders.clone()))
+}
+
+/// Crée ou modifie un snippet, dans `folder_id` (absent : sans dossier).
+#[tauri::command]
+pub fn save_snippet(state: State<AppState>, id: Option<String>, name: String, command: String, folder_id: Option<String>) -> Res<()> {
     with_vault(&state, |v| {
-        let name = name.trim().to_string();
-        if name.is_empty() || command.trim().is_empty() {
-            return Err("Le nom et la commande sont obligatoires.".into());
-        }
-        match id.and_then(|id| v.data.snippets.iter_mut().find(|s| s.id == id)) {
-            Some(s) => {
-                s.name = name;
-                s.command = command;
-            }
-            None => v.data.snippets.push(Snippet { id: new_id(), name, command }),
-        }
-        v.data.snippets.sort_by_key(|s| s.name.to_lowercase());
+        v.data.save_snippet(id, &name, command, folder_id)?;
         save(v)
     })
 }
@@ -1019,6 +1014,53 @@ pub fn save_snippet(state: State<AppState>, id: Option<String>, name: String, co
 pub fn delete_snippet(state: State<AppState>, id: String) -> Res<()> {
     with_vault(&state, |v| {
         v.data.snippets.retain(|s| s.id != id);
+        save(v)
+    })
+}
+
+/// Supprime plusieurs snippets d'un coup (sélection multiple).
+#[tauri::command]
+pub fn delete_snippets(state: State<AppState>, ids: Vec<String>) -> Res<()> {
+    with_vault(&state, |v| {
+        let ids: std::collections::HashSet<String> = ids.into_iter().collect();
+        v.data.snippets.retain(|s| !ids.contains(&s.id));
+        save(v)
+    })
+}
+
+/// Déplace des snippets (glisser-déposer, « Déplacer vers ») vers un dossier, avant un autre snippet ou à la fin.
+#[tauri::command]
+pub fn move_snippets(state: State<AppState>, ids: Vec<String>, folder_id: Option<String>, before_id: Option<String>) -> Res<()> {
+    with_vault(&state, |v| {
+        v.data.move_snippets(&ids, folder_id, before_id.as_deref())?;
+        save(v)
+    })
+}
+
+/// Crée ou renomme un dossier de snippets ; renvoie son identifiant.
+#[tauri::command]
+pub fn save_snippet_folder(state: State<AppState>, id: Option<String>, name: String) -> Res<String> {
+    with_vault(&state, |v| {
+        let id = v.data.save_snippet_folder(id, &name)?;
+        save(v)?;
+        Ok(id)
+    })
+}
+
+/// Range un dossier de snippets avant `before_id`, ou à la fin.
+#[tauri::command]
+pub fn move_snippet_folder(state: State<AppState>, id: String, before_id: Option<String>) -> Res<()> {
+    with_vault(&state, |v| {
+        v.data.move_snippet_folder(&id, before_id.as_deref())?;
+        save(v)
+    })
+}
+
+/// Supprime un dossier de snippets, avec ses commandes ou en les gardant sans dossier.
+#[tauri::command]
+pub fn delete_snippet_folder(state: State<AppState>, id: String, with_snippets: bool) -> Res<()> {
+    with_vault(&state, |v| {
+        v.data.delete_snippet_folder(&id, with_snippets)?;
         save(v)
     })
 }

@@ -1,7 +1,8 @@
 import { CornerDownLeft, Settings2, SquareCode } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import type { Snippet } from "../types";
+import type { Snippet, SnippetFolder } from "../types";
+import { groupSnippets } from "../snippetFolders";
 import { tr } from "../i18n";
 
 interface Props {
@@ -16,11 +17,20 @@ interface Props {
 export function SnippetsMenu({ onSend, onManage, version }: Props) {
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<Snippet[]>([]);
+  const [folders, setFolders] = useState<SnippetFolder[]>([]);
   const [q, setQ] = useState("");
   const box = useRef<HTMLDivElement>(null);
+  /** Position de la liste : sous le bouton, alignée à droite (le bouton est dans la barre des onglets). */
+  const [pos, setPos] = useState<{ top: number; right: number }>();
 
   useEffect(() => {
-    if (open) api.listSnippets().then(setList).catch(() => {});
+    if (!open) return;
+    Promise.all([api.listSnippets(), api.listSnippetFolders()])
+      .then(([s, f]) => {
+        setList(s);
+        setFolders(f);
+      })
+      .catch(() => {});
   }, [open, version]);
 
   useEffect(() => {
@@ -30,7 +40,11 @@ export function SnippetsMenu({ onSend, onManage, version }: Props) {
     return () => window.removeEventListener("mousedown", close);
   }, [open]);
 
-  const shown = list.filter((s) => (s.name + " " + s.command).toLowerCase().includes(q.toLowerCase()));
+  const needle = q.toLowerCase();
+  const sections = groupSnippets(folders, list)
+    .map((sec) => ({ ...sec, items: sec.items.filter((s) => (s.name + " " + s.command + " " + sec.name).toLowerCase().includes(needle)) }))
+    .filter((sec) => sec.items.length > 0);
+  const shown = sections.flatMap((sec) => sec.items);
   const send = (s: Snippet, run: boolean) => {
     onSend(run ? s.command + "\r" : s.command);
     setOpen(false);
@@ -38,15 +52,27 @@ export function SnippetsMenu({ onSend, onManage, version }: Props) {
 
   return (
     <div className="snippets" data-tour="snippets" ref={box}>
-      <button className="files-toggle static" title={tr("Commandes enregistrées")} onClick={() => setOpen(!open)}>
-        <SquareCode size={14} /> Snippets
+      <button
+        className={`info-toggle tool-toggle${open ? " on" : ""}`}
+        title={tr("Snippets : commandes enregistrées")}
+        aria-label="Snippets"
+        aria-expanded={open}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setPos({ top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) });
+          setOpen(!open);
+        }}
+      >
+        <SquareCode size={16} />
       </button>
       {open && (
-        <div className="snippets-pop">
+        <div className="snippets-pop" style={pos}>
           <input autoFocus placeholder={tr("Rechercher une commande…")} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setOpen(false)} />
           <ul>
             {shown.length === 0 && <li className="muted empty">{list.length ? tr("Aucun résultat") : tr("Aucune commande enregistrée")}</li>}
-            {shown.map((s) => (
+            {sections.flatMap((sec) => [
+              sections.length > 1 || sec.id !== null ? <li key={`h-${sec.id ?? ""}`} className="snippets-group">{sec.name}</li> : null,
+              ...sec.items.map((s) => (
               <li key={s.id} onClick={() => send(s, false)} title={tr("Clic : coller sans exécuter")}>
                 <div>
                   <strong>{s.name}</strong>
@@ -62,7 +88,8 @@ export function SnippetsMenu({ onSend, onManage, version }: Props) {
                   <CornerDownLeft size={14} />
                 </button>
               </li>
-            ))}
+              )),
+            ])}
           </ul>
           <button
             className="snippets-manage"

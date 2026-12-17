@@ -1,7 +1,7 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
-import type { Found, GeneratedKey, HelloStatus, LogEntry, Snippet, TunnelStatus, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, RdpOptions, Settings, SshEvent, VaultStatus } from "./types";
+import type { Found, GeneratedKey, HelloStatus, LogEntry, Snippet, SnippetFolder, TunnelStatus, ConnectionInput, Credential, CredentialInput, Folder, SftpListing, ImportReport, RdpOptions, Settings, SshEvent, VaultStatus } from "./types";
 import { mock } from "./mock";
 import { tr } from "./i18n";
 
@@ -197,9 +197,20 @@ export const api = {
   listHistory: (): Promise<LogEntry[]> => (isTauri() ? invoke("list_history") : mock.listHistory()),
   clearHistory: (): Promise<void> => (isTauri() ? invoke("clear_history") : mock.clearHistory()),
   listSnippets: (): Promise<Snippet[]> => (isTauri() ? invoke("list_snippets") : mock.listSnippets()),
-  saveSnippet: (id: string | undefined, name: string, command: string): Promise<void> =>
-    isTauri() ? invoke("save_snippet", { id: id ?? null, name, command }) : mock.saveSnippet(id, name, command),
+  listSnippetFolders: (): Promise<SnippetFolder[]> => (isTauri() ? invoke("list_snippet_folders") : mock.listSnippetFolders()),
+  saveSnippet: (id: string | undefined, name: string, command: string, folderId?: string | null): Promise<void> =>
+    isTauri() ? invoke("save_snippet", { id: id ?? null, name, command, folderId: folderId ?? null }) : mock.saveSnippet(id, name, command, folderId),
   deleteSnippet: (id: string): Promise<void> => (isTauri() ? invoke("delete_snippet", { id }) : mock.deleteSnippet(id)),
+  deleteSnippets: (ids: string[]): Promise<void> => (isTauri() ? invoke("delete_snippets", { ids }) : mock.deleteSnippets(ids)),
+  /** Déplace des snippets (dans l'ordre donné) vers un dossier (null : sans dossier), avant `beforeId` ou à la fin. */
+  moveSnippets: (ids: string[], folderId: string | null, beforeId?: string): Promise<void> =>
+    isTauri() ? invoke("move_snippets", { ids, folderId, beforeId: beforeId ?? null }) : mock.moveSnippets(ids, folderId, beforeId),
+  saveSnippetFolder: (id: string | undefined, name: string): Promise<string> =>
+    isTauri() ? invoke("save_snippet_folder", { id: id ?? null, name }) : mock.saveSnippetFolder(id, name),
+  moveSnippetFolder: (id: string, beforeId?: string): Promise<void> =>
+    isTauri() ? invoke("move_snippet_folder", { id, beforeId: beforeId ?? null }) : mock.moveSnippetFolder(id, beforeId),
+  deleteSnippetFolder: (id: string, withSnippets: boolean): Promise<void> =>
+    isTauri() ? invoke("delete_snippet_folder", { id, withSnippets }) : mock.deleteSnippetFolder(id, withSnippets),
   /** Temps de réponse TCP de chaque connexion (ms), ou null si injoignable. */
   checkHosts: (): Promise<Record<string, number | null>> => (isTauri() ? invoke("check_hosts") : mock.checkHosts()),
 
