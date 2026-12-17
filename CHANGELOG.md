@@ -6,6 +6,13 @@ Each published version uses its section below as release notes (Releases page an
 Dans chaque section, les lignes en français d'abord, puis les mêmes en anglais : la fenêtre de mise à jour n'affiche que la langue choisie.
 In each section, French lines first, then the same in English: the update window only shows the chosen language.
 
+## 0.7.21
+
+- Boutons Snippets et Fichiers : toujours visibles, grisés avec une explication quand ils ne sont pas disponibles. Après l'envoi d'un snippet, on peut taper directement dans le terminal.
+- Menu Snippets : les dossiers se déplient et se replient (état mémorisé).
+- Snippets and Files buttons: always visible, greyed out with an explanation when unavailable. After sending a snippet, you can type straight into the terminal.
+- Snippets menu: folders can be expanded and collapsed (state remembered).
+
 ## 0.7.20
 
 - Plusieurs sessions vers la même machine : « Ouvrir une nouvelle session » au clic droit (arbre ou onglet) ouvre une deuxième console, que l'on peut afficher côte à côte.
