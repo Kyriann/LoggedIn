@@ -3,6 +3,9 @@
 Chaque version publiée reprend sa section ci-dessous comme notes de version (page Releases et fenêtre de mise à jour).
 Each published version uses its section below as release notes (Releases page and update window).
 
+Dans chaque section, les lignes en français d'abord, puis les mêmes en anglais : la fenêtre de mise à jour n'affiche que la langue choisie.
+In each section, French lines first, then the same in English: the update window only shows the chosen language.
+
 ## 0.7.19
 
 - Le menu clic droit du navigateur (Actualiser, Enregistrer sous, Imprimer…) et ses raccourcis (F5, Ctrl+R…) ne s'affichent plus dans LoggedIn : plus de rechargement accidentel qui coupe les sessions. Les touches restent transmises au terminal et au bureau à distance.

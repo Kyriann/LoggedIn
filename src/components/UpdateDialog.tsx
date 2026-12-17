@@ -1,6 +1,7 @@
 import { Download } from "lucide-react";
 import { Modal } from "./Modal";
-import { tr } from "../i18n";
+import { lang, tr } from "../i18n";
+import { notesForLanguage } from "../releaseNotes";
 import { APP_VERSION, type UpdateInfo } from "../updater";
 
 /** Fenêtre affichée au démarrage, ou en cours de session, quand une nouvelle version est publiée. */
@@ -14,11 +15,13 @@ export function UpdateDialog({ update, progress, inSession, onInstall, onLater }
   onLater: () => void;
 }) {
   const busy = progress !== undefined;
+  // Les notes publiées sont en français puis en anglais : seule la langue choisie est affichée.
+  const notes = notesForLanguage(update.notes, lang);
   return (
     <Modal title={tr("Mise à jour disponible")} onClose={busy ? () => {} : onLater}>
       <div className="form">
         <p>{tr("LoggedIn {v} est disponible (version installée : {current}).", { v: update.version, current: APP_VERSION })}</p>
-        {update.notes && <p className="update-notes">{update.notes}</p>}
+        {notes && <p className="update-notes">{notes}</p>}
         <p className="hint">
           {update.portable
             ? tr("Version portable : téléchargez le nouveau zip, puis remplacez LoggedIn.exe en gardant le dossier LoggedIn-data (vos connexions et réglages).")
