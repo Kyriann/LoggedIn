@@ -464,6 +464,54 @@ export default function App() {
   }, [activeId, tabIds, tabsOverflow]);
   const scrollTabs = (dir: 1 | -1) => tabsStrip.current?.scrollBy({ left: dir * Math.max(160, tabsStrip.current.clientWidth * 0.6), behavior: "smooth" });
 
+  /**
+   * Vue partagée par glisser-déposer : un onglet ou une connexion de l'arbre lâché
+   * sur la moitié gauche ou droite de l'espace de travail s'y affiche.
+   */
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [dropZone, setDropZone] = useState<{ side: "left" | "right"; width: number }>();
+  const dropZoneRef = useRef<typeof dropZone>(undefined);
+  const hoverWorkspace = (x: number, y: number) => {
+    const box = contentRef.current?.getBoundingClientRect();
+    const info = contentRef.current?.querySelector<HTMLElement>(":scope > .info-wrap, :scope > .info")?.getBoundingClientRect().width ?? 0;
+    const width = box ? box.width - info : 0;
+    const inside = !!box && width > 0 && x >= box.left && x < box.left + width && y >= box.top && y < box.bottom;
+    const next = inside ? { side: (x < box!.left + width / 2 ? "left" : "right") as "left" | "right", width } : undefined;
+    if (next?.side !== dropZoneRef.current?.side || next?.width !== dropZoneRef.current?.width) setDropZone(next);
+    dropZoneRef.current = next;
+  };
+  /** Termine le glisser : renvoie le côté visé (ou rien) et efface les zones. */
+  const endWorkspaceDrag = () => {
+    const side = dropZoneRef.current?.side;
+    dropZoneRef.current = undefined;
+    setDropZone(undefined);
+    return side;
+  };
+  /** Affiche l'onglet `id` à gauche ou à droite, à côté de l'autre session visible. */
+  const placeTab = (id: string, side: "left" | "right", ids = tabIds) => {
+    const shown = [activeId, splitId].filter((x): x is string => !!x && x !== id && ids.includes(x));
+    const other = shown[0] ?? ids.find((x) => x !== id);
+    setSelectedId(connIdOf(id));
+    if (!other) {
+      setActiveId(id);
+      setSplitId(undefined);
+      return;
+    }
+    setActiveId(side === "left" ? id : other);
+    setSplitId(side === "left" ? other : id);
+    setFocusedPane(side === "left" ? "main" : "split");
+  };
+  /** Connexion de l'arbre lâchée sur l'espace de travail. */
+  const dropConnection = (c: Connection, side: "left" | "right") => {
+    // Déjà affichée dans l'autre volet : une 2e session (SSH, Telnet) vient à côté.
+    const visible = [activeId, splitId].some((x) => x && connIdOf(x) === c.id);
+    const id = visible && allowsSeveralSessions(c.protocol) ? newTabId(c.id, tabIds) : (tabIds.find((x) => connIdOf(x) === c.id) ?? c.id);
+    const ids = tabIds.includes(id) ? tabIds : [...tabIds, id];
+    setTabIds(ids);
+    setStartSignals((s) => ({ ...s, [id]: (s[id] ?? 0) + 1 }));
+    placeTab(id, side, ids);
+  };
+
   const tabDrag = useRef<{ id: string; x: number; y: number; moved: boolean }>(null);
   const [draggingTab, setDraggingTab] = useState<string>();
   const onTabPointerDown = (e: React.PointerEvent, id: string) => {
@@ -477,6 +525,7 @@ export default function App() {
     if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
     d.moved = true;
     setDraggingTab(d.id);
+    hoverWorkspace(e.clientX, e.clientY);
     const over = document.elementsFromPoint(e.clientX, e.clientY).find((el) => (el as HTMLElement).dataset?.tabId) as HTMLElement | undefined;
     if (over?.dataset.tabId && over.dataset.tabId !== d.id) moveTab(d.id, over.dataset.tabId);
   };
@@ -484,7 +533,9 @@ export default function App() {
     const d = tabDrag.current;
     tabDrag.current = null;
     setDraggingTab(undefined);
+    const side = endWorkspaceDrag();
     if (!d?.moved) return;
+    if (side) return placeTab(d.id, side);
     // Relâché hors de la fenêtre : l'onglet part dans une nouvelle fenêtre.
     const outside = e.clientX < 0 || e.clientY < 0 || e.clientX > window.innerWidth || e.clientY > window.innerHeight;
     if (outside && !DETACHED) detach(d.id);
@@ -667,6 +718,12 @@ export default function App() {
           onOpen={select}
           onConnect={connect}
           onConnectAgain={(c) => connectAgain(c)}
+          onWorkspaceHover={hoverWorkspace}
+          onWorkspaceDrop={(c) => {
+            const side = endWorkspaceDrag();
+            if (side) dropConnection(c, side);
+            return !!side;
+          }}
           onConnectAll={connectAll}
           onToggleFavorite={toggleFavorite}
           onMove={moveConnection}
@@ -803,7 +860,13 @@ export default function App() {
             )}
             </div>
           </div>
-          <div className="content">
+          <div className="content" ref={contentRef}>
+            {dropZone && (
+              <div className="drop-zones" style={{ width: dropZone.width }}>
+                <div className={dropZone.side === "left" ? "on" : ""}><span><Columns2 size={16} /> {tr("Afficher à gauche")}</span></div>
+                <div className={dropZone.side === "right" ? "on" : ""}><span><Columns2 size={16} /> {tr("Afficher à droite")}</span></div>
+              </div>
+            )}
             {tourOpen && (
               <>
                 {!active && <span className={ghost("tools")} data-tour="anchor-tools"><span><Code size={14} /> Snippets</span><span><FolderOpen size={14} /> {tr("Fichiers")}</span></span>}
