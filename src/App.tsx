@@ -1,4 +1,4 @@
-import { AppWindow, Camera, ChevronLeft, ChevronRight, Columns2, SquareCode, FolderOpen, Radar, RadioTower, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
+import { AppWindow, Camera, ChevronLeft, ChevronRight, Columns2, SquareCode, CopyPlus, FolderOpen, Radar, RadioTower, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { clampPanel, INFO_PANEL, loadPanelWidth, storePanelWidth, TREE_PANEL } from "./panelWidth";
 import { api, errorMessage, loadSettings, storeSettings } from "./api";
@@ -26,6 +26,7 @@ import { tourSteps } from "./tour";
 import { tr } from "./i18n";
 import { broadcast, useBroadcast } from "./broadcast";
 import { captureSession, hasCapturer, onCapturersChange } from "./capture";
+import { allowsSeveralSessions, connIdOf, newTabId, tabLabel } from "./tabs";
 
 const TABS_KEY = "loggedin.tabs";
 /** Fenêtre détachée : une seule connexion, sans barre latérale. */
@@ -99,6 +100,8 @@ export default function App() {
   const [toolsSlot, setToolsSlot] = useState<HTMLElement | null>(null);
   const [availability, setAvailability] = useState<Record<string, number | null>>({});
   const [splitId, setSplitId] = useState<string>();
+  /** Menu du clic droit sur un onglet. */
+  const [tabMenu, setTabMenu] = useState<{ id: string; x: number; y: number }>();
   const bc = useBroadcast();
   const [focusedPane, setFocusedPane] = useState<"main" | "split">("main");
   const [startSignals, setStartSignals] = useState<Record<string, number>>({});
@@ -223,7 +226,7 @@ export default function App() {
 
   // Mémorise les onglets ouverts (uniquement leurs identifiants).
   useEffect(() => {
-    if (status?.unlocked && folders.length && !DETACHED) localStorage.setItem(TABS_KEY, JSON.stringify(tabIds.filter((id) => folders.some((f) => f.connections.some((c) => c.id === id)))));
+    if (status?.unlocked && folders.length && !DETACHED) localStorage.setItem(TABS_KEY, JSON.stringify(tabIds.filter((id) => folders.some((f) => f.connections.some((c) => c.id === connIdOf(id))))));
   }, [tabIds, folders, status?.unlocked]);
 
   // Thème, couleur d'accent et taille de l'interface.
@@ -244,15 +247,20 @@ export default function App() {
 
   const all = useMemo(() => folders.flatMap((f) => f.connections), [folders]);
   const byId = useMemo(() => new Map(all.map((c) => [c.id, c])), [all]);
-  const tabs = tabIds.map((id) => byId.get(id)).filter((c): c is Connection => !!c);
-  const active = activeId ? byId.get(activeId) : undefined;
+  /** Onglets ouverts : plusieurs peuvent viser la même connexion (2e session SSH). */
+  const tabs = tabIds.flatMap((id) => {
+    const conn = byId.get(connIdOf(id));
+    return conn ? [{ id, conn }] : [];
+  });
+  const active = activeId ? byId.get(connIdOf(activeId)) : undefined;
   const infoConn = (selectedId ? byId.get(selectedId) : undefined) ?? active;
   /** Session capturée : celle qui a le focus en vue partagée, sinon l'onglet actif. */
-  const captureConn = splitId && focusedPane === "split" ? byId.get(splitId) : active;
+  const captureTab = splitId && focusedPane === "split" ? splitId : activeId;
+  const captureConn = captureTab ? byId.get(connIdOf(captureTab)) : undefined;
   const capture = async () => {
-    if (!captureConn) return;
+    if (!captureConn || !captureTab) return;
     try {
-      const r = await captureSession(captureConn.id, captureConn.name);
+      const r = await captureSession(captureTab, tabLabel(captureConn.name, captureTab));
       if (!r) return notify(tr("Rien à capturer pour l'instant."));
       const dir = r.path.replace(/[\\/][^\\/]*$/, "");
       notify(r.copied ? tr("Capture enregistrée dans {dir} et copiée dans le presse-papiers.", { dir }) : tr("Capture enregistrée dans {dir}.", { dir }));
@@ -293,6 +301,24 @@ export default function App() {
     open(c);
   };
 
+  /**
+   * Ouvre une session de plus vers la même machine (SSH, Telnet), dans son propre
+   * onglet ; avec `beside`, elle s'affiche en vue partagée à côté de cet onglet.
+   */
+  const connectAgain = (c: Connection, beside?: string) => {
+    if (!allowsSeveralSessions(c.protocol)) return connect(c);
+    const id = newTabId(c.id, tabIds);
+    setStartSignals((s) => ({ ...s, [id]: 1 }));
+    setTabIds((t) => (t.includes(id) ? t : [...t, id]));
+    setSelectedId(c.id);
+    setPaletteOpen(false);
+    if (beside && beside !== id) {
+      setActiveId(beside);
+      setSplitId(id);
+      setFocusedPane("split");
+    } else setActiveId(id);
+  };
+
   /** Ouvre un onglet par connexion du dossier et les connecte toutes. */
   const connectAll = (f: Folder) => {
     const ids = f.connections.map((c) => c.id);
@@ -323,8 +349,8 @@ export default function App() {
   const close = (id: string, force = false) => {
     const state = live.current[id];
     if (!force && settings.confirmCloseSession && (state === "connected" || state === "connecting")) {
-      const name = byId.get(id)?.name;
-      if (!window.confirm(tr("Fermer la session ouverte sur « {name} » ?", { name: name ?? "" }))) return;
+      const name = byId.get(connIdOf(id))?.name;
+      if (!window.confirm(tr("Fermer la session ouverte sur « {name} » ?", { name: name ? tabLabel(name, id) : "" }))) return;
     }
     delete live.current[id];
     if (id === splitId) setSplitId(undefined);
@@ -338,6 +364,38 @@ export default function App() {
       } else setActiveId(next[Math.max(0, i - 1)]);
     }
   };
+
+  /** Ferme d'un coup tous les onglets de ces connexions (connexions supprimées). */
+  const closeConnections = (connIds: string[]) => {
+    const gone = (id: string) => connIds.includes(connIdOf(id));
+    tabIds.filter(gone).forEach((id) => delete live.current[id]);
+    const next = tabIds.filter((id) => !gone(id));
+    setTabIds(next);
+    const splitAlive = splitId && !gone(splitId) ? splitId : undefined;
+    if (activeId && gone(activeId)) {
+      setActiveId(splitAlive ?? next[next.length - 1]);
+      setSplitId(undefined);
+    } else if (!splitAlive) setSplitId(undefined);
+  };
+
+  // Le menu d'un onglet se ferme au clic ailleurs, à Échap ou si la fenêtre perd le focus.
+  useEffect(() => {
+    if (!tabMenu) return;
+    const shut = (e: Event) => {
+      if (e.type === "keydown" && (e as KeyboardEvent).key !== "Escape") return;
+      if (e.type === "mousedown" && (e.target as HTMLElement).closest?.(".tab-menu")) return;
+      setTabMenu(undefined);
+    };
+    window.addEventListener("mousedown", shut, true);
+    window.addEventListener("keydown", shut, true);
+    window.addEventListener("blur", shut);
+    return () => {
+      window.removeEventListener("mousedown", shut, true);
+      window.removeEventListener("keydown", shut, true);
+      window.removeEventListener("blur", shut);
+    };
+  }, [tabMenu]);
+  const menuTab = tabMenu && tabs.find((t) => t.id === tabMenu.id);
 
   const lockedLocally = useCallback(() => {
     setDialog(null);
@@ -363,7 +421,7 @@ export default function App() {
   /** Ouvre l'onglet dans sa propre fenêtre et le ferme ici. */
   const detach = async (id: string) => {
     try {
-      await api.detachTab(id);
+      await api.detachTab(connIdOf(id));
       close(id, true);
     } catch (e) {
       notify(errorMessage(e));
@@ -408,6 +466,54 @@ export default function App() {
   }, [activeId, tabIds, tabsOverflow]);
   const scrollTabs = (dir: 1 | -1) => tabsStrip.current?.scrollBy({ left: dir * Math.max(160, tabsStrip.current.clientWidth * 0.6), behavior: "smooth" });
 
+  /**
+   * Vue partagée par glisser-déposer : un onglet ou une connexion de l'arbre lâché
+   * sur la moitié gauche ou droite de l'espace de travail s'y affiche.
+   */
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [dropZone, setDropZone] = useState<{ side: "left" | "right"; width: number }>();
+  const dropZoneRef = useRef<typeof dropZone>(undefined);
+  const hoverWorkspace = (x: number, y: number) => {
+    const box = contentRef.current?.getBoundingClientRect();
+    const info = contentRef.current?.querySelector<HTMLElement>(":scope > .info-wrap, :scope > .info")?.getBoundingClientRect().width ?? 0;
+    const width = box ? box.width - info : 0;
+    const inside = !!box && width > 0 && x >= box.left && x < box.left + width && y >= box.top && y < box.bottom;
+    const next = inside ? { side: (x < box!.left + width / 2 ? "left" : "right") as "left" | "right", width } : undefined;
+    if (next?.side !== dropZoneRef.current?.side || next?.width !== dropZoneRef.current?.width) setDropZone(next);
+    dropZoneRef.current = next;
+  };
+  /** Termine le glisser : renvoie le côté visé (ou rien) et efface les zones. */
+  const endWorkspaceDrag = () => {
+    const side = dropZoneRef.current?.side;
+    dropZoneRef.current = undefined;
+    setDropZone(undefined);
+    return side;
+  };
+  /** Affiche l'onglet `id` à gauche ou à droite, à côté de l'autre session visible. */
+  const placeTab = (id: string, side: "left" | "right", ids = tabIds) => {
+    const shown = [activeId, splitId].filter((x): x is string => !!x && x !== id && ids.includes(x));
+    const other = shown[0] ?? ids.find((x) => x !== id);
+    setSelectedId(connIdOf(id));
+    if (!other) {
+      setActiveId(id);
+      setSplitId(undefined);
+      return;
+    }
+    setActiveId(side === "left" ? id : other);
+    setSplitId(side === "left" ? other : id);
+    setFocusedPane(side === "left" ? "main" : "split");
+  };
+  /** Connexion de l'arbre lâchée sur l'espace de travail. */
+  const dropConnection = (c: Connection, side: "left" | "right") => {
+    // Déjà affichée dans l'autre volet : une 2e session (SSH, Telnet) vient à côté.
+    const visible = [activeId, splitId].some((x) => x && connIdOf(x) === c.id);
+    const id = visible && allowsSeveralSessions(c.protocol) ? newTabId(c.id, tabIds) : (tabIds.find((x) => connIdOf(x) === c.id) ?? c.id);
+    const ids = tabIds.includes(id) ? tabIds : [...tabIds, id];
+    setTabIds(ids);
+    setStartSignals((s) => ({ ...s, [id]: (s[id] ?? 0) + 1 }));
+    placeTab(id, side, ids);
+  };
+
   const tabDrag = useRef<{ id: string; x: number; y: number; moved: boolean }>(null);
   const [draggingTab, setDraggingTab] = useState<string>();
   const onTabPointerDown = (e: React.PointerEvent, id: string) => {
@@ -421,6 +527,7 @@ export default function App() {
     if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
     d.moved = true;
     setDraggingTab(d.id);
+    hoverWorkspace(e.clientX, e.clientY);
     const over = document.elementsFromPoint(e.clientX, e.clientY).find((el) => (el as HTMLElement).dataset?.tabId) as HTMLElement | undefined;
     if (over?.dataset.tabId && over.dataset.tabId !== d.id) moveTab(d.id, over.dataset.tabId);
   };
@@ -428,7 +535,9 @@ export default function App() {
     const d = tabDrag.current;
     tabDrag.current = null;
     setDraggingTab(undefined);
+    const side = endWorkspaceDrag();
     if (!d?.moved) return;
+    if (side) return placeTab(d.id, side);
     // Relâché hors de la fenêtre : l'onglet part dans une nouvelle fenêtre.
     const outside = e.clientX < 0 || e.clientY < 0 || e.clientX > window.innerWidth || e.clientY > window.innerHeight;
     if (outside && !DETACHED) detach(d.id);
@@ -517,7 +626,7 @@ export default function App() {
   const deleteConnection = async (c: Connection) => {
     try {
       await api.deleteConnection(c.id);
-      close(c.id, true);
+      closeConnections([c.id]);
       await refresh();
       notify(tr("« {name} » supprimée.", { name: c.name }));
     } catch (e) {
@@ -528,7 +637,7 @@ export default function App() {
   const deleteConnections = async (cs: Connection[]) => {
     try {
       await api.deleteConnections(cs.map((c) => c.id));
-      cs.forEach((c) => close(c.id, true));
+      closeConnections(cs.map((c) => c.id));
       await refresh();
       notify(tr("{n} connexions supprimées.", { n: cs.length }));
     } catch (e) {
@@ -605,11 +714,18 @@ export default function App() {
           onToggleCollapsed={() => setTreeCollapsed((v) => !v)}
           folders={folders}
           selectedId={selectedId ?? activeId}
-          openIds={new Set(tabIds)}
+          openIds={new Set(tabIds.map(connIdOf))}
           recentIds={recentIds}
           availability={availability}
           onOpen={select}
           onConnect={connect}
+          onConnectAgain={(c) => connectAgain(c)}
+          onWorkspaceHover={hoverWorkspace}
+          onWorkspaceDrop={(c) => {
+            const side = endWorkspaceDrag();
+            if (side) dropConnection(c, side);
+            return !!side;
+          }}
           onConnectAll={connectAll}
           onToggleFavorite={toggleFavorite}
           onMove={moveConnection}
@@ -635,6 +751,10 @@ export default function App() {
               <div
                 key={t.id}
                 data-tab-id={t.id}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setTabMenu({ id: t.id, x: Math.min(e.clientX, window.innerWidth - 240), y: e.clientY + 4 });
+                }}
                 className={`tab${t.id === activeId ? " active" : ""}${t.id === splitId ? " active split" : ""}${t.id === draggingTab ? " dragging" : ""}`}
                 onPointerDown={(e) => onTabPointerDown(e, t.id)}
                 onPointerMove={onTabPointerMove}
@@ -643,13 +763,13 @@ export default function App() {
                 onAuxClick={(e) => e.button === 1 && close(t.id)}
                 onClick={() => {
                   if (draggingTab) return;
-                  setSelectedId(t.id);
+                  setSelectedId(t.conn.id);
                   if (splitId && focusedPane === "split" && t.id !== activeId) setSplitId(t.id);
                   else if (t.id !== splitId) setActiveId(t.id);
                 }}
               >
-                <ProtocolBadge protocol={t.protocol} />
-                <span className="tab-name">{t.name}</span>
+                <ProtocolBadge protocol={t.conn.protocol} />
+                <span className="tab-name">{tabLabel(t.conn.name, t.id)}</span>
                 <button
                   className="tab-close"
                   title={tr("Fermer")}
@@ -676,9 +796,9 @@ export default function App() {
               <button
                 data-tour="capture"
                 className="info-toggle capture-toggle"
-                disabled={!hasCapturer(captureConn?.id)}
+                disabled={!hasCapturer(captureTab)}
                 title={
-                  hasCapturer(captureConn?.id)
+                  hasCapturer(captureTab)
                     ? tr("Capture d'écran de la session (enregistrée en PNG et copiée dans le presse-papiers)")
                     : captureConn?.protocol === "web"
                       ? tr("Capture d'écran pas encore disponible pour les consoles web")
@@ -690,7 +810,7 @@ export default function App() {
               </button>
             )}
             {active && !DETACHED && (
-              <button className="info-toggle detach-toggle" title={tr("Détacher l'onglet dans une nouvelle fenêtre (ou glissez-le hors de la fenêtre)")} onClick={() => detach(active.id)}>
+              <button className="info-toggle detach-toggle" title={tr("Détacher l'onglet dans une nouvelle fenêtre (ou glissez-le hors de la fenêtre)")} onClick={() => activeId && detach(activeId)}>
                 <AppWindow size={16} />
               </button>
             )}
@@ -713,6 +833,8 @@ export default function App() {
                 onClick={() => {
                   if (splitId) return setSplitId(undefined);
                   const other = tabIds.find((id) => id !== activeId);
+                  // Un seul onglet SSH : une 2e session vers la même machine s'ouvre à côté.
+                  if (!other && allowsSeveralSessions(active.protocol)) return activeId && connectAgain(active, activeId);
                   if (!other) return notify(tr("Ouvrez au moins deux onglets pour la vue partagée."));
                   setSplitId(other);
                   setFocusedPane("split");
@@ -741,7 +863,13 @@ export default function App() {
             )}
             </div>
           </div>
-          <div className="content">
+          <div className="content" ref={contentRef}>
+            {dropZone && (
+              <div className="drop-zones" style={{ width: dropZone.width }}>
+                <div className={dropZone.side === "left" ? "on" : ""}><span><Columns2 size={16} /> {tr("Afficher à gauche")}</span></div>
+                <div className={dropZone.side === "right" ? "on" : ""}><span><Columns2 size={16} /> {tr("Afficher à droite")}</span></div>
+              </div>
+            )}
             {tourOpen && (
               <>
                 {!(infoConn && showInfo) && <span className={ghost("info")} data-tour="anchor-info"><i style={{ width: "60%" }} /><i style={{ width: "40%" }} /><i /><i /><i /><i /><i style={{ width: "70%" }} /></span>}
@@ -750,7 +878,9 @@ export default function App() {
             {tabs.map((t) => (
               <SessionView
                 key={t.id}
-                connection={t}
+                connection={t.conn}
+                tabId={t.id}
+                label={tabLabel(t.conn.name, t.id)}
                 active={t.id === activeId || t.id === splitId}
                 pane={splitId ? (t.id === splitId ? "split" : t.id === activeId ? "main" : undefined) : undefined}
                 focused={!splitId || (t.id === splitId ? focusedPane === "split" : focusedPane === "main")}
@@ -761,10 +891,10 @@ export default function App() {
                 onStatus={(st) => (live.current[t.id] = st)}
                 onManageSnippets={() => setDialog({ kind: "snippets" })}
                 snippetsVersion={snippetsVersion}
-                toolsTarget={t.id === captureConn?.id ? toolsSlot : null}
+                toolsTarget={t.id === captureTab ? toolsSlot : null}
                 onConnected={() => {
-                  remember([t.id]);
-                  if (!t.fingerprint && (t.protocol === "ssh" || t.protocol === "rdp")) refresh();
+                  remember([t.conn.id]);
+                  if (!t.conn.fingerprint && (t.conn.protocol === "ssh" || t.conn.protocol === "rdp")) refresh();
                 }}
               />
             ))}
@@ -869,6 +999,29 @@ export default function App() {
       )}
       {dialog?.kind === "settings" && <SettingsDialog settings={settings} onChange={updateSettings} onClose={() => setDialog(null)} notify={notify} onStartTour={() => { setDialog(null); setTourOpen(true); }} />}
       {tourOpen && <Tour steps={tourSteps()} onStep={setTourGhost} onClose={() => { setTourOpen(false); localStorage.setItem(TOUR_KEY, "1"); }} />}
+      {tabMenu && menuTab && (
+        <div className="ctx-menu tab-menu" role="menu" style={{ left: tabMenu.x, top: tabMenu.y }}>
+          {allowsSeveralSessions(menuTab.conn.protocol) && (
+            <>
+              <button role="menuitem" onClick={() => { setTabMenu(undefined); connectAgain(menuTab.conn, menuTab.id); }}>
+                <Columns2 size={13} /> {tr("Nouvelle session côte à côte")}
+              </button>
+              <button role="menuitem" onClick={() => { setTabMenu(undefined); connectAgain(menuTab.conn); }}>
+                <CopyPlus size={13} /> {tr("Nouvelle session dans un onglet")}
+              </button>
+              <hr />
+            </>
+          )}
+          {!DETACHED && (
+            <button role="menuitem" onClick={() => { setTabMenu(undefined); detach(menuTab.id); }}>
+              <AppWindow size={13} /> {tr("Détacher dans une nouvelle fenêtre")}
+            </button>
+          )}
+          <button role="menuitem" onClick={() => { setTabMenu(undefined); close(menuTab.id); }}>
+            <X size={13} /> {tr("Fermer l'onglet")}
+          </button>
+        </div>
+      )}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );

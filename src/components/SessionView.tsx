@@ -18,6 +18,10 @@ import { setRdpControls } from "../rdpControls";
 
 interface Props {
   connection: Connection;
+  /** Identifiant de l'onglet (une 2e session vers la même machine a le sien). */
+  tabId?: string;
+  /** Nom affiché (avec son numéro pour une 2e session). */
+  label?: string;
   active: boolean;
   /** S'incrémente à chaque demande de connexion (double-clic, Ctrl+K). */
   startSignal: number;
@@ -41,7 +45,7 @@ interface Props {
 }
 
 /** Contenu d'un onglet : carte de connexion, puis terminal / visionneuse. */
-export function SessionView({ connection, active, startSignal, settings, onStatus, onConnected, onManageSnippets, snippetsVersion, pane, focused = true, onFocusPane, covered = false, toolsTarget }: Props) {
+export function SessionView({ connection, tabId = connection.id, label = connection.name, active, startSignal, settings, onStatus, onConnected, onManageSnippets, snippetsVersion, pane, focused = true, onFocusPane, covered = false, toolsTarget }: Props) {
   // `run` change à chaque (re)connexion pour recréer la session.
   const [run, setRun] = useState(0);
   const [status, setStatus] = useState<SessionStatus | "idle">("idle");
@@ -114,10 +118,10 @@ export function SessionView({ connection, active, startSignal, settings, onStatu
       style={{ display: active ? undefined : "none" }}
       onMouseDownCapture={onFocusPane}
     >
-      {pane && <div className="pane-label">{connection.name}</div>}
+      {pane && <div className="pane-label">{label}</div>}
       {live && (connection.protocol === "ssh" || connection.protocol === "telnet" || connection.protocol === "serial") && (
         <div className="ssh-split">
-          <Terminal key={run} connectionId={connection.id} protocol={connection.protocol} active={active} settings={settings} onStatus={update} onSession={setSshSession} />
+          <Terminal key={run} connectionId={connection.id} tabId={tabId} protocol={connection.protocol} active={active} settings={settings} onStatus={update} onSession={setSshSession} />
           {sshSession &&
             toolsTarget &&
             createPortal(

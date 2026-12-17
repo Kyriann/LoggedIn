@@ -42,6 +42,14 @@ const EN: Record<string, string> = {
   "Entièrement Vibecodé": "Fully Vibecoded",
   "Coffre verrouillé automatiquement après inactivité.": "Vault locked automatically after inactivity.",
   "Ouvrez au moins deux onglets pour la vue partagée.": "Open at least two tabs to use the split view.",
+  "Nouvelle session côte à côte": "New session side by side",
+  "Nouvelle session dans un onglet": "New session in a tab",
+  "Ouvrir une nouvelle session": "Open a new session",
+  "Détacher dans une nouvelle fenêtre": "Detach into a new window",
+  "Fermer l'onglet": "Close tab",
+  "Afficher à gauche": "Show on the left",
+  "Afficher à droite": "Show on the right",
+  "Affichez deux sessions côte à côte : glissez un onglet ou une machine de l'arbre à gauche ou à droite. Deux consoles SSH vers la même machine sont possibles (clic droit sur l'onglet : « Nouvelle session côte à côte »).": "Show two sessions side by side: drag a tab or a machine from the tree to the left or right. Two SSH consoles to the same machine are possible (right-click the tab: “New session side by side”).",
   "Empreinte oubliée : la prochaine connexion mémorisera la nouvelle.": "Fingerprint forgotten: the next connection will remember the new one.",
   "Connexion enregistrée.": "Connection saved.",
   "Connexion ajoutée.": "Connection added.",
@@ -486,7 +494,6 @@ const EN: Record<string, string> = {
   "Capture d'écran": "Screenshot",
   "Enregistre une image de la session SSH, RDP ou VNC affichée et la copie dans le presse-papiers.": "Saves an image of the SSH, RDP or VNC session on screen and copies it to the clipboard.",
   "Vue partagée": "Split view",
-  "Affichez deux sessions côte à côte.": "Show two sessions side by side.",
 };
 
 /** Messages venant du cœur Rust (en français) : traduits par motif. */

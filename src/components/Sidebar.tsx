@@ -1,4 +1,5 @@
-import { ChevronLeft, ChevronRight, Clock, FolderInput, FolderOutput, FolderPlus, Pencil, Play, Plus, Star, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, CopyPlus, FolderInput, FolderOutput, FolderPlus, Pencil, Play, Plus, Star, Trash2 } from "lucide-react";
+import { allowsSeveralSessions } from "../tabs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Connection, Folder } from "../types";
 import { ProtocolBadge, ProtocolIcon, protocolLabel } from "./ProtocolBadge";
@@ -24,6 +25,12 @@ interface Props {
   availability: Record<string, number | null>;
   onOpen: (c: Connection) => void;
   onConnect: (c: Connection) => void;
+  /** Ouvre une session de plus vers une machine déjà ouverte (SSH, Telnet). */
+  onConnectAgain?: (c: Connection) => void;
+  /** Glisser une connexion au-dessus de l'espace de travail (vue partagée). */
+  onWorkspaceHover?: (x: number, y: number) => void;
+  /** Connexion lâchée : vrai si l'espace de travail l'a prise. */
+  onWorkspaceDrop?: (c: Connection) => boolean;
   onConnectAll: (f: Folder) => void;
   onToggleFavorite: (c: Connection) => void;
   /** Déplace une ou plusieurs connexions (dans l'ordre donné) vers un dossier. */
@@ -229,6 +236,8 @@ export function Sidebar(props: Props) {
           }
         }
       }
+      // Une seule connexion peut aussi partir vers l'espace de travail (vue partagée).
+      if (active && d.kind === "conn" && !d.ids) props.onWorkspaceHover?.(e.clientX, e.clientY);
       const next = { ...d, x: e.clientX, y: e.clientY, active, folderId, beforeId, beforeFolderId };
       dragRef.current = next;
       setDrag(next);
@@ -240,6 +249,8 @@ export function Sidebar(props: Props) {
       if (d?.active) {
         justDropped.current = true;
         setTimeout(() => (justDropped.current = false), 0);
+        const conn = d.kind === "conn" && !d.ids ? all.find((c) => c.id === d.id) : undefined;
+        if (conn && props.onWorkspaceDrop?.(conn)) return;
         if (d.kind === "conn" && d.folderId) {
           onMove(d.ids ?? [d.id], d.folderId, d.beforeId);
           if (d.ids) setMulti(new Set());
@@ -451,6 +462,9 @@ export function Sidebar(props: Props) {
         {menu?.conn && (
           <div className="ctx-menu" role="menu" style={{ left: menu.x, top: menu.y }}>
             <button role="menuitem" onClick={() => { setMenu(undefined); onConnect(menu.conn!); }}><Play size={13} /> {tr("Se connecter")}</button>
+            {allowsSeveralSessions(menu.conn.protocol) && props.onConnectAgain && (
+              <button role="menuitem" onClick={() => { setMenu(undefined); props.onConnectAgain!(menu.conn!); }}><CopyPlus size={13} /> {tr("Ouvrir une nouvelle session")}</button>
+            )}
             <button role="menuitem" onClick={() => { setMenu(undefined); props.onEditConnection(menu.conn!); }}><Pencil size={13} /> {tr("Modifier")}</button>
             <button role="menuitem" onClick={() => { setMenu(undefined); onToggleFavorite(menu.conn!); }}><Star size={13} /> {menu.conn.favorite ? tr("Retirer des favoris") : tr("Ajouter aux favoris")}</button>
           </div>
@@ -522,6 +536,9 @@ export function Sidebar(props: Props) {
             return (
               <>
                 <button role="menuitem" onClick={() => { setMenu(undefined); onConnect(c); }}><Play size={13} /> {tr("Se connecter")}</button>
+                {allowsSeveralSessions(c.protocol) && props.onConnectAgain && (
+                  <button role="menuitem" onClick={() => { setMenu(undefined); props.onConnectAgain!(c); }}><CopyPlus size={13} /> {tr("Ouvrir une nouvelle session")}</button>
+                )}
                 <button role="menuitem" onClick={() => { setMenu(undefined); props.onEditConnection(c); }}><Pencil size={13} /> {tr("Modifier")}</button>
                 <button role="menuitem" onClick={() => { setMenu(undefined); onToggleFavorite(c); }}><Star size={13} /> {c.favorite ? tr("Retirer des favoris") : tr("Ajouter aux favoris")}</button>
                 <hr />

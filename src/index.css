@@ -649,3 +649,8 @@ div.node { cursor: default; user-select: none; position: relative; }
 .snippet-tree p.empty { text-align: center; padding: 20px; margin: 0; }
 .snippets-hint { margin: 0; }
 .ctx-menu button:disabled { opacity: .4; cursor: default; background: none; }
+/* Vue partagée par glisser-déposer : moitiés gauche et droite de l'espace de travail. */
+.drop-zones { position: absolute; left: 0; top: 0; bottom: 0; z-index: 20; display: flex; gap: 6px; padding: 8px; pointer-events: none; }
+.drop-zones > div { flex: 1; display: grid; place-items: center; border: 2px dashed var(--line); border-radius: 10px; background: color-mix(in srgb, var(--bg) 55%, transparent); color: var(--muted); transition: background .12s, border-color .12s; }
+.drop-zones > div.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text, #fff); }
+.drop-zones span { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }

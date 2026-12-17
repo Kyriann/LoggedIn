@@ -13,6 +13,8 @@ export type SessionStatus = "connecting" | "connected" | "closed" | "error";
 
 interface Props {
   connectionId: string;
+  /** Onglet qui porte la session (plusieurs onglets peuvent viser la même connexion). */
+  tabId?: string;
   /** SSH par défaut ; Telnet et série utilisent le même terminal. */
   protocol?: "ssh" | "telnet" | "serial";
   active: boolean;
@@ -46,7 +48,7 @@ function decode(b64: string): Uint8Array {
 }
 
 /** Terminal SSH : xterm.js côté interface, russh côté Rust. */
-export function Terminal({ connectionId, protocol = "ssh", active, settings, onStatus, onSession }: Props) {
+export function Terminal({ connectionId, tabId = connectionId, protocol = "ssh", active, settings, onStatus, onSession }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const term = useRef<XTerm>(null);
   const fit = useRef<FitAddon>(null);
@@ -89,7 +91,7 @@ export function Terminal({ connectionId, protocol = "ssh", active, settings, onS
           t.writeln(`\r\n\x1b[90m— ${e.reason ?? tr("Connexion fermée")} —\x1b[0m`);
           if (sessionId) broadcast.unregister(sessionId);
           setLiveId(undefined);
-          setCapturer(connectionId, undefined);
+          setCapturer(tabId, undefined);
           statusRef.current("closed", e.reason ?? undefined);
           sessionRef.current?.(undefined);
         }
@@ -112,7 +114,7 @@ export function Terminal({ connectionId, protocol = "ssh", active, settings, onS
           t.writeln(tn.error ? `\x1b[33mTunnel ${route} : ${tn.error}\x1b[0m` : `\x1b[90mTunnel ${route} actif\x1b[0m`);
         }
         statusRef.current("connected");
-        setCapturer(connectionId, () => terminalPng(t, captureTheme));
+        setCapturer(tabId, () => terminalPng(t, captureTheme));
         sessionRef.current?.(id);
         t.focus();
       })
@@ -152,7 +154,7 @@ export function Terminal({ connectionId, protocol = "ssh", active, settings, onS
 
     return () => {
       disposed = true;
-      setCapturer(connectionId, undefined);
+      setCapturer(tabId, undefined);
       observer.disconnect();
       input.dispose();
       selection.dispose();
