@@ -181,10 +181,11 @@ export interface Snippet {
   folderId?: string | null;
 }
 
-/** Dossier de snippets (un seul niveau). */
+/** Dossier de snippets ; `parentId` absent : à la racine. */
 export interface SnippetFolder {
   id: string;
   name: string;
+  parentId?: string | null;
 }
 
 export type LogEvent = "opened" | "failed" | "closed";

@@ -42,7 +42,7 @@ export function SnippetsMenu({ onSend, onManage, version }: Props) {
 
   const needle = q.toLowerCase();
   const sections = groupSnippets(folders, list)
-    .map((sec) => ({ ...sec, items: sec.items.filter((s) => (s.name + " " + s.command + " " + sec.name).toLowerCase().includes(needle)) }))
+    .map((sec) => ({ ...sec, items: sec.items.filter((s) => (s.name + " " + s.command + " " + sec.path).toLowerCase().includes(needle)) }))
     .filter((sec) => sec.items.length > 0);
   const shown = sections.flatMap((sec) => sec.items);
   const send = (s: Snippet, run: boolean) => {
@@ -71,7 +71,7 @@ export function SnippetsMenu({ onSend, onManage, version }: Props) {
           <ul>
             {shown.length === 0 && <li className="muted empty">{list.length ? tr("Aucun résultat") : tr("Aucune commande enregistrée")}</li>}
             {sections.flatMap((sec) => [
-              sections.length > 1 || sec.id !== null ? <li key={`h-${sec.id ?? ""}`} className="snippets-group">{sec.name}</li> : null,
+              sections.length > 1 || sec.id !== null ? <li key={`h-${sec.id ?? ""}`} className="snippets-group">{sec.path}</li> : null,
               ...sec.items.map((s) => (
               <li key={s.id} onClick={() => send(s, false)} title={tr("Clic : coller sans exécuter")}>
                 <div>

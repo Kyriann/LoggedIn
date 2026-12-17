@@ -205,10 +205,11 @@ export const api = {
   /** Déplace des snippets (dans l'ordre donné) vers un dossier (null : sans dossier), avant `beforeId` ou à la fin. */
   moveSnippets: (ids: string[], folderId: string | null, beforeId?: string): Promise<void> =>
     isTauri() ? invoke("move_snippets", { ids, folderId, beforeId: beforeId ?? null }) : mock.moveSnippets(ids, folderId, beforeId),
-  saveSnippetFolder: (id: string | undefined, name: string): Promise<string> =>
-    isTauri() ? invoke("save_snippet_folder", { id: id ?? null, name }) : mock.saveSnippetFolder(id, name),
-  moveSnippetFolder: (id: string, beforeId?: string): Promise<void> =>
-    isTauri() ? invoke("move_snippet_folder", { id, beforeId: beforeId ?? null }) : mock.moveSnippetFolder(id, beforeId),
+  /** Crée un dossier dans `parentId` (racine si absent) ou renomme le dossier `id`. */
+  saveSnippetFolder: (id: string | undefined, name: string, parentId?: string | null): Promise<string> =>
+    isTauri() ? invoke("save_snippet_folder", { id: id ?? null, name, parentId: parentId ?? null }) : mock.saveSnippetFolder(id, name, parentId),
+  moveSnippetFolder: (id: string, parentId: string | null, beforeId?: string): Promise<void> =>
+    isTauri() ? invoke("move_snippet_folder", { id, parentId, beforeId: beforeId ?? null }) : mock.moveSnippetFolder(id, parentId, beforeId),
   deleteSnippetFolder: (id: string, withSnippets: boolean): Promise<void> =>
     isTauri() ? invoke("delete_snippet_folder", { id, withSnippets }) : mock.deleteSnippetFolder(id, withSnippets),
   /** Temps de réponse TCP de chaque connexion (ms), ou null si injoignable. */

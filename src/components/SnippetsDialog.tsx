@@ -1,10 +1,11 @@
-import { ArrowDown, ArrowUp, FolderOutput, FolderPlus, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, FolderInput, FolderOutput, FolderPlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage } from "../api";
 import type { Snippet, SnippetFolder } from "../types";
 import { Modal } from "./Modal";
 import { tr } from "../i18n";
-import { groupSnippets, moveTargetAfter } from "../snippetFolders";
+import { groupSnippets, type SnippetSection } from "../snippetFolders";
+import { childFolders, folderOptions, isWithin } from "../folders";
 
 interface Drag {
   kind: "snip" | "folder";
@@ -20,7 +21,9 @@ interface Drag {
   /** Commande : dossier visé (null : sans dossier ; absent : aucun). */
   folderId?: string | null;
   beforeId?: string;
-  /** Dossier : se place avant ce dossier ("" : à la fin ; absent : aucune cible). */
+  /** Dossier : parent visé (null : racine ; absent : aucune cible). */
+  parentId?: string | null;
+  /** Dossier : se place juste avant ce dossier. */
   beforeFolderId?: string;
 }
 
@@ -40,8 +43,8 @@ interface Menu {
 type Form = { id?: string; name: string; command: string; folderId: string | null };
 
 /**
- * Gestion des commandes enregistrées (stockées dans le coffre chiffré), rangées en dossiers.
- * Mêmes gestes que l'arbre des connexions : glisser-déposer, Ctrl/Maj+clic, clic droit.
+ * Gestion des commandes enregistrées (stockées dans le coffre chiffré), rangées en dossiers
+ * et sous-dossiers. Mêmes gestes que l'arbre des connexions : glisser-déposer, Ctrl/Maj+clic, clic droit.
  */
 export function SnippetsDialog({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
   const [list, setList] = useState<Snippet[]>([]);
@@ -53,8 +56,8 @@ export function SnippetsDialog({ onClose, onChanged }: { onClose: () => void; on
   const [sel, setSel] = useState<Set<string>>(new Set());
   const anchor = useRef<string>(undefined);
   const [menu, setMenu] = useState<Menu>();
-  /** Dossier renommé (id) ou créé (id absent). */
-  const [naming, setNaming] = useState<{ id?: string; name: string }>();
+  /** Dossier renommé (id) ou créé (id absent, dans `parentId`). */
+  const [naming, setNaming] = useState<{ id?: string; parentId?: string | null; name: string }>();
   const [drag, setDrag] = useState<Drag>();
   const dragRef = useRef<Drag>(undefined);
   const justDropped = useRef(false);
@@ -83,13 +86,18 @@ export function SnippetsDialog({ onClose, onChanged }: { onClose: () => void; on
   };
 
   const sections = useMemo(() => groupSnippets(folders, list), [folders, list]);
+  const sectionOf = useMemo(() => new Map(sections.map((s) => [s.id ?? "", s])), [sections]);
   const ordered = useMemo(() => sections.flatMap((s) => s.items), [sections]);
   const q = query.trim().toLowerCase();
-  const shown = q
+  const found = q
     ? sections
-        .map((s) => ({ ...s, items: s.items.filter((x) => [x.name, x.command, s.name].some((v) => v.toLowerCase().includes(q))) }))
+        .map((s) => ({ ...s, items: s.items.filter((x) => [x.name, x.command, s.path].some((v) => v.toLowerCase().includes(q))) }))
         .filter((s) => s.items.length > 0)
-    : sections.filter((s) => s.id !== null || s.items.length > 0 || (drag?.active && drag.kind === "snip"));
+    : [];
+  /** Parent vérifié (un parent inconnu compte comme la racine). */
+  const parentOf = (f: SnippetFolder) => (f.parentId && folders.some((x) => x.id === f.parentId) ? f.parentId : null);
+  /** Commandes d'un dossier, sous-dossiers compris. */
+  const totalIn = (id: string) => sections.filter((s) => s.id && isWithin(folders, s.id, id)).reduce((n, s) => n + s.items.length, 0);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -111,7 +119,8 @@ export function SnippetsDialog({ onClose, onChanged }: { onClose: () => void; on
     if (!n || !n.name.trim()) return;
     const old = n.id ? folders.find((f) => f.id === n.id) : undefined;
     if (old && old.name === n.name.trim()) return;
-    await run(() => api.saveSnippetFolder(n.id, n.name));
+    if (n.parentId) setCollapsed((prev) => new Set([...prev].filter((x) => x !== n.parentId)));
+    await run(() => api.saveSnippetFolder(n.id, n.name, n.parentId));
   };
 
   // Le menu se ferme au clic ailleurs, à Échap, au défilement ou si la fenêtre perd le focus.
@@ -136,7 +145,7 @@ export function SnippetsDialog({ onClose, onChanged }: { onClose: () => void; on
   const openMenu = (e: React.MouseEvent, m: Omit<Menu, "x" | "y">) => {
     e.preventDefault();
     e.stopPropagation();
-    setMenu({ ...m, x: Math.min(e.clientX, window.innerWidth - 230), y: Math.min(e.clientY, window.innerHeight - 220) });
+    setMenu({ ...m, x: Math.min(e.clientX, window.innerWidth - 250), y: Math.min(e.clientY, window.innerHeight - 260) });
   };
 
   const clickSnippet = (e: React.MouseEvent, s: Snippet) => {
@@ -164,7 +173,7 @@ export function SnippetsDialog({ onClose, onChanged }: { onClose: () => void; on
     setSel(new Set([s.id]));
   };
 
-  /** Commandes dans l'ordre affiché (pour garder cet ordre une fois déplacées). */
+  /** Commandes dans l'ordre de l'arbre (pour garder cet ordre une fois déplacées). */
   const orderOf = (ss: Snippet[]) => {
     const pos = new Map(ordered.map((s, i) => [s.id, i]));
     return ss.map((s) => s.id).sort((a, b) => (pos.get(a) ?? 0) - (pos.get(b) ?? 0));
@@ -187,35 +196,44 @@ export function SnippetsDialog({ onClose, onChanged }: { onClose: () => void; on
       const active = d.active || Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > 5;
       let folderId: string | null | undefined;
       let beforeId: string | undefined;
+      let parentId: string | null | undefined;
       let beforeFolderId: string | undefined;
       if (active) {
         const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
         const sec = el?.closest<HTMLElement>("[data-sfolder]");
+        const target = sec?.dataset.sfolder;
         if (d.kind === "snip") {
-          if (sec) folderId = sec.dataset.sfolder || null;
+          if (sec) folderId = target || null;
           const row = el?.closest<HTMLElement>("[data-snip-id]");
-          if (sec && row) {
+          if (sec && row && !(d.ids ?? [d.id]).includes(row.dataset.snipId!)) {
             const moving = new Set(d.ids ?? [d.id]);
-            const items = sections.find((s) => (s.id ?? "") === sec.dataset.sfolder)?.items ?? [];
+            const items = sectionOf.get(target ?? "")?.items ?? [];
             const r = row.getBoundingClientRect();
-            if (!moving.has(row.dataset.snipId!)) {
-              const i = items.findIndex((x) => x.id === row.dataset.snipId);
-              let j = e.clientY > r.top + r.height / 2 ? i + 1 : i;
-              while (items[j] && moving.has(items[j].id)) j++;
-              beforeId = items[j]?.id;
-            }
+            const i = items.findIndex((x) => x.id === row.dataset.snipId);
+            let j = e.clientY > r.top + r.height / 2 ? i + 1 : i;
+            while (items[j] && moving.has(items[j].id)) j++;
+            beforeId = items[j]?.id;
           }
-        } else if (sec?.dataset.sfolder && sec.dataset.sfolder !== d.id) {
-          // Moitié haute de l'en-tête d'un dossier : avant lui ; ailleurs dans le dossier : après.
-          const head = sec.querySelector<HTMLElement>(".folder")!.getBoundingClientRect();
-          beforeFolderId = e.clientY < head.top + head.height / 2 ? sec.dataset.sfolder : moveTargetAfter(folders, sec.dataset.sfolder, d.id) ?? "";
-        } else if (sec && !sec.dataset.sfolder) {
-          beforeFolderId = folders.find((f) => f.id !== d.id)?.id ?? "";
-        } else if (el?.closest(".snippet-tree") && !sec) {
-          beforeFolderId = "";
+        } else if (target) {
+          // Haut de l'en-tête d'un dossier : se placer avant lui ; ailleurs : dedans.
+          const t = folders.find((f) => f.id === target);
+          const header = el?.closest<HTMLElement>(".folder");
+          if (t && !isWithin(folders, t.id, d.id)) {
+            const r = header?.parentElement === sec ? header.getBoundingClientRect() : undefined;
+            if (r && e.clientY < r.top + r.height * 0.4) {
+              beforeFolderId = t.id;
+              parentId = parentOf(t);
+            } else parentId = t.id;
+          }
+        } else if (sec) {
+          // « Sans dossier » : en tête de la racine.
+          parentId = null;
+          beforeFolderId = childFolders(folders, null).find((f) => f.id !== d.id)?.id;
+        } else if (el?.closest(".snippet-tree")) {
+          parentId = null;
         }
       }
-      const next = { ...d, x: e.clientX, y: e.clientY, active, folderId, beforeId, beforeFolderId };
+      const next = { ...d, x: e.clientX, y: e.clientY, active, folderId, beforeId, parentId, beforeFolderId };
       dragRef.current = next;
       setDrag(next);
     };
@@ -229,11 +247,11 @@ export function SnippetsDialog({ onClose, onChanged }: { onClose: () => void; on
       if (d.kind === "snip" && d.folderId !== undefined) {
         const ids = d.ids ?? [d.id];
         run(() => api.moveSnippets(ids, d.folderId!, d.beforeId));
+        if (d.ids) setSel(new Set());
       }
-      if (d.kind === "folder" && d.beforeFolderId !== undefined) {
-        const i = folders.findIndex((f) => f.id === d.id);
-        const unchanged = (folders[i + 1]?.id ?? "") === d.beforeFolderId;
-        if (!unchanged) run(() => api.moveSnippetFolder(d.id, d.beforeFolderId || undefined));
+      if (d.kind === "folder" && d.parentId !== undefined) {
+        const f = folders.find((x) => x.id === d.id);
+        if (f && (d.beforeFolderId || parentOf(f) !== d.parentId)) run(() => api.moveSnippetFolder(d.id, d.parentId!, d.beforeFolderId));
       }
     };
     window.addEventListener("mousemove", move);
@@ -248,6 +266,7 @@ export function SnippetsDialog({ onClose, onChanged }: { onClose: () => void; on
     if (e.button !== 0 || q || naming) return;
     if ((e.target as HTMLElement).closest(".folder-tools, .snippet-tools, input")) return;
     e.preventDefault();
+    e.stopPropagation();
     let ids: string[] | undefined;
     if (kind === "snip" && sel.has(id) && sel.size > 1) ids = orderOf(list.filter((s) => sel.has(s.id)));
     const d: Drag = { kind, id, ids, name: ids ? tr("{n} commandes", { n: ids.length }) : name, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, active: false };
@@ -263,18 +282,28 @@ export function SnippetsDialog({ onClose, onChanged }: { onClose: () => void; on
     if (dir === -1 && i > 0) run(() => api.moveSnippets([s.id], sec.id, sec.items[i - 1].id));
     if (dir === 1 && i < sec.items.length - 1) run(() => api.moveSnippets([s.id], sec.id, sec.items[i + 2]?.id));
   };
-  /** Monte ou descend un dossier. */
+  /** Monte ou descend un dossier parmi ses voisins. */
   const shiftFolder = (f: SnippetFolder, dir: -1 | 1) => {
-    const i = folders.findIndex((x) => x.id === f.id);
-    if (dir === -1 && i > 0) run(() => api.moveSnippetFolder(f.id, folders[i - 1].id));
-    if (dir === 1 && i < folders.length - 1) run(() => api.moveSnippetFolder(f.id, folders[i + 2]?.id));
+    const parent = parentOf(f);
+    const siblings = childFolders(folders, parent);
+    const i = siblings.findIndex((x) => x.id === f.id);
+    if (dir === -1 && i > 0) run(() => api.moveSnippetFolder(f.id, parent, siblings[i - 1].id));
+    if (dir === 1 && i < siblings.length - 1) run(() => api.moveSnippetFolder(f.id, parent, siblings[i + 2]?.id));
   };
 
-  const folderOptions = [{ id: null as string | null, label: tr("Sans dossier") }, ...folders.map((f) => ({ id: f.id as string | null, label: f.name }))];
+  const options = [{ id: null as string | null, label: tr("Sans dossier") }, ...folderOptions(folders)];
   const pickList = (ids: string[]) => (
     <div className="ctx-folders">
-      {folderOptions.map((o) => (
+      {options.map((o) => (
         <button key={o.id ?? ""} role="menuitem" onClick={() => { setMenu(undefined); setSel(new Set()); run(() => api.moveSnippets(ids, o.id)); }}>{o.label}</button>
+      ))}
+    </div>
+  );
+  /** Destinations d'un dossier : la racine ou un dossier hors de son propre sous-arbre. */
+  const pickParent = (f: SnippetFolder) => (
+    <div className="ctx-folders">
+      {[{ id: null as string | null, label: tr("Racine") }, ...folderOptions(folders).filter((o) => !isWithin(folders, o.id, f.id))].map((o) => (
+        <button key={o.id ?? ""} role="menuitem" disabled={o.id === parentOf(f)} onClick={() => { setMenu(undefined); run(() => api.moveSnippetFolder(f.id, o.id)); }}>{o.label}</button>
       ))}
     </div>
   );
@@ -284,7 +313,7 @@ export function SnippetsDialog({ onClose, onChanged }: { onClose: () => void; on
       autoFocus
       className="snippet-folder-input"
       value={naming?.name ?? ""}
-      placeholder={tr("Nom du dossier")}
+      placeholder={naming?.parentId ? tr("Nom du sous-dossier") : tr("Nom du dossier")}
       maxLength={200}
       onChange={(e) => setNaming({ ...naming, name: e.target.value })}
       onBlur={saveName}
@@ -297,6 +326,95 @@ export function SnippetsDialog({ onClose, onChanged }: { onClose: () => void; on
       }}
     />
   );
+
+  /** Ouvre la saisie d'un sous-dossier (le dossier parent se déplie pour l'afficher). */
+  const newSubfolder = (parentId: string) => {
+    setCollapsed((prev) => new Set([...prev].filter((x) => x !== parentId)));
+    setNaming({ parentId, name: "" });
+  };
+
+  const editForm = (s: Snippet, folderId: string | null) => setForm({ id: s.id, name: s.name, command: s.command, folderId });
+
+  const snippetRow = (s: Snippet, sec: SnippetSection) => {
+    const moving = drag?.active && drag.kind === "snip" && (drag.ids ?? [drag.id]).includes(s.id);
+    return (
+      <div
+        key={s.id}
+        data-snip-id={s.id}
+        className={`node snippet-node${sel.has(s.id) ? " selected" : ""}${moving ? " dragging" : ""}${drag?.active && drag.beforeId === s.id ? " drop-before" : ""}`}
+        onMouseDown={(e) => startDrag(e, "snip", s.id, s.name)}
+        onClick={(e) => clickSnippet(e, s)}
+        onDoubleClick={() => editForm(s, sec.id)}
+        onContextMenu={(e) => {
+          const picked = sel.has(s.id) && sel.size > 1 ? ordered.filter((x) => sel.has(x.id)) : undefined;
+          if (!picked) setSel(new Set([s.id]));
+          openMenu(e, picked ? { snippets: picked } : { snippet: s });
+        }}
+        title={tr("Double-clic pour modifier")}
+      >
+        <div className="snippet-main">
+          <strong>{s.name}</strong>
+          <code className="snippet-code">{s.command}</code>
+        </div>
+        <span className="snippet-tools">
+          <button title={tr("Modifier")} onClick={(e) => { e.stopPropagation(); editForm(s, sec.id); }}><Pencil size={13} /></button>
+          <button title={tr("Supprimer")} onClick={(e) => { e.stopPropagation(); run(() => api.deleteSnippet(s.id)); }}><Trash2 size={13} /></button>
+        </span>
+      </div>
+    );
+  };
+
+  /** Bloc d'un dossier (ou de « Sans dossier »), avec ses sous-dossiers ; à plat pendant une recherche. */
+  const folderBlock = (sec: SnippetSection, nested: boolean) => {
+    const f = sec.id ? folders.find((x) => x.id === sec.id) : undefined;
+    const key = sec.id ?? "";
+    const isCollapsed = collapsed.has(key) && !q;
+    const children = nested && f ? childFolders(folders, f.id) : [];
+    const dropHere = drag?.active && (drag.kind === "snip" ? drag.folderId === sec.id : !!f && drag.parentId === f.id && !drag.beforeFolderId);
+    const dropBefore = drag?.active && drag.kind === "folder" && !!f && drag.beforeFolderId === f.id;
+    const addingSub = naming && !naming.id && naming.parentId === f?.id && !!f;
+    return (
+      <div
+        key={key}
+        data-sfolder={key}
+        className={`folder-block${dropHere ? " drop-target" : ""}${drag?.active && drag.kind === "folder" && drag.id === sec.id ? " dragging" : ""}`}
+      >
+        <div
+          className={`folder${dropBefore ? " drop-before" : ""}${f ? "" : " unfiled"}`}
+          onMouseDown={f && nested ? (e) => startDrag(e, "folder", f.id, f.name) : undefined}
+          onContextMenu={f ? (e) => openMenu(e, { folder: f }) : undefined}
+        >
+          {naming?.id && naming.id === sec.id ? (
+            nameInput
+          ) : (
+            <button className="folder-toggle" onClick={() => !justDropped.current && toggle(key)} onDoubleClick={() => f && setNaming({ id: f.id, name: f.name })}>
+              <span className="chevron">{isCollapsed ? "▸" : "▾"}</span>
+              <span className="folder-name" title={sec.path}>{nested ? sec.name : sec.path}</span>
+            </button>
+          )}
+          {!naming && (
+            <span className="folder-tools">
+              <button className="always" title={tr("Nouvelle commande ici")} aria-label={tr("Nouvelle commande ici")} onClick={() => setForm({ name: "", command: "", folderId: sec.id })}><Plus size={13} /></button>
+              {f && <button title={tr("Nouveau sous-dossier")} onClick={() => newSubfolder(f.id)}><FolderPlus size={12} /></button>}
+              {f && <button title={tr("Renommer")} onClick={() => setNaming({ id: f.id, name: f.name })}><Pencil size={12} /></button>}
+              {f && <button title={tr("Supprimer le dossier")} onClick={(e) => openMenu(e, { folder: f })}><Trash2 size={12} /></button>}
+            </span>
+          )}
+          <span className="count">{f && nested ? totalIn(f.id) : sec.items.length}</span>
+        </div>
+        {!isCollapsed && (addingSub || children.length > 0) && (
+          <div className="folder-children">
+            {addingSub && <div className="folder new-folder">{nameInput}</div>}
+            {children.map((c) => sectionOf.get(c.id) && folderBlock(sectionOf.get(c.id)!, true))}
+          </div>
+        )}
+        {!isCollapsed && sec.items.map((s) => snippetRow(s, sec))}
+        {!isCollapsed && sec.items.length === 0 && children.length === 0 && !q && (
+          <button className="node empty-node" onClick={() => setForm({ name: "", command: "", folderId: sec.id })}>{tr("Dossier vide · ajouter une commande")}</button>
+        )}
+      </div>
+    );
+  };
 
   if (form) {
     return (
@@ -311,7 +429,7 @@ export function SnippetsDialog({ onClose, onChanged }: { onClose: () => void; on
             <label>
               {tr("Dossier")}
               <select value={form.folderId ?? ""} onChange={(e) => setForm({ ...form, folderId: e.target.value || null })}>
-                {folderOptions.map((o) => <option key={o.id ?? ""} value={o.id ?? ""}>{o.label}</option>)}
+                {options.map((o) => <option key={o.id ?? ""} value={o.id ?? ""}>{o.label}</option>)}
               </select>
             </label>
             {error && <p className="error">{error}</p>}
@@ -325,6 +443,8 @@ export function SnippetsDialog({ onClose, onChanged }: { onClose: () => void; on
     );
   }
 
+  const unfiled = sectionOf.get("");
+  const showUnfiled = unfiled && (unfiled.items.length > 0 || (drag?.active && drag.kind === "snip"));
   return (
     <Modal title={tr("Commandes enregistrées")} onClose={onClose}>
       <div
@@ -343,79 +463,20 @@ export function SnippetsDialog({ onClose, onChanged }: { onClose: () => void; on
           <button className="secondary" onClick={() => setNaming({ name: "" })}><FolderPlus size={15} /> {tr("Nouveau dossier")}</button>
         </div>
         <nav className="snippet-tree" onMouseDown={(e) => e.target === e.currentTarget && setSel(new Set())}>
-          {shown.map((sec) => {
-            const f = sec.id ? folders.find((x) => x.id === sec.id) : undefined;
-            const key = sec.id ?? "";
-            const isCollapsed = collapsed.has(key) && !q;
-            const dropHere = drag?.active && drag.kind === "snip" && drag.folderId === sec.id;
-            const dropBefore = drag?.active && drag.kind === "folder" && drag.beforeFolderId === sec.id;
-            return (
-              <div
-                key={key}
-                data-sfolder={key}
-                className={`folder-block${dropHere ? " drop-target" : ""}${drag?.active && drag.kind === "folder" && drag.id === sec.id ? " dragging" : ""}`}
-              >
-                <div
-                  className={`folder${dropBefore ? " drop-before" : ""}${f ? "" : " unfiled"}`}
-                  onMouseDown={f ? (e) => startDrag(e, "folder", f.id, f.name) : undefined}
-                  onContextMenu={f ? (e) => openMenu(e, { folder: f }) : undefined}
-                >
-                  {naming?.id && naming.id === sec.id ? (
-                    nameInput
-                  ) : (
-                    <button className="folder-toggle" onClick={() => !justDropped.current && toggle(key)} onDoubleClick={() => f && setNaming({ id: f.id, name: f.name })}>
-                      <span className="chevron">{isCollapsed ? "▸" : "▾"}</span>
-                      <span className="folder-name" title={sec.name}>{sec.name}</span>
-                    </button>
-                  )}
-                  {!naming && (
-                    <span className="folder-tools">
-                      <button title={tr("Nouvelle commande ici")} onClick={() => setForm({ name: "", command: "", folderId: sec.id })}><Plus size={13} /></button>
-                      {f && <button title={tr("Renommer")} onClick={() => setNaming({ id: f.id, name: f.name })}><Pencil size={12} /></button>}
-                      {f && <button title={tr("Supprimer le dossier")} onClick={(e) => openMenu(e, { folder: f })}><Trash2 size={12} /></button>}
-                    </span>
-                  )}
-                  <span className="count">{sec.items.length}</span>
-                </div>
-                {!isCollapsed &&
-                  sec.items.map((s) => {
-                    const moving = drag?.active && drag.kind === "snip" && (drag.ids ?? [drag.id]).includes(s.id);
-                    return (
-                      <div
-                        key={s.id}
-                        data-snip-id={s.id}
-                        className={`node snippet-node${sel.has(s.id) ? " selected" : ""}${moving ? " dragging" : ""}${drag?.active && drag.beforeId === s.id ? " drop-before" : ""}`}
-                        onMouseDown={(e) => startDrag(e, "snip", s.id, s.name)}
-                        onClick={(e) => clickSnippet(e, s)}
-                        onDoubleClick={() => setForm({ id: s.id, name: s.name, command: s.command, folderId: sec.id })}
-                        onContextMenu={(e) => {
-                          const picked = sel.has(s.id) && sel.size > 1 ? ordered.filter((x) => sel.has(x.id)) : undefined;
-                          if (!picked) setSel(new Set([s.id]));
-                          openMenu(e, picked ? { snippets: picked } : { snippet: s });
-                        }}
-                        title={tr("Double-clic pour modifier")}
-                      >
-                        <div className="snippet-main">
-                          <strong>{s.name}</strong>
-                          <code className="snippet-code">{s.command}</code>
-                        </div>
-                        <span className="snippet-tools">
-                          <button title={tr("Modifier")} onClick={(e) => { e.stopPropagation(); setForm({ id: s.id, name: s.name, command: s.command, folderId: sec.id }); }}><Pencil size={13} /></button>
-                          <button title={tr("Supprimer")} onClick={(e) => { e.stopPropagation(); run(() => api.deleteSnippet(s.id)); }}><Trash2 size={13} /></button>
-                        </span>
-                      </div>
-                    );
-                  })}
-                {!isCollapsed && sec.items.length === 0 && !q && (
-                  <button className="node empty-node" onClick={() => setForm({ name: "", command: "", folderId: sec.id })}>{tr("Dossier vide · ajouter une commande")}</button>
-                )}
-              </div>
-            );
-          })}
-          {naming && !naming.id && <div className="folder new-folder">{nameInput}</div>}
-          {drag?.active && drag.kind === "folder" && <div className={`root-drop${drag.beforeFolderId === "" ? " drop-target" : ""}`}>{tr("Déposer ici pour mettre à la fin")}</div>}
+          {q ? (
+            found.map((sec) => folderBlock(sec, false))
+          ) : (
+            <>
+              {showUnfiled && folderBlock(unfiled, true)}
+              {childFolders(folders, null).map((f) => sectionOf.get(f.id) && folderBlock(sectionOf.get(f.id)!, true))}
+            </>
+          )}
+          {naming && !naming.id && !naming.parentId && <div className="folder new-folder">{nameInput}</div>}
+          {drag?.active && drag.kind === "folder" && (
+            <div className={`root-drop${drag.parentId === null && !drag.beforeFolderId ? " drop-target" : ""}`}><FolderInput size={13} /> {tr("Déposer ici pour mettre à la racine")}</div>
+          )}
           {ordered.length === 0 && folders.length === 0 && !naming && <p className="muted empty">{tr("Aucune commande enregistrée.")}</p>}
-          {q && shown.length === 0 && <p className="muted empty">{tr("Aucun résultat")}</p>}
+          {q && found.length === 0 && <p className="muted empty">{tr("Aucun résultat")}</p>}
         </nav>
         <p className="muted small snippets-hint">{tr("Glissez-déposez pour réorganiser. Ctrl+clic ou Maj+clic pour en sélectionner plusieurs, clic droit pour les déplacer ou les supprimer.")}</p>
         {error && <p className="error">{error}</p>}
@@ -424,7 +485,7 @@ export function SnippetsDialog({ onClose, onChanged }: { onClose: () => void; on
         </footer>
       </div>
       {menu && (
-        <div className="ctx-menu" role="menu" style={{ left: menu.x, top: menu.pickFolder ? Math.max(8, Math.min(menu.y, window.innerHeight - 330)) : menu.y }}>
+        <div className="ctx-menu" role="menu" style={{ left: menu.x, top: menu.pickFolder ? Math.max(8, Math.min(menu.y, window.innerHeight - 360)) : menu.y }}>
           {menu.snippets && (() => {
             const ss = menu.snippets;
             const ids = orderOf(ss);
@@ -446,7 +507,7 @@ export function SnippetsDialog({ onClose, onChanged }: { onClose: () => void; on
             const i = sec?.items.findIndex((x) => x.id === s.id) ?? -1;
             return (
               <>
-                <button role="menuitem" onClick={() => { setMenu(undefined); setForm({ id: s.id, name: s.name, command: s.command, folderId: sec?.id ?? null }); }}><Pencil size={13} /> {tr("Modifier")}</button>
+                <button role="menuitem" onClick={() => { setMenu(undefined); editForm(s, sec?.id ?? null); }}><Pencil size={13} /> {tr("Modifier")}</button>
                 <button role="menuitem" disabled={i <= 0} onClick={() => { setMenu(undefined); shift(s, -1); }}><ArrowUp size={13} /> {tr("Monter")}</button>
                 <button role="menuitem" disabled={!sec || i >= sec.items.length - 1} onClick={() => { setMenu(undefined); shift(s, 1); }}><ArrowDown size={13} /> {tr("Descendre")}</button>
                 <button role="menuitem" aria-expanded={!!menu.pickFolder} onClick={() => setMenu({ ...menu, pickFolder: !menu.pickFolder, confirm: false })}><FolderOutput size={13} /> {tr("Déplacer vers…")}</button>
@@ -460,22 +521,26 @@ export function SnippetsDialog({ onClose, onChanged }: { onClose: () => void; on
           })()}
           {menu.folder && (() => {
             const f = menu.folder;
-            const i = folders.findIndex((x) => x.id === f.id);
-            const n = list.filter((s) => s.folderId === f.id).length;
+            const siblings = childFolders(folders, parentOf(f));
+            const i = siblings.findIndex((x) => x.id === f.id);
+            const hasContent = totalIn(f.id) > 0 || childFolders(folders, f.id).length > 0;
             return (
               <>
                 <button role="menuitem" onClick={() => { setMenu(undefined); setForm({ name: "", command: "", folderId: f.id }); }}><Plus size={13} /> {tr("Nouvelle commande ici")}</button>
+                <button role="menuitem" onClick={() => { setMenu(undefined); newSubfolder(f.id); }}><FolderPlus size={13} /> {tr("Nouveau sous-dossier")}</button>
                 <button role="menuitem" onClick={() => { setMenu(undefined); setNaming({ id: f.id, name: f.name }); }}><Pencil size={13} /> {tr("Renommer")}</button>
                 <button role="menuitem" disabled={i <= 0} onClick={() => { setMenu(undefined); shiftFolder(f, -1); }}><ArrowUp size={13} /> {tr("Monter")}</button>
-                <button role="menuitem" disabled={i >= folders.length - 1} onClick={() => { setMenu(undefined); shiftFolder(f, 1); }}><ArrowDown size={13} /> {tr("Descendre")}</button>
+                <button role="menuitem" disabled={i >= siblings.length - 1} onClick={() => { setMenu(undefined); shiftFolder(f, 1); }}><ArrowDown size={13} /> {tr("Descendre")}</button>
+                <button role="menuitem" aria-expanded={!!menu.pickFolder} onClick={() => setMenu({ ...menu, pickFolder: !menu.pickFolder, confirm: false })}><FolderOutput size={13} /> {tr("Déplacer vers…")}</button>
+                {menu.pickFolder && pickParent(f)}
                 <hr />
-                {n > 0 && (
+                {hasContent && (
                   <button role="menuitem" onClick={() => { setMenu(undefined); run(() => api.deleteSnippetFolder(f.id, false)); }}>
-                    <Trash2 size={13} /> {tr("Supprimer le dossier, garder les commandes")}
+                    <Trash2 size={13} /> {tr("Supprimer le dossier, garder son contenu")}
                   </button>
                 )}
-                <button role="menuitem" className="danger" onClick={() => (menu.confirm || n === 0 ? (setMenu(undefined), run(() => api.deleteSnippetFolder(f.id, true))) : setMenu({ ...menu, confirm: true }))}>
-                  <Trash2 size={13} /> {menu.confirm ? tr("Confirmer la suppression") : n > 0 ? tr("Supprimer le dossier et ses {n} commandes", { n }) : tr("Supprimer le dossier")}
+                <button role="menuitem" className="danger" onClick={() => (menu.confirm || !hasContent ? (setMenu(undefined), run(() => api.deleteSnippetFolder(f.id, true))) : setMenu({ ...menu, confirm: true, pickFolder: false }))}>
+                  <Trash2 size={13} /> {menu.confirm ? tr("Confirmer la suppression") : hasContent ? tr("Supprimer le dossier et tout son contenu") : tr("Supprimer le dossier")}
                 </button>
               </>
             );

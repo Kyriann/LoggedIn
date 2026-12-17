@@ -636,6 +636,9 @@ div.node { cursor: default; user-select: none; position: relative; }
 .snippets-bar button { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .snippet-tree { max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: 4px; user-select: none; }
 .snippet-tree .folder { cursor: default; }
+/* Le + « Nouvelle commande ici » reste visible ; les autres outils du dossier apparaissent au survol. */
+.snippet-tree .folder .folder-tools { display: flex; }
+.snippet-tree .folder:not(:hover) .folder-tools button:not(.always) { display: none; }
 .snippet-tree .folder.unfiled .folder-name { font-style: italic; }
 .snippet-tree .snippet-node { padding: 5px 8px 5px 24px; }
 .snippet-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; }
