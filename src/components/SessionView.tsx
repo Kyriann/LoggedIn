@@ -1,5 +1,5 @@
 import { broadcast } from "../broadcast";
-import { FileUp, FolderOpen, Plus } from "lucide-react";
+import { FileUp, FolderOpen, Plus, SquareCode } from "lucide-react";
 import { Logo } from "./Logo";
 import { ExternalLink, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -112,36 +112,64 @@ export function SessionView({ connection, tabId = connection.id, label = connect
     handled.current = startSignal;
     if (!live || status === "closed" || status === "error") start();
   });
+  // Boutons Snippets et Fichiers : toujours affichés, grisés (avec la raison) quand ils ne s'appliquent pas.
+  const isTerminal = connection.protocol === "ssh" || connection.protocol === "telnet" || connection.protocol === "serial";
+  const terminalReady = live && isTerminal && !!sshSession;
+  const filesReady = terminalReady && connection.protocol === "ssh";
+  const snippetsOff = isTerminal
+    ? tr("Snippets disponibles une fois la session connectée")
+    : tr("Snippets disponibles seulement dans les terminaux (SSH, Telnet, série)");
+  const filesOff = connection.protocol === "ssh"
+    ? tr("Fichiers disponibles une fois la session connectée")
+    : tr("Fichiers (SFTP) disponibles seulement dans les sessions SSH");
+  // Après un snippet, le focus revient dans le terminal de cette session (pas besoin de recliquer).
+  const sectionRef = useRef<HTMLElement>(null);
+  const focusTerminal = () =>
+    setTimeout(() => sectionRef.current?.querySelector<HTMLTextAreaElement>(".xterm-helper-textarea")?.focus(), 0);
   return (
     <section
+      ref={sectionRef}
       className={`session${pane ? ` pane pane-${pane}${focused ? " focused" : ""}` : ""}`}
       style={{ display: active ? undefined : "none" }}
       onMouseDownCapture={onFocusPane}
     >
       {pane && <div className="pane-label">{label}</div>}
+      {toolsTarget &&
+        createPortal(
+          <>
+            {terminalReady ? (
+              <SnippetsMenu
+                onSend={(text) => {
+                  broadcast.send(sshSession!, text);
+                  focusTerminal();
+                }}
+                onManage={onManageSnippets}
+                version={snippetsVersion}
+              />
+            ) : (
+              <span className="snippets" data-tour="snippets">
+                <button className="info-toggle tool-toggle" disabled title={snippetsOff} aria-label="Snippets">
+                  <SquareCode size={16} />
+                </button>
+              </span>
+            )}
+            <button
+              data-tour="files"
+              className={`info-toggle tool-toggle${filesReady && showFiles ? " on" : ""}`}
+              disabled={!filesReady}
+              title={!filesReady ? filesOff : showFiles ? tr("Fermer le panneau des fichiers") : tr("Parcourir les fichiers du serveur (SFTP)")}
+              aria-label={tr("Fichiers")}
+              aria-pressed={filesReady ? showFiles : undefined}
+              onClick={() => setShowFiles((v) => !v)}
+            >
+              <FolderOpen size={16} />
+            </button>
+          </>,
+          toolsTarget,
+        )}
       {live && (connection.protocol === "ssh" || connection.protocol === "telnet" || connection.protocol === "serial") && (
         <div className="ssh-split">
           <Terminal key={run} connectionId={connection.id} tabId={tabId} protocol={connection.protocol} active={active} settings={settings} onStatus={update} onSession={setSshSession} />
-          {sshSession &&
-            toolsTarget &&
-            createPortal(
-              <>
-                <SnippetsMenu onSend={(text) => broadcast.send(sshSession, text)} onManage={onManageSnippets} version={snippetsVersion} />
-                {connection.protocol === "ssh" && (
-                  <button
-                    data-tour="files"
-                    className={`info-toggle tool-toggle${showFiles ? " on" : ""}`}
-                    title={showFiles ? tr("Fermer le panneau des fichiers") : tr("Parcourir les fichiers du serveur (SFTP)")}
-                    aria-label={tr("Fichiers")}
-                    aria-pressed={showFiles}
-                    onClick={() => setShowFiles((v) => !v)}
-                  >
-                    <FolderOpen size={16} />
-                  </button>
-                )}
-              </>,
-              toolsTarget,
-            )}
           {sshSession && showFiles && <SftpPanel key={sshSession} sessionId={sshSession} onClose={() => setShowFiles(false)} />}
         </div>
       )}

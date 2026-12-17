@@ -496,8 +496,8 @@ div.node { cursor: default; user-select: none; position: relative; }
 /* Capture d'écran : premier bouton du groupe de droite. */
 .capture-toggle { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; }
 .capture-toggle + .info-toggle { margin-left: 0; }
-.capture-toggle:disabled { opacity: .35; cursor: default; }
-.capture-toggle:disabled:hover { background: none; color: var(--muted); }
+.capture-toggle:disabled, .tool-toggle:disabled { opacity: .35; cursor: default; }
+.capture-toggle:disabled:hover, .tool-toggle:disabled:hover { background: none; color: var(--muted); }
 .app.detached .rail, .app.detached .sidebar { display: none; }
 
 .web-console { position: absolute; inset: 0; display: flex; flex-direction: column; }
