@@ -23,7 +23,12 @@ export async function checkForUpdate(): Promise<UpdateInfo | null> {
   if (!isTauri()) {
     // Aperçu navigateur : simule une mise à jour avec ?update.
     if (!new URLSearchParams(location.search).has("update")) return null;
-    return { version: "0.8.0", portable: await isPortable(), install: async () => {} };
+    return {
+      version: "0.8.0",
+      notes: "- Exemple de nouveauté.\n- Exemple de correction.\n- Example of a new feature.\n- Example of a fix.",
+      portable: await isPortable(),
+      install: async () => {},
+    };
   }
   const { check } = await import("@tauri-apps/plugin-updater");
   const update = await check();
