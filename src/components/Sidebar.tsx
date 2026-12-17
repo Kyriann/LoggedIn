@@ -1,4 +1,5 @@
-import { ChevronLeft, ChevronRight, Clock, FolderInput, FolderOutput, FolderPlus, Pencil, Play, Plus, Star, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, CopyPlus, FolderInput, FolderOutput, FolderPlus, Pencil, Play, Plus, Star, Trash2 } from "lucide-react";
+import { allowsSeveralSessions } from "../tabs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Connection, Folder } from "../types";
 import { ProtocolBadge, ProtocolIcon, protocolLabel } from "./ProtocolBadge";
@@ -24,6 +25,8 @@ interface Props {
   availability: Record<string, number | null>;
   onOpen: (c: Connection) => void;
   onConnect: (c: Connection) => void;
+  /** Ouvre une session de plus vers une machine déjà ouverte (SSH, Telnet). */
+  onConnectAgain?: (c: Connection) => void;
   onConnectAll: (f: Folder) => void;
   onToggleFavorite: (c: Connection) => void;
   /** Déplace une ou plusieurs connexions (dans l'ordre donné) vers un dossier. */
@@ -451,6 +454,9 @@ export function Sidebar(props: Props) {
         {menu?.conn && (
           <div className="ctx-menu" role="menu" style={{ left: menu.x, top: menu.y }}>
             <button role="menuitem" onClick={() => { setMenu(undefined); onConnect(menu.conn!); }}><Play size={13} /> {tr("Se connecter")}</button>
+            {openIds.has(menu.conn.id) && allowsSeveralSessions(menu.conn.protocol) && props.onConnectAgain && (
+              <button role="menuitem" onClick={() => { setMenu(undefined); props.onConnectAgain!(menu.conn!); }}><CopyPlus size={13} /> {tr("Nouvelle session")}</button>
+            )}
             <button role="menuitem" onClick={() => { setMenu(undefined); props.onEditConnection(menu.conn!); }}><Pencil size={13} /> {tr("Modifier")}</button>
             <button role="menuitem" onClick={() => { setMenu(undefined); onToggleFavorite(menu.conn!); }}><Star size={13} /> {menu.conn.favorite ? tr("Retirer des favoris") : tr("Ajouter aux favoris")}</button>
           </div>
@@ -522,6 +528,9 @@ export function Sidebar(props: Props) {
             return (
               <>
                 <button role="menuitem" onClick={() => { setMenu(undefined); onConnect(c); }}><Play size={13} /> {tr("Se connecter")}</button>
+                {openIds.has(c.id) && allowsSeveralSessions(c.protocol) && props.onConnectAgain && (
+                  <button role="menuitem" onClick={() => { setMenu(undefined); props.onConnectAgain!(c); }}><CopyPlus size={13} /> {tr("Nouvelle session")}</button>
+                )}
                 <button role="menuitem" onClick={() => { setMenu(undefined); props.onEditConnection(c); }}><Pencil size={13} /> {tr("Modifier")}</button>
                 <button role="menuitem" onClick={() => { setMenu(undefined); onToggleFavorite(c); }}><Star size={13} /> {c.favorite ? tr("Retirer des favoris") : tr("Ajouter aux favoris")}</button>
                 <hr />

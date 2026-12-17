@@ -1,4 +1,4 @@
-import { AppWindow, Camera, ChevronLeft, ChevronRight, Code, Columns2, FolderOpen, Radar, RadioTower, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
+import { AppWindow, Camera, ChevronLeft, ChevronRight, Code, Columns2, CopyPlus, FolderOpen, Radar, RadioTower, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { clampPanel, INFO_PANEL, loadPanelWidth, storePanelWidth, TREE_PANEL } from "./panelWidth";
 import { api, errorMessage, loadSettings, storeSettings } from "./api";
@@ -26,6 +26,7 @@ import { tourSteps } from "./tour";
 import { tr } from "./i18n";
 import { broadcast, useBroadcast } from "./broadcast";
 import { captureSession, hasCapturer, onCapturersChange } from "./capture";
+import { allowsSeveralSessions, connIdOf, newTabId, tabLabel } from "./tabs";
 
 const TABS_KEY = "loggedin.tabs";
 /** Fenêtre détachée : une seule connexion, sans barre latérale. */
@@ -97,6 +98,8 @@ export default function App() {
   const [snippetsVersion, setSnippetsVersion] = useState(0);
   const [availability, setAvailability] = useState<Record<string, number | null>>({});
   const [splitId, setSplitId] = useState<string>();
+  /** Menu du clic droit sur un onglet. */
+  const [tabMenu, setTabMenu] = useState<{ id: string; x: number; y: number }>();
   const bc = useBroadcast();
   const [focusedPane, setFocusedPane] = useState<"main" | "split">("main");
   const [startSignals, setStartSignals] = useState<Record<string, number>>({});
@@ -221,7 +224,7 @@ export default function App() {
 
   // Mémorise les onglets ouverts (uniquement leurs identifiants).
   useEffect(() => {
-    if (status?.unlocked && folders.length && !DETACHED) localStorage.setItem(TABS_KEY, JSON.stringify(tabIds.filter((id) => folders.some((f) => f.connections.some((c) => c.id === id)))));
+    if (status?.unlocked && folders.length && !DETACHED) localStorage.setItem(TABS_KEY, JSON.stringify(tabIds.filter((id) => folders.some((f) => f.connections.some((c) => c.id === connIdOf(id))))));
   }, [tabIds, folders, status?.unlocked]);
 
   // Thème, couleur d'accent et taille de l'interface.
@@ -242,15 +245,20 @@ export default function App() {
 
   const all = useMemo(() => folders.flatMap((f) => f.connections), [folders]);
   const byId = useMemo(() => new Map(all.map((c) => [c.id, c])), [all]);
-  const tabs = tabIds.map((id) => byId.get(id)).filter((c): c is Connection => !!c);
-  const active = activeId ? byId.get(activeId) : undefined;
+  /** Onglets ouverts : plusieurs peuvent viser la même connexion (2e session SSH). */
+  const tabs = tabIds.flatMap((id) => {
+    const conn = byId.get(connIdOf(id));
+    return conn ? [{ id, conn }] : [];
+  });
+  const active = activeId ? byId.get(connIdOf(activeId)) : undefined;
   const infoConn = (selectedId ? byId.get(selectedId) : undefined) ?? active;
   /** Session capturée : celle qui a le focus en vue partagée, sinon l'onglet actif. */
-  const captureConn = splitId && focusedPane === "split" ? byId.get(splitId) : active;
+  const captureTab = splitId && focusedPane === "split" ? splitId : activeId;
+  const captureConn = captureTab ? byId.get(connIdOf(captureTab)) : undefined;
   const capture = async () => {
-    if (!captureConn) return;
+    if (!captureConn || !captureTab) return;
     try {
-      const r = await captureSession(captureConn.id, captureConn.name);
+      const r = await captureSession(captureTab, tabLabel(captureConn.name, captureTab));
       if (!r) return notify(tr("Rien à capturer pour l'instant."));
       const dir = r.path.replace(/[\\/][^\\/]*$/, "");
       notify(r.copied ? tr("Capture enregistrée dans {dir} et copiée dans le presse-papiers.", { dir }) : tr("Capture enregistrée dans {dir}.", { dir }));
@@ -291,6 +299,24 @@ export default function App() {
     open(c);
   };
 
+  /**
+   * Ouvre une session de plus vers la même machine (SSH, Telnet), dans son propre
+   * onglet ; avec `beside`, elle s'affiche en vue partagée à côté de cet onglet.
+   */
+  const connectAgain = (c: Connection, beside?: string) => {
+    if (!allowsSeveralSessions(c.protocol)) return connect(c);
+    const id = newTabId(c.id, tabIds);
+    setStartSignals((s) => ({ ...s, [id]: 1 }));
+    setTabIds((t) => (t.includes(id) ? t : [...t, id]));
+    setSelectedId(c.id);
+    setPaletteOpen(false);
+    if (beside && beside !== id) {
+      setActiveId(beside);
+      setSplitId(id);
+      setFocusedPane("split");
+    } else setActiveId(id);
+  };
+
   /** Ouvre un onglet par connexion du dossier et les connecte toutes. */
   const connectAll = (f: Folder) => {
     const ids = f.connections.map((c) => c.id);
@@ -321,8 +347,8 @@ export default function App() {
   const close = (id: string, force = false) => {
     const state = live.current[id];
     if (!force && settings.confirmCloseSession && (state === "connected" || state === "connecting")) {
-      const name = byId.get(id)?.name;
-      if (!window.confirm(tr("Fermer la session ouverte sur « {name} » ?", { name: name ?? "" }))) return;
+      const name = byId.get(connIdOf(id))?.name;
+      if (!window.confirm(tr("Fermer la session ouverte sur « {name} » ?", { name: name ? tabLabel(name, id) : "" }))) return;
     }
     delete live.current[id];
     if (id === splitId) setSplitId(undefined);
@@ -336,6 +362,38 @@ export default function App() {
       } else setActiveId(next[Math.max(0, i - 1)]);
     }
   };
+
+  /** Ferme d'un coup tous les onglets de ces connexions (connexions supprimées). */
+  const closeConnections = (connIds: string[]) => {
+    const gone = (id: string) => connIds.includes(connIdOf(id));
+    tabIds.filter(gone).forEach((id) => delete live.current[id]);
+    const next = tabIds.filter((id) => !gone(id));
+    setTabIds(next);
+    const splitAlive = splitId && !gone(splitId) ? splitId : undefined;
+    if (activeId && gone(activeId)) {
+      setActiveId(splitAlive ?? next[next.length - 1]);
+      setSplitId(undefined);
+    } else if (!splitAlive) setSplitId(undefined);
+  };
+
+  // Le menu d'un onglet se ferme au clic ailleurs, à Échap ou si la fenêtre perd le focus.
+  useEffect(() => {
+    if (!tabMenu) return;
+    const shut = (e: Event) => {
+      if (e.type === "keydown" && (e as KeyboardEvent).key !== "Escape") return;
+      if (e.type === "mousedown" && (e.target as HTMLElement).closest?.(".tab-menu")) return;
+      setTabMenu(undefined);
+    };
+    window.addEventListener("mousedown", shut, true);
+    window.addEventListener("keydown", shut, true);
+    window.addEventListener("blur", shut);
+    return () => {
+      window.removeEventListener("mousedown", shut, true);
+      window.removeEventListener("keydown", shut, true);
+      window.removeEventListener("blur", shut);
+    };
+  }, [tabMenu]);
+  const menuTab = tabMenu && tabs.find((t) => t.id === tabMenu.id);
 
   const lockedLocally = useCallback(() => {
     setDialog(null);
@@ -361,7 +419,7 @@ export default function App() {
   /** Ouvre l'onglet dans sa propre fenêtre et le ferme ici. */
   const detach = async (id: string) => {
     try {
-      await api.detachTab(id);
+      await api.detachTab(connIdOf(id));
       close(id, true);
     } catch (e) {
       notify(errorMessage(e));
@@ -515,7 +573,7 @@ export default function App() {
   const deleteConnection = async (c: Connection) => {
     try {
       await api.deleteConnection(c.id);
-      close(c.id, true);
+      closeConnections([c.id]);
       await refresh();
       notify(tr("« {name} » supprimée.", { name: c.name }));
     } catch (e) {
@@ -526,7 +584,7 @@ export default function App() {
   const deleteConnections = async (cs: Connection[]) => {
     try {
       await api.deleteConnections(cs.map((c) => c.id));
-      cs.forEach((c) => close(c.id, true));
+      closeConnections(cs.map((c) => c.id));
       await refresh();
       notify(tr("{n} connexions supprimées.", { n: cs.length }));
     } catch (e) {
@@ -603,11 +661,12 @@ export default function App() {
           onToggleCollapsed={() => setTreeCollapsed((v) => !v)}
           folders={folders}
           selectedId={selectedId ?? activeId}
-          openIds={new Set(tabIds)}
+          openIds={new Set(tabIds.map(connIdOf))}
           recentIds={recentIds}
           availability={availability}
           onOpen={select}
           onConnect={connect}
+          onConnectAgain={(c) => connectAgain(c)}
           onConnectAll={connectAll}
           onToggleFavorite={toggleFavorite}
           onMove={moveConnection}
@@ -633,6 +692,10 @@ export default function App() {
               <div
                 key={t.id}
                 data-tab-id={t.id}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setTabMenu({ id: t.id, x: Math.min(e.clientX, window.innerWidth - 240), y: e.clientY + 4 });
+                }}
                 className={`tab${t.id === activeId ? " active" : ""}${t.id === splitId ? " active split" : ""}${t.id === draggingTab ? " dragging" : ""}`}
                 onPointerDown={(e) => onTabPointerDown(e, t.id)}
                 onPointerMove={onTabPointerMove}
@@ -641,13 +704,13 @@ export default function App() {
                 onAuxClick={(e) => e.button === 1 && close(t.id)}
                 onClick={() => {
                   if (draggingTab) return;
-                  setSelectedId(t.id);
+                  setSelectedId(t.conn.id);
                   if (splitId && focusedPane === "split" && t.id !== activeId) setSplitId(t.id);
                   else if (t.id !== splitId) setActiveId(t.id);
                 }}
               >
-                <ProtocolBadge protocol={t.protocol} />
-                <span className="tab-name">{t.name}</span>
+                <ProtocolBadge protocol={t.conn.protocol} />
+                <span className="tab-name">{tabLabel(t.conn.name, t.id)}</span>
                 <button
                   className="tab-close"
                   title={tr("Fermer")}
@@ -673,9 +736,9 @@ export default function App() {
               <button
                 data-tour="capture"
                 className="info-toggle capture-toggle"
-                disabled={!hasCapturer(captureConn?.id)}
+                disabled={!hasCapturer(captureTab)}
                 title={
-                  hasCapturer(captureConn?.id)
+                  hasCapturer(captureTab)
                     ? tr("Capture d'écran de la session (enregistrée en PNG et copiée dans le presse-papiers)")
                     : captureConn?.protocol === "web"
                       ? tr("Capture d'écran pas encore disponible pour les consoles web")
@@ -687,7 +750,7 @@ export default function App() {
               </button>
             )}
             {active && !DETACHED && (
-              <button className="info-toggle detach-toggle" title={tr("Détacher l'onglet dans une nouvelle fenêtre (ou glissez-le hors de la fenêtre)")} onClick={() => detach(active.id)}>
+              <button className="info-toggle detach-toggle" title={tr("Détacher l'onglet dans une nouvelle fenêtre (ou glissez-le hors de la fenêtre)")} onClick={() => activeId && detach(activeId)}>
                 <AppWindow size={16} />
               </button>
             )}
@@ -710,6 +773,8 @@ export default function App() {
                 onClick={() => {
                   if (splitId) return setSplitId(undefined);
                   const other = tabIds.find((id) => id !== activeId);
+                  // Un seul onglet SSH : une 2e session vers la même machine s'ouvre à côté.
+                  if (!other && allowsSeveralSessions(active.protocol)) return activeId && connectAgain(active, activeId);
                   if (!other) return notify(tr("Ouvrez au moins deux onglets pour la vue partagée."));
                   setSplitId(other);
                   setFocusedPane("split");
@@ -748,7 +813,9 @@ export default function App() {
             {tabs.map((t) => (
               <SessionView
                 key={t.id}
-                connection={t}
+                connection={t.conn}
+                tabId={t.id}
+                label={tabLabel(t.conn.name, t.id)}
                 active={t.id === activeId || t.id === splitId}
                 pane={splitId ? (t.id === splitId ? "split" : t.id === activeId ? "main" : undefined) : undefined}
                 focused={!splitId || (t.id === splitId ? focusedPane === "split" : focusedPane === "main")}
@@ -760,8 +827,8 @@ export default function App() {
                 onManageSnippets={() => setDialog({ kind: "snippets" })}
                 snippetsVersion={snippetsVersion}
                 onConnected={() => {
-                  remember([t.id]);
-                  if (!t.fingerprint && (t.protocol === "ssh" || t.protocol === "rdp")) refresh();
+                  remember([t.conn.id]);
+                  if (!t.conn.fingerprint && (t.conn.protocol === "ssh" || t.conn.protocol === "rdp")) refresh();
                 }}
               />
             ))}
@@ -866,6 +933,29 @@ export default function App() {
       )}
       {dialog?.kind === "settings" && <SettingsDialog settings={settings} onChange={updateSettings} onClose={() => setDialog(null)} notify={notify} onStartTour={() => { setDialog(null); setTourOpen(true); }} />}
       {tourOpen && <Tour steps={tourSteps()} onStep={setTourGhost} onClose={() => { setTourOpen(false); localStorage.setItem(TOUR_KEY, "1"); }} />}
+      {tabMenu && menuTab && (
+        <div className="ctx-menu tab-menu" role="menu" style={{ left: tabMenu.x, top: tabMenu.y }}>
+          {allowsSeveralSessions(menuTab.conn.protocol) && (
+            <>
+              <button role="menuitem" onClick={() => { setTabMenu(undefined); connectAgain(menuTab.conn, menuTab.id); }}>
+                <Columns2 size={13} /> {tr("Nouvelle session côte à côte")}
+              </button>
+              <button role="menuitem" onClick={() => { setTabMenu(undefined); connectAgain(menuTab.conn); }}>
+                <CopyPlus size={13} /> {tr("Nouvelle session dans un onglet")}
+              </button>
+              <hr />
+            </>
+          )}
+          {!DETACHED && (
+            <button role="menuitem" onClick={() => { setTabMenu(undefined); detach(menuTab.id); }}>
+              <AppWindow size={13} /> {tr("Détacher dans une nouvelle fenêtre")}
+            </button>
+          )}
+          <button role="menuitem" onClick={() => { setTabMenu(undefined); close(menuTab.id); }}>
+            <X size={13} /> {tr("Fermer l'onglet")}
+          </button>
+        </div>
+      )}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );
