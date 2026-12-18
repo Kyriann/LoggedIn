@@ -1,4 +1,4 @@
-import { AppWindow, Camera, ChevronLeft, ChevronRight, Columns2, SquareCode, CopyPlus, FolderOpen, Radar, RadioTower, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
+import { AppWindow, Info, Camera, ChevronLeft, ChevronRight, Columns2, SquareCode, CopyPlus, FolderOpen, Radar, RadioTower, Download, History, Star, KeyRound, Lock, Network, Plus, Search, Settings2, Vault, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { clampPanel, INFO_PANEL, loadPanelWidth, storePanelWidth, TREE_PANEL } from "./panelWidth";
 import { api, errorMessage, loadSettings, storeSettings } from "./api";
@@ -19,6 +19,7 @@ import { HistoryDialog } from "./components/HistoryDialog";
 import { DiscoverDialog } from "./components/DiscoverDialog";
 import { APP_VERSION, checkForUpdate, shouldPromptUpdate, updateInterval, type UpdateInfo } from "./updater";
 import { UpdateDialog } from "./components/UpdateDialog";
+import { AboutDialog } from "./components/AboutDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Logo } from "./components/Logo";
 import { Tour } from "./components/Tour";
@@ -42,6 +43,7 @@ type Dialog =
   | { kind: "history" }
   | { kind: "discover" }
   | { kind: "settings" }
+  | { kind: "about" }
   | null;
 
 const TREE_KEY = "loggedin.showTree";
@@ -63,7 +65,8 @@ export default function App() {
   const [tourOpen, setTourOpen] = useState(() => !DETACHED && localStorage.getItem(TOUR_KEY) !== "1");
   const [tourGhost, setTourGhost] = useState<string>();
   const ghost = (name: string) => `tour-anchor tour-anchor-${name}${tourGhost === `anchor-${name}` ? " show" : ""}`;
-  const [showInfo, setShowInfo] = useState(() => loadSettings().showInfoPanel);
+  // Fiche de connexion : réglage « Panneau d'informations », appliqué tout de suite.
+  const showInfo = settings.showInfoPanel;
   /** Arbre des connexions (barre de gauche) affiché ou masqué, mémorisé entre deux lancements. */
   const [showTree, setShowTree] = useState(() => localStorage.getItem(TREE_KEY) !== "0");
   useEffect(() => localStorage.setItem(TREE_KEY, showTree ? "1" : "0"), [showTree]);
@@ -843,24 +846,15 @@ export default function App() {
                 <Columns2 size={16} />
               </button>
             )}
-            {infoConn && (
-              <button
-                className={`info-toggle${showInfo && !infoCollapsed ? " on" : ""}`}
-                title={showInfo && !infoCollapsed ? tr("Replier la fiche de connexion") : tr("Déplier la fiche de connexion")}
-                aria-label={showInfo && !infoCollapsed ? tr("Replier la fiche de connexion") : tr("Déplier la fiche de connexion")}
-                aria-expanded={showInfo && !infoCollapsed}
-                onClick={() => {
-                  // Même effet que la poignée de la fiche : replier en icônes / déplier.
-                  // Si la fiche est masquée (réglage), le bouton l'affiche dépliée.
-                  if (!showInfo) {
-                    setShowInfo(true);
-                    setInfoCollapsed(false);
-                  } else setInfoCollapsed((v) => !v);
-                }}
-              >
-                ⓘ
-              </button>
-            )}
+            <button
+              data-tour="about"
+              className="info-toggle about-toggle"
+              title={tr("À propos de LoggedIn")}
+              aria-label={tr("À propos de LoggedIn")}
+              onClick={() => setDialog({ kind: "about" })}
+            >
+              <Info size={16} />
+            </button>
             </div>
           </div>
           <div className="content" ref={contentRef}>
@@ -997,6 +991,7 @@ export default function App() {
           }}
         />
       )}
+      {dialog?.kind === "about" && <AboutDialog onClose={() => setDialog(null)} notify={notify} />}
       {dialog?.kind === "settings" && <SettingsDialog settings={settings} onChange={updateSettings} onClose={() => setDialog(null)} notify={notify} onStartTour={() => { setDialog(null); setTourOpen(true); }} />}
       {tourOpen && <Tour steps={tourSteps()} onStep={setTourGhost} onClose={() => { setTourOpen(false); localStorage.setItem(TOUR_KEY, "1"); }} />}
       {tabMenu && menuTab && (

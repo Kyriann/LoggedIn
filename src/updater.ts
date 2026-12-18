@@ -59,6 +59,10 @@ export async function checkForUpdate(): Promise<UpdateInfo | null> {
 }
 
 export const APP_VERSION = __APP_VERSION__;
+/** Date de compilation de cette version (la compilation de la release a lieu le jour de sa publication). */
+export const APP_BUILD_DATE = __APP_BUILD_DATE__;
+/** Page des versions publiées (même adresse que RELEASES_URL côté Rust, src-tauri/src/portable.rs). */
+export const RELEASES_URL = "https://github.com/Kyriann/LoggedIn/releases/latest";
 
 /** Intervalles proposés pour la recherche périodique (minutes ; 0 = au démarrage seulement). */
 export const UPDATE_INTERVALS: readonly number[] = [0, 30, 60, 120, 360, 1440];
