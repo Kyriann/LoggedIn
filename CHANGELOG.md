@@ -6,6 +6,11 @@ Each published version uses its section below as release notes (Releases page an
 Dans chaque section, les lignes en français d'abord, puis les mêmes en anglais : la fenêtre de mise à jour n'affiche que la langue choisie.
 In each section, French lines first, then the same in English: the update window only shows the chosen language.
 
+## 0.7.22
+
+- Le bouton (i) ouvre une fenêtre « À propos » : version, date de publication, auteur et lien vers la page des versions.
+- The (i) button opens an "About" window: version, release date, author and a link to the releases page.
+
 ## 0.7.21
 
 - Boutons Snippets et Fichiers : toujours visibles, grisés avec une explication quand ils ne sont pas disponibles. Après l'envoi d'un snippet, on peut taper directement dans le terminal.
