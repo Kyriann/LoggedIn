@@ -661,3 +661,11 @@ div.node { cursor: default; user-select: none; position: relative; }
 .drop-zones > div { flex: 1; display: grid; place-items: center; border: 2px dashed var(--line); border-radius: 10px; background: color-mix(in srgb, var(--bg) 55%, transparent); color: var(--muted); transition: background .12s, border-color .12s; }
 .drop-zones > div.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text, #fff); }
 .drop-zones span { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+
+/* Fenêtre « À propos » */
+.about-head { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
+.about-head h3 { font-size: 18px; }
+.about-list { display: grid; grid-template-columns: max-content 1fr; gap: 10px 18px; margin: 4px 0 8px; font-size: 13px; }
+.about-list dt { color: var(--muted); }
+.about-list dd { margin: 0; }
+.about-url { user-select: text; word-break: break-all; font-family: var(--mono, ui-monospace, monospace); font-size: 12px; }
