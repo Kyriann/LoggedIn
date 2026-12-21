@@ -414,6 +414,7 @@ mod live_tests {
     }
 
     /// Rebond : la cible est jointe à travers le bastion (ici le même serveur).
+    #[cfg(unix)] // ssh-agent et droits Unix : test réservé au serveur de test Linux.
     #[tokio::test]
     #[ignore]
     async fn ssh_live_agent_and_generated_key() {
