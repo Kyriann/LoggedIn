@@ -250,6 +250,8 @@ fn config(p: &RdpParams) -> Result<ironrdp_connector::Config, String> {
             ironrdp_connector::AudioPlaybackMode::Disabled
         }),
         enable_audio_capture: false,
+        // Une seule sortie audio (celle par défaut du PC), comme avant.
+        redirect_multiple_audio_devices: false,
         // Comme mRemoteNG : sans fond d'écran (sauf réglage) ni animations, moins d'images
         // à transmettre (une sélection, un déplacement de fenêtre restent fluides).
         performance_flags: (if p.wallpaper { PerformanceFlags::empty() } else { PerformanceFlags::DISABLE_WALLPAPER })
@@ -258,6 +260,8 @@ fn config(p: &RdpParams) -> Result<ironrdp_connector::Config, String> {
             | PerformanceFlags::DISABLE_CURSOR_SHADOW
             | PerformanceFlags::ENABLE_FONT_SMOOTHING,
         license_cache: None,
+        // Fuseau horaire : seules les règles de timezone_info sont envoyées, comme avant.
+        dynamic_time_zone: None,
         timezone_info: TimezoneInfo::default(),
         compression_type: Some(CompressionType::K64),
         // Le serveur envoie la forme du pointeur (flèches, curseur texte…) : elle est

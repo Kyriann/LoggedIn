@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.94"
 name = "ironrdp-cliprdr-native"
-version = "0.9.1"
+version = "0.10.0"
 authors = [
     "Devolutions Inc. <infos@devolutions.net>",
     "Teleport <goteleport.com>",
@@ -52,10 +52,10 @@ test = false
 doctest = false
 
 [dependencies.ironrdp-cliprdr]
-version = "0.9.1"
+version = "0.10.0"
 
 [dependencies.ironrdp-core]
-version = "0.3"
+version = "0.3.1"
 
 [dependencies.tracing]
 version = "0.1"
@@ -76,14 +76,14 @@ optional = true
 version = "0.31"
 
 [target.'cfg(target_os = "linux")'.dependencies.wayland-protocols]
-version = "0.32"
+version = "0.32.6"
 features = [
     "client",
     "staging",
 ]
 
 [target.'cfg(target_os = "linux")'.dependencies.wayland-protocols-wlr]
-version = "0.3"
+version = "0.3.1"
 features = ["client"]
 
 [target.'cfg(target_os = "linux")'.dependencies.x11rb]
@@ -126,7 +126,7 @@ features = [
 ]
 
 [target."cfg(windows)".dependencies.windows]
-version = "0.62"
+version = "0.62.1"
 features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
@@ -143,7 +143,7 @@ features = [
 ]
 
 [target."cfg(windows)".dependencies.windows-core]
-version = "0.62"
+version = "0.62.1"
 
 [lints.clippy]
 alloc_instead_of_core = "warn"

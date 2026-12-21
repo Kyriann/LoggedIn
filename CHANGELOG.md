@@ -6,6 +6,13 @@ Each published version uses its section below as release notes (Releases page an
 Dans chaque section, les lignes en français d'abord, puis les mêmes en anglais : la fenêtre de mise à jour n'affiche que la langue choisie.
 In each section, French lines first, then the same in English: the update window only shows the chosen language.
 
+## 0.7.23
+
+- Bureau à distance (RDP) : moteur mis à jour, avec un renforcement de la sécurité (mots de passe effacés de la mémoire après usage) et des corrections du presse-papiers Windows.
+- SSH : composants mis à jour.
+- Remote Desktop (RDP): engine updated, with security hardening (passwords wiped from memory after use) and Windows clipboard fixes.
+- SSH: components updated.
+
 ## 0.7.22
 
 - Le bouton (i) ouvre une fenêtre « À propos » : version, date de publication, auteur et lien vers la page des versions.
