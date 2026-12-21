@@ -34,7 +34,11 @@ jobs:
         working-directory: src-tauri
         run: cargo test
       - name: Build installeur
-        run: npx tauri build --bundles nsis
+        # Build de test : pas d'artefacts de mise à jour, donc pas besoin de la clé de signature.
+        shell: bash
+        run: |
+          echo '{"bundle":{"createUpdaterArtifacts":false}}' > "$RUNNER_TEMP/sans-cle.json"
+          npx tauri build --bundles nsis --config "$RUNNER_TEMP/sans-cle.json"
       - uses: actions/upload-artifact@v7
         with:
           name: LoggedIn-windows
